@@ -57,3 +57,11 @@
 .v44-rule-status{white-space:nowrap;font-weight:600}
 .v44-rule-status.amber{color:#a15c00}
 @media (max-width:520px){.v44-rules table,.v44-rules tbody,.v44-rules tr,.v44-rules th,.v44-rules td{display:block;width:auto}.v44-rules thead{display:none}}
+
+/* v4.4b：利益と現預金の差（説明） */
+.v44-cash-explain .v44-cash-month{margin:4px 0}
+.v44-cash-explain .v44-cash-month summary{cursor:pointer;font-weight:600}
+.v44-cash-explain .v44-cash-body{margin:6px 0 12px;line-height:1.8}
+.v44-cash-explain .v44-cash-body p{margin:4px 0}
+.v44-cash-explain .v44-cash-body ul{margin:2px 0 6px;padding-left:1.4em}
+.v44-cash-explain .v44-cash-sub{font-weight:600;margin-top:8px}

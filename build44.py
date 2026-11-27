@@ -30,6 +30,8 @@ NEW_SCRIPTS = [
     ('v44/rules.js', 'async function commitImport('),
     # F06：仮勘定・立替の解消確認。ReviewFinancial.addFindings を包む v4.3 のブロック（画面側。Worker 用の写しではない方）の直後
     ('v44/clearing.js', "const F=root.ReviewFinancial,original=F.addFindings;\nF.addFindings=function(model,session,add){"),
+    # F04：利益と現預金の差の説明（月次の画面。v4.3 の月次画面の部品がすべて読み込まれた後＝アプリ本体の後）
+    ('v44/cash-explain.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']

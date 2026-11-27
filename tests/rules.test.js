@@ -88,3 +88,15 @@ test('確認日から180日を過ぎたら再確認を促す',()=>{
  assert.strictEqual(R.assess({type:'corp',closingMonth:3,start:'2026-04',end:'2027-03',today:'2027-04-07'}).stale,false);
  assert.strictEqual(R.assess({type:'corp',closingMonth:3,start:'2026-04',end:'2027-03',today:'2027-04-08'}).stale,true);
 });
+
+test('取引の日で決まる制度の表示範囲は、対象期間の中に収まる',()=>{
+ let x=st(R.assess({type:'corp',closingMonth:3,start:'2023-01',end:'2023-02'}),'CT-INV-RATIO');
+ assert.strictEqual(x.message,'2023-01〜2023-02：この表の期間より前');
+ x=st(R.assess({type:'corp',closingMonth:3,start:'2032-01',end:'2032-02'}),'CT-INV-RATIO');
+ assert.strictEqual(x.message,'2032-01〜2032-02：2031/10/1以後の課税仕入れは経過措置なし');
+});
+
+test('年度が上限を超えるときは、黙って落とさず判定保留',()=>{
+ const a=R.assess({type:'individual',start:'2017-12',end:'2027-01'});
+ assert.strictEqual(st(a,'CT-3WARI').status,'pending');assert.match(st(a,'CT-3WARI').message,/超えるため/);
+});

@@ -10,7 +10,7 @@
  */
 (function(root){
 'use strict';
-const VERIFIED='2026-10-09',STALE_DAYS=180;
+const VERIFIED='2026-10-09',STALE_DAYS=180,MAX_PERIODS=10;
 // window：[開始月, 終了月, 説明]（月は YYYY-MM、空は限りなし）。適用の単位（tx=取引・取得の日、fy=課税期間・事業年度の開始日）
 const RULES=[
  {id:'CT-INV-RATIO',name:'適格請求書発行事業者以外からの課税仕入れの経過措置（控除割合）',stage:'成立・施行済み（令和8年法律第12号）',by:'tx',
@@ -54,7 +54,7 @@ const RULES=[
   windows:[['2026-04','','開始日の要件を満たします。法人税を課される法人は、税額が0でも申告が必要']],beforeStatus:'excluded',beforeText:'2026/4/1より前に開始した事業年度は対象外',
   requirement:'（基準法人税額−年500万円）×4%。1年に満たない事業年度は500万円を月数で按分。中間申告は2027/4/1以後に開始する事業年度から。基準法人税額は会計利益や最終の納付額ではない',source:'S45'},
  {id:'PIT-LOAN-RATE',name:'役員・使用人への貸付の利息（課税しない利率の目安）',stage:'成立・施行済み',info:true,dateKind:'貸付けを行った日の属する年',target:'役員・使用人に貸し付ける雇用者',
-  note:'2026年中の貸付：1.3%。2022〜2025年：0.9%。2021年：1.0%。2018〜2020年：1.6%。借入金を転貸した場合はその利率。利息の差額が年5,000円以下などは課税しなくてよい',source:'S20'},
+  note:'2026年中の貸付：1.3%。2022〜2025年：0.9%。2021年：1.0%。2018〜2020年：1.6%。借入金を転貸した場合はその借入金の利率。課税しなくてよい場合：災害・病気等の臨時の生活資金、合理的な貸付利率を定めた場合、利息の差額が年5,000円以下',source:'S20'},
  {id:'ACC-ASBJ27',name:'法人税等に関する会計基準（2026年改正）',stage:'公表済み・将来適用',info:true,dateKind:'事業年度の開始日',target:'基準を適用する会社（中小会計指針・要領を使う会社には一律に当てはめない）',
   note:'2028/4/1以後に開始する事業年度から適用。2026/7/7以後に開始する事業年度から早期適用できる。住民税均等割、事業税の付加価値割・資本割は「法人税等」に含めない',source:'S44、S43'},
  {id:'ACC-ASBJ34',name:'リースに関する会計基準',stage:'公表済み',info:true,dateKind:'事業年度の開始日',target:'基準を適用する会社',note:'2027/4/1以後に開始する事業年度から適用（2025/4/1以後に開始する事業年度から早期適用可）。科目名（地代家賃・リース料）だけで計上漏れとしない',source:'S28'},
@@ -74,8 +74,9 @@ function fiscalYear(start,closingMonth){
 // 対象期間 [start,end] に重なる課税期間・事業年度（法人）、暦年（個人）
 function periodsFor(type,closingMonth,start,end){
  if(!monthOk(start)||!monthOk(end)||start>end)return null;
- if(type==='corp'){const first=fiscalYear(start,closingMonth);if(!first)return null;const out=[];for(let s=first.start;s<=end&&out.length<10;s=addMonths(s,12))out.push({start:s,end:addMonths(s,11)});return out;}
- if(type==='individual'){const out=[];for(let y=Number(start.slice(0,4));y<=Number(end.slice(0,4))&&out.length<10;y++)out.push({start:y+'-01',end:y+'-12'});return out;}
+ // 年度の数に上限（MAX_PERIODS）。超えるときは黙って落とさず null（判定保留）にする
+ if(type==='corp'){const first=fiscalYear(start,closingMonth);if(!first)return null;const out=[];for(let s=first.start;s<=end;s=addMonths(s,12)){if(out.length>=MAX_PERIODS)return null;out.push({start:s,end:addMonths(s,11)});}return out;}
+ if(type==='individual'){const out=[];for(let y=Number(start.slice(0,4));y<=Number(end.slice(0,4));y++){if(out.length>=MAX_PERIODS)return null;out.push({start:y+'-01',end:y+'-12'});}return out;}
  return null;
 }
 const span=p=>`${p.start}〜${p.end}`;
@@ -86,9 +87,10 @@ function judge(r,periods,start,end,type){
  const lines=[];let best=null;const put=(status,text)=>{lines.push(text);if(best===null||ORDER[status]>ORDER[best])best=status;};
  if(r.by==='tx'){ // 取引・取得の日：対象期間の月に重なる区分を、日付順に
   const first=r.windows[0][0],last=r.windows.at(-1)[1];
-  if(first&&start<first)put(r.beforeStatus||'excluded',`${start}〜${addMonths(first,-1)}：この表の期間より前`);
+  const lo=(a,b)=>a<b?a:b,hi=(a,b)=>a>b?a:b;
+  if(first&&start<first)put(r.beforeStatus||'excluded',`${start}〜${lo(end,addMonths(first,-1))}：この表の期間より前`);
   for(const [s,e,label]of overlapping(r.windows,start,end)){const a=s&&s>start?s:start,b=e&&e<end?e:end;put(r.sizeUnknown?'pending':'possible',`${a}〜${b}：${label}`);}
-  if(last&&end>last)put(r.afterStatus||'excluded',`${addMonths(last,1)}〜${end}：${r.afterText||'この表の期間より後'}`);
+  if(last&&end>last)put(r.afterStatus||'excluded',`${hi(start,addMonths(last,1))}〜${end}：${r.afterText||'この表の期間より後'}`);
   if(r.sizeUnknown)lines.push('規模の要件はCSVから分からないため、結論は出しません。');
   return {status:best,message:lines.join('／')};
  }
@@ -125,7 +127,7 @@ function assess({type,closingMonth,start,end,today}={}){
   if(r.corpOnly&&type!=='corp'){add(r,'excluded','法人のみの制度です。');continue;}
   if(r.id==='CT-3WARI'&&type!=='individual'){add(r,'excluded','法人は対象外です（個人のみ）。');continue;}
   if(r.info){add(r,'info',r.note||'');continue;}
-  if(!periods){add(r,'pending',type==='corp'&&!fiscalYear(monthOk(start)?start:'2000-01',closingMonth)?'決算月が未設定のため、事業年度・課税期間を決められません。判定しません。':'対象期間が未設定です。判定しません。');continue;}
+  if(!periods){add(r,'pending',type==='corp'&&!fiscalYear(monthOk(start)?start:'2000-01',closingMonth)?'決算月が未設定のため、事業年度・課税期間を決められません。判定しません。':monthOk(start)&&monthOk(end)&&start<=end?`対象期間に重なる年度が${MAX_PERIODS}を超えるため、判定しません。`:'対象期間が未設定です。判定しません。');continue;}
   const j=judge(r,periods,start,end,type);add(r,j.status||'pending',j.message);
  }
  return {verified:VERIFIED,days,stale:days>STALE_DAYS,periods:periods||[],fiscalYear:periods?.[0]||null,items};

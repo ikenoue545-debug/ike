@@ -7,7 +7,7 @@
   - 読み取りだけ：freee のデータに対しては GET しか送らない。POST は OAuth のトークン発行（accounts.secure.freee.co.jp の
     /public_api/token）だけ。PUT・PATCH・DELETE はコードにない。下の _guard で、方法・ホスト・パスを毎回確かめる
   - 通信先は freee の公式ドメイン（api.freee.co.jp・accounts.secure.freee.co.jp）だけ。リダイレクトはたどらない。
-    システムのプロキシも既定では使わない（--use-system-proxy で使う。TLS は端から端まで暗号化されたまま）
+    システムのプロキシは使わない。TLS の鍵のログ（SSLKEYLOGFILE）も書かせない
   - 画面・ログに出すのは件数・期間・成否だけ。事業所名は取得前の確認のときだけ画面に出す（取り違え防止）
   - トークン・クライアントシークレットは OS の資格情報ストア（keyring があれば）か、利用者だけが読めるファイルにだけ保存する
   - CSV は指定したフォルダにだけ保存する。一時ファイルは終わったら消す
@@ -20,6 +20,7 @@ import argparse
 import base64
 import getpass
 import hashlib
+import http.client
 import http.server
 import json
 import os
@@ -28,6 +29,7 @@ import re
 import secrets
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -69,14 +71,41 @@ def say(msg: str) -> None:
     print(msg, flush=True)
 
 
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain(s) -> str:
+    """画面に出す名前から、端末の制御文字・向きを変える文字を除く。"""
+    return _CTRL.sub("", str(s or ""))
+
+
+def secret_input(prompt: str) -> str:
+    """画面に表示しない入力。表示を隠せない端末なら止める（getpass は隠せないと表示して読むため）。"""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(prompt)
+        except getpass.GetPassWarning:
+            raise Stop("この端末では入力を隠せないため止めました。コマンドプロンプト・ターミナルから実行してください")
+
+
 # ---------------------------------------------------------------- 通信
-def _guard(method: str, url: str) -> None:
-    u = urllib.parse.urlsplit(url)
-    if u.scheme != "https" or u.port not in (None, 443) or u.username or u.password:
+_URL_OK = re.compile(r"^[A-Za-z0-9:/?&=%._~+\-]+$")   # 制御文字・空白・# などを含む URL は送らない
+ALLOWED_HEADERS = {"Authorization", "Accept", "Content-Type"}
+
+
+def _guard(method: str, url: str, headers: dict | None = None) -> None:
+    if not _URL_OK.fullmatch(url):   # match だと末尾の改行を通してしまう
         raise Stop("想定外の通信先のため止めました")
-    if method == "GET" and u.hostname == API_HOST and any(p.match(u.path) for p in ALLOWED_GET):
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or u.fragment or u.netloc not in (API_HOST, AUTH_HOST):
+        raise Stop("想定外の通信先のため止めました")   # ポート・利用者名・大文字小文字の違いも認めない
+    if headers and not set(headers) <= ALLOWED_HEADERS:
+        raise Stop("想定外の通信のため止めました")       # Host や X-HTTP-Method-Override などは付けない
+    if method == "GET" and u.netloc == API_HOST and any(p.fullmatch(u.path) for p in ALLOWED_GET):
         return
-    if method == "POST" and u.hostname == AUTH_HOST and u.path == TOKEN_PATH:
+    if method == "POST" and u.netloc == AUTH_HOST and u.path == TOKEN_PATH and not u.query:
         return
     raise Stop("想定外の通信（読み取り以外、または freee 以外）のため止めました")
 
@@ -86,21 +115,30 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None   # リダイレクトはたどらない（freee 以外へ送らない）
 
 
-def _opener(use_system_proxy: bool):
-    handlers = [_NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context())]
-    if not use_system_proxy:
-        handlers.append(urllib.request.ProxyHandler({}))
-    return urllib.request.build_opener(*handlers)
+def _tls_context() -> ssl.SSLContext:
+    # SSLKEYLOGFILE が設定されていると、Python は TLS の鍵をファイルに書く。このツールでは書かせない
+    os.environ.pop("SSLKEYLOGFILE", None)
+    ctx = ssl.create_default_context()
+    try:
+        ctx.keylog_filename = None
+    except (AttributeError, ValueError, OSError):
+        pass
+    return ctx
+
+
+def _opener():
+    # システムのプロキシは使わない（freee 以外のサーバーを経由させない）
+    return urllib.request.build_opener(_NoRedirect(), urllib.request.HTTPSHandler(context=_tls_context()), urllib.request.ProxyHandler({}))
 
 
 class Http:
-    def __init__(self, use_system_proxy: bool = False):
-        self.opener = _opener(use_system_proxy)
+    def __init__(self):
+        self.opener = _opener()
         self.last = 0.0
         self.calls = 0
 
     def send(self, method: str, url: str, headers: dict, body: bytes | None = None):
-        _guard(method, url)
+        _guard(method, url, headers)
         tries = 0
         while True:
             wait = self.last + MIN_INTERVAL - time.monotonic()
@@ -118,23 +156,69 @@ class Http:
                 e.close()   # 応答の本文は読まない・出さない（関与先の情報が入りうるため）
                 if status == 429 and tries < MAX_RETRY_429:
                     tries += 1
-                    delay = int(retry_after) if (retry_after or "").isdigit() else min(60, 2 ** tries * 2)
+                    delay = min(300, int(retry_after)) if (retry_after or "").isdigit() else min(60, 2 ** tries * 2)
                     say(f"  呼び出しの上限に達したため {delay} 秒待ちます（{tries}/{MAX_RETRY_429}）")
                     time.sleep(delay)
                     continue
                 return status, None, b""
-            except (urllib.error.URLError, socket.timeout, ssl.SSLError, ConnectionError):
-                raise Stop("freee に接続できませんでした（ネットワーク・プロキシ・証明書を確認してください）")
+            except (urllib.error.URLError, socket.timeout, ssl.SSLError, ConnectionError, http.client.HTTPException):
+                raise Stop("freee に接続できませんでした（ネットワーク・証明書を確認してください。プロキシ経由の通信はしません）")
+
+
+# ---------------------------------------------------------------- 保存先の検査（出力・資格情報の共通）
+def _remote_reason(path: pathlib.Path) -> str | None:
+    """ネットワーク上・クラウド同期の場所らしければ理由を返す。"""
+    s = str(path)
+    if s.startswith("\\\\") or s.startswith("//"):
+        return "ネットワーク上のフォルダ（UNC パス）"
+    if os.name == "nt":
+        try:
+            import ctypes
+            drive = os.path.splitdrive(s)[0] + "\\"
+            if ctypes.windll.kernel32.GetDriveTypeW(drive) == 4:   # DRIVE_REMOTE（ネットワークドライブ）
+                return "ネットワークドライブ"
+        except Exception:
+            pass
+    else:
+        try:
+            best, fstype = "", ""
+            with open("/proc/mounts", encoding="utf-8") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) > 2 and s.startswith(parts[1]) and len(parts[1]) > len(best):
+                        best, fstype = parts[1], parts[2]
+            if fstype in {"nfs", "nfs4", "cifs", "smbfs", "smb3", "sshfs", "fuse.sshfs", "afpfs", "davfs", "fuse.rclone"}:
+                return "ネットワーク上のフォルダ"
+        except OSError:
+            pass
+    low = s.lower()
+    if any(h in low for h in CLOUD_HINTS):
+        return "クラウドと同期しているフォルダ"
+    return None
+
+
+def _inside_git(path: pathlib.Path) -> bool:
+    return any((p / ".git").exists() for p in [path, *path.parents])
 
 
 # ---------------------------------------------------------------- 資格情報の保存
 def _config_dir() -> pathlib.Path:
-    base = os.environ.get("LOCALAPPDATA") if os.name == "nt" else os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config")
-    return pathlib.Path(base or pathlib.Path.home()) / APP
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
+    else:
+        base = str(pathlib.Path.home() / ".config")   # 環境変数で別の場所（同期フォルダなど）へ向けられないように固定
+    return pathlib.Path(base).resolve() / APP
+
+
+# OS の資格情報ストアとして認めるもの（平文で保存するものや、作者の分からないものは使わない）
+NATIVE_KEYRINGS = {"keyring.backends.Windows.WinVaultKeyring", "keyring.backends.macOS.Keyring",
+                   "keyring.backends.SecretService.Keyring", "keyring.backends.libsecret.Keyring",
+                   "keyring.backends.kwallet.DBusKeyring"}
 
 
 class Store:
-    """client_id・client_secret・refresh_token・access_token を保存する。keyring があれば OS の資格情報ストア、なければ権限を絞ったファイル。"""
+    """client_id・client_secret・refresh_token・access_token を保存する。
+    OS の資格情報ストア（keyring があり、OS 標準のものだけ）か、利用者だけが読めるファイル。守れないときは止める。"""
 
     FIELDS = ("client_id", "client_secret", "refresh_token", "access_token", "expires_at")
 
@@ -143,21 +227,55 @@ class Store:
         if not use_file:
             try:
                 import keyring  # type: ignore
-                keyring.get_password(APP, "probe")
-                self.kr = keyring
+                b = keyring.get_keyring()
+                name = f"{type(b).__module__}.{type(b).__name__}"
+                if name in NATIVE_KEYRINGS:
+                    self.kr = keyring
             except Exception:
                 self.kr = None
-        self.path = _config_dir() / "credentials.json"
+        self.dir = _config_dir()
+        self.path = self.dir / "credentials.json"
 
     def where(self) -> str:
         return "OS の資格情報ストア" if self.kr else "利用者だけが読めるファイル（設定フォルダ）"
+
+    def _check_dir(self, create: bool) -> None:
+        why = _remote_reason(self.dir)
+        if why or _inside_git(self.dir):
+            raise Stop("資格情報の保存先（設定フォルダ）が" + (why or "Git のリポジトリの中") + "にあるため止めました")
+        if not self.dir.exists():
+            if not create:
+                return
+            self.dir.mkdir(parents=True, mode=0o700)
+        st = os.lstat(self.dir)
+        if os.path.islink(self.dir):
+            raise Stop("設定フォルダがリンクになっているため止めました")
+        if os.name != "nt":
+            if st.st_uid != os.getuid():
+                raise Stop("設定フォルダの持ち主が自分ではないため止めました")
+            os.chmod(self.dir, 0o700)
+
+    def _protect_windows(self, path: pathlib.Path) -> None:
+        # Windows：継承を外し、自分だけに読み書きを許す。できなければ止める（ファイルを消す）
+        user = os.environ.get("USERNAME") or getpass.getuser()
+        r = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"], capture_output=True)
+        if r.returncode != 0:
+            path.unlink(missing_ok=True)
+            raise Stop("資格情報のファイルの権限を絞れなかったため、保存しませんでした（keyring を入れると OS の資格情報ストアに保存できます）")
 
     def load(self) -> dict:
         if self.kr:
             raw = self.kr.get_password(APP, "credentials")
             return json.loads(raw) if raw else {}
-        if not self.path.exists():
+        self._check_dir(create=False)
+        if not self.path.exists() and not os.path.islink(self.path):
             return {}
+        if os.path.islink(self.path):
+            raise Stop("資格情報のファイルがリンクになっているため止めました")
+        if os.name != "nt":
+            st = os.lstat(self.path)
+            if st.st_uid != os.getuid() or st.st_mode & 0o077:
+                raise Stop("資格情報のファイルを他の利用者も読める状態のため止めました。--logout で消してからログインし直してください")
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def save(self, data: dict) -> None:
@@ -166,20 +284,21 @@ class Store:
         if self.kr:
             self.kr.set_password(APP, "credentials", raw)
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._check_dir(create=True)
+        tmp = self.dir / f".cred-{secrets.token_hex(8)}.tmp"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
-        tmp = self.path.with_name(".credentials.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(raw)
-        os.replace(tmp, self.path)
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+            fd = os.open(tmp, flags, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.name == "nt":
+                self._protect_windows(tmp)
+            os.replace(tmp, self.path)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
 
     def clear(self) -> None:
         if self.kr:
@@ -187,8 +306,10 @@ class Store:
                 self.kr.delete_password(APP, "credentials")
             except Exception:
                 pass
-        if self.path.exists():
+        if self.path.exists() or os.path.islink(self.path):
             self.path.unlink()
+        for t in self.dir.glob(".cred-*.tmp") if self.dir.exists() else []:
+            t.unlink()
 
 
 # ---------------------------------------------------------------- OAuth
@@ -203,18 +324,33 @@ class Auth:
                                         {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"}, body)
         if status != 200:
             raise Stop(f"トークンを取得できませんでした（HTTP {status}）。--login でログインし直してください")
-        tok = json.loads(raw)
-        # リフレッシュトークンは1回しか使えないため、受け取ったらすぐ保存する
-        self.cred.update(access_token=tok["access_token"], refresh_token=tok.get("refresh_token"),
-                         expires_at=int(time.time()) + int(tok.get("expires_in", 21600)) - 120)
-        self.store.save(self.cred)
+        try:
+            tok = json.loads(raw)
+            access, refresh, life = tok["access_token"], tok["refresh_token"], int(tok.get("expires_in", 21600))
+            ok = isinstance(access, str) and isinstance(refresh, str) and 10 <= len(access) <= 4096 and 10 <= len(refresh) <= 4096 and 60 <= life <= 86400
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            raise Stop("トークンの応答の形が想定と違うため止めました。--login でログインし直してください")
+        granted = str(tok.get("scope") or "").split()
+        if "write" in granted:
+            # 読み取りだけを求めたのに書き込みの権限が付いた。保存せずに止める（アプリの権限設定を「参照」だけにする）
+            raise Stop("書き込みの権限が付いたトークンが発行されたため、保存せずに止めました。freee のアプリの権限設定を読み取りだけにしてください")
+        # リフレッシュトークンは1回しか使えないため、受け取ったらすぐ保存する（保存できなければ止める）
+        self.cred.update(access_token=access, refresh_token=refresh, expires_at=int(time.time()) + life - 120)
+        try:
+            self.store.save(self.cred)
+        except Stop:
+            raise
+        except Exception as e:
+            raise Stop(f"新しいトークンを保存できませんでした（{type(e).__name__}）。--login でログインし直してください")
 
     def setup_client(self) -> None:
         if self.cred.get("client_id") and self.cred.get("client_secret"):
             return
         say("freee のアプリの Client ID と Client Secret を入力します（画面には表示しません。保存先：" + self.store.where() + "）")
-        cid = getpass.getpass("Client ID: ").strip()
-        sec = getpass.getpass("Client Secret: ").strip()
+        cid = secret_input("Client ID: ").strip()
+        sec = secret_input("Client Secret: ").strip()
         if not cid or not sec:
             raise Stop("Client ID と Client Secret が必要です")
         self.cred.update(client_id=cid, client_secret=sec)
@@ -237,7 +373,7 @@ class Auth:
         say(url)
         if self.redirect == "oob":
             webbrowser.open(url)
-            code = getpass.getpass("画面に表示された認可コードを貼り付けてください（表示しません）: ").strip()
+            code = secret_input("画面に表示された認可コードを貼り付けてください（表示しません）: ").strip()
         else:
             code = self._wait_local(url, state)
         if not code:
@@ -257,6 +393,7 @@ class Auth:
                     self.send_response(404)
                     self.end_headers()
                     return
+                self.connection.settimeout(5)
                 q = urllib.parse.parse_qs(u.query)
                 ok = q.get("state", [""])[0] == state and "code" in q
                 if ok:
@@ -269,13 +406,19 @@ class Auth:
             def log_message(self, *a):  # アクセスログを出さない（認可コードを残さない）
                 pass
 
-        srv = http.server.HTTPServer(("127.0.0.1", self.port), H)
-        srv.timeout = 300
-        t = threading.Thread(target=srv.handle_request, daemon=True)
-        t.start()
-        webbrowser.open(url)
-        t.join(310)
-        srv.server_close()
+        class S(http.server.HTTPServer):
+            def handle_error(self, request, client_address):   # 例外の内容（URL など）を画面に出さない
+                pass
+
+        srv = S(("127.0.0.1", self.port), H)
+        srv.timeout = 5
+        try:
+            webbrowser.open(url)
+            deadline = time.monotonic() + 300
+            while "code" not in got and time.monotonic() < deadline:
+                srv.handle_request()   # 1回の待ちは最長5秒。関係のない接続が来ても待ち続けない
+        finally:
+            srv.server_close()
         return got.get("code", "")
 
     def token(self) -> str:
@@ -320,7 +463,7 @@ def choose_company(api: Api, company_id: int | None) -> dict:
         else:
             say("このログインで見られる事業所（事業所ID・表示名）:")
             for c in comps:
-                say(f"  {c['id']}  {c.get('display_name') or c.get('name') or '(名前なし)'}")
+                say(f"  {c['id']}  {plain(c.get('display_name') or c.get('name') or '(名前なし)')}")
             v = input("取得する事業所の事業所IDを入力してください: ").strip()
             if not v.isdigit():
                 raise Stop("事業所IDが数字ではありません")
@@ -329,8 +472,12 @@ def choose_company(api: Api, company_id: int | None) -> dict:
     if not match:
         raise Stop("その事業所IDは、このログインで見られる事業所にありません")
     detail = api.get(f"/api/1/companies/{company_id}")["company"]
-    return {"id": company_id, "name": detail.get("display_name") or detail.get("name") or match[0].get("display_name") or "",
-            "fiscal_years": detail.get("fiscal_years") or []}
+    if detail.get("id") not in (None, company_id):
+        raise Stop("事業所の応答が、指定した事業所IDと違うため止めました")
+    name = plain(detail.get("display_name") or detail.get("name") or match[0].get("display_name") or "").strip()
+    if not name:
+        raise Stop("事業所名を取得できませんでした（取り違え防止のため、名前のない事業所は取得しません）")
+    return {"id": company_id, "name": name, "fiscal_years": detail.get("fiscal_years") or []}
 
 
 def fiscal_range(company: dict, year: int | None) -> tuple[dict, dict | None]:
@@ -339,26 +486,36 @@ def fiscal_range(company: dict, year: int | None) -> tuple[dict, dict | None]:
         raise Stop("事業所の会計年度を取得できませんでした")
     if year is None:
         today = time.strftime("%Y-%m-%d")
-        cur = [f for f in fys if f["start_date"] <= today <= f["end_date"]]
-        target = cur[0] if cur else fys[-1]
+        cand = [f for f in fys if f["start_date"] <= today <= f["end_date"]] or [fys[-1]]
     else:
         cand = [f for f in fys if int(f["start_date"][:4]) == year]
         if not cand:
             raise Stop("指定した会計年度がこの事業所にありません")
-        target = cand[0]
+    if len(cand) > 1:
+        # 決算期の変更などで、同じ年に始まる会計年度が2つある。どちらか決められないので止める
+        raise Stop("指定した年に始まる会計年度が複数あります。このツールでは取得できません（手作業で出力してください）")
+    target = cand[0]
+    months = C.month_list(target["start_date"], target["end_date"])
+    if len(months) > 12 or len({m[5:] for m in months}) != len(months):
+        # API の月の指定は月の番号（1〜12）。12か月を超える年度は同じ番号が2回出て区別できない
+        raise Stop("会計年度が12か月を超えるため、このツールでは取得できません（手作業で出力してください）")
     prior = [f for f in fys if f["end_date"] < target["start_date"]]
     return target, (prior[-1] if prior else None)
 
 
 def fetch_journal(api: Api, cid: int, fy: dict) -> bytes:
     req = api.get("/api/1/journals", {"company_id": cid, "download_type": "generic_v2", "encoding": "utf-8",
-                                      "start_date": fy["start_date"], "end_date": fy["end_date"]})
-    rid = int(req["journals"]["id"])
+                                      "start_date": fy["start_date"], "end_date": fy["end_date"]})["journals"]
+    if req.get("company_id") not in (None, cid):
+        raise Stop("仕訳帳の応答が、指定した事業所と違うため止めました")
+    rid = int(req["id"])
     for i in range(120):   # 最長およそ10分
-        st = api.get(f"/api/1/journals/reports/{rid}/status", {"company_id": cid})["journals"]["status"]
-        if st == "uploaded":
+        st = api.get(f"/api/1/journals/reports/{rid}/status", {"company_id": cid})["journals"]
+        if st.get("company_id") not in (None, cid) or (st.get("start_date") and st["start_date"] != fy["start_date"]) or (st.get("end_date") and st["end_date"] != fy["end_date"]):
+            raise Stop("仕訳帳の応答の事業所・期間が、指定と違うため止めました")
+        if st.get("status") == "uploaded":
             break
-        if st == "failed":
+        if st.get("status") == "failed":
             raise Stop("freee 側で仕訳帳の作成に失敗しました。やり直してください")
         time.sleep(min(10, 2 + i))
     else:
@@ -366,17 +523,30 @@ def fetch_journal(api: Api, cid: int, fy: dict) -> bytes:
     return api.get(f"/api/1/journals/reports/{rid}/download", {"company_id": cid}, raw=True)
 
 
+def _checked(resp: dict, key: str, want: dict) -> dict:
+    """試算表の応答が、求めた事業所・年度・月のものかを確かめる（応答に項目があるときだけ比べる）。"""
+    body = resp.get(key) if isinstance(resp, dict) else None
+    if not isinstance(body, dict):
+        raise Stop("試算表の応答の形が想定と違うため止めました")
+    for k, v in want.items():
+        if k in body and body[k] != v:
+            raise Stop("試算表の応答の事業所・年度・月が、指定と違うため止めました")
+    return resp
+
+
 def fetch_reports(api: Api, cid: int, fy: dict, dim: str, months: list[str]):
     fy_year = int(fy["start_date"][:4])
     first = int(months[0][5:])
     bs, pl = {}, {}
+    base = {"company_id": cid, "fiscal_year": fy_year, "breakdown_display_type": dim}
     for m in months:
         mm = int(m[5:])
-        base = {"company_id": cid, "fiscal_year": fy_year, "breakdown_display_type": dim}
-        bs[m] = api.get("/api/1/reports/trial_bs", {**base, "start_month": first, "end_month": mm})
-        pl[m] = api.get("/api/1/reports/trial_pl", {**base, "start_month": mm, "end_month": mm})
-    whole = api.get("/api/1/reports/trial_pl", {"company_id": cid, "fiscal_year": fy_year, "breakdown_display_type": dim,
-                                                "start_month": first, "end_month": int(months[-1][5:])})
+        q = {**base, "start_month": first, "end_month": mm}
+        bs[m] = _checked(api.get("/api/1/reports/trial_bs", q), "trial_bs", q)
+        q = {**base, "start_month": mm, "end_month": mm}
+        pl[m] = _checked(api.get("/api/1/reports/trial_pl", q), "trial_pl", q)
+    q = {**base, "start_month": first, "end_month": int(months[-1][5:])}
+    whole = _checked(api.get("/api/1/reports/trial_pl", q), "trial_pl", q)
     return bs, pl, whole
 
 
@@ -385,42 +555,89 @@ def check_out_dir(path: str, assume_yes: bool) -> pathlib.Path:
     out = pathlib.Path(path).expanduser().resolve()
     if not out.is_dir():
         raise Stop("保存先のフォルダがありません。先にフォルダを作ってください")
-    low = str(out).lower()
-    if any(h in low for h in CLOUD_HINTS):
+    why = _remote_reason(out)
+    if why and why.startswith("ネットワーク"):
+        raise Stop(f"保存先が{why}です。手元のフォルダを指定してください")
+    if why:
         say("警告：保存先はクラウドと同期しているフォルダのようです（OneDrive・Google ドライブ・Dropbox など）。")
         say("      関与先のデータがクラウドに送られます。事務所の規程で許されているときだけ続けてください。")
         if assume_yes or input("それでも保存する場合は「はい」と入力してください: ").strip() != "はい":
             raise Stop("保存先を変えてやり直してください")
-    for p in [out, *out.parents]:
-        if (p / ".git").exists():
-            raise Stop("保存先が Git のリポジトリの中です。取得したデータをリポジトリに入れないため、別のフォルダを指定してください")
+    if _inside_git(out):
+        raise Stop("保存先が Git のリポジトリの中です。取得したデータをリポジトリに入れないため、別のフォルダを指定してください")
+    for t in out.glob(".tmp-*.csv"):   # 前回、途中で強制終了したときの一時ファイル（関与先のデータ）を消す
+        t.unlink()
     return out
 
 
 def safe_name(s: str) -> str:
-    s = re.sub(r'[\\/:*?"<>|\r\n\t]', "_", s).strip(" .")
+    s = re.sub(r'[\\/:*?"<>|]', "_", plain(s)).strip(" .")
     return s[:60] or "事業所"
 
 
+def _publish(tmp: pathlib.Path, dest: pathlib.Path) -> None:
+    """上書きせずに置く。同じ名前があれば失敗する。"""
+    try:
+        os.link(tmp, dest)          # dest があれば FileExistsError
+        tmp.unlink()
+    except FileExistsError:
+        raise
+    except OSError:
+        if os.name == "nt":
+            os.rename(tmp, dest)    # Windows の rename は、dest があれば失敗する
+        else:
+            if dest.exists():
+                raise FileExistsError(dest.name)
+            os.rename(tmp, dest)
+
+
 def write_outputs(out: pathlib.Path, files: dict[str, str]) -> None:
-    """全部そろってから書く。一時ファイルに書いてから名前を変え、失敗したら一時ファイルを消す。既存のファイルは上書きしない。"""
+    """全部そろってから書く。一時ファイルに書いてから置き、途中で失敗したら、この回に置いたファイルと一時ファイルを消す。既存のファイルは上書きしない。"""
     for name in files:
         if (out / name).exists():
             raise Stop("保存先に同じ名前のファイルがあります。上書きはしないので、別のフォルダを指定するか、古いファイルを移してください")
-    tmps = []
+    tmps, placed = [], []
+    ok = False
     try:
         for name, text in files.items():
             tmp = out / f".tmp-{secrets.token_hex(6)}.csv"
             tmps.append(tmp)
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
         for (name, _), tmp in zip(files.items(), tmps):
-            os.replace(tmp, out / name)
+            try:
+                _publish(tmp, out / name)
+            except FileExistsError:
+                raise Stop("保存の途中で、同じ名前のファイルができていました。上書きせずに止めました")
+            placed.append(out / name)
+        ok = True
     finally:
         for t in tmps:
             if t.exists():
                 t.unlink()
+        if not ok:
+            for d in placed:
+                if d.exists():
+                    d.unlink()
+
+
+class _Lock:
+    def __init__(self, d: pathlib.Path):
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path = d / "run.lock"
+        try:
+            if self.path.exists() and time.time() - self.path.stat().st_mtime > 3600:
+                self.path.unlink()   # 1時間より前の残り（強制終了など）
+            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        except FileExistsError:
+            raise Stop("別の取得が実行中です。終わってからやり直してください")
+
+    def release(self):
+        try:
+            self.path.unlink()
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------- 本体
@@ -435,23 +652,24 @@ def main(argv=None) -> int:
     ap.add_argument("--logout", action="store_true", help="保存したトークン・Client ID・Client Secret を消す")
     ap.add_argument("--redirect", choices=["oob", "local"], default="oob", help="認可コードの受け取り方（oob：画面のコードを貼る／local：127.0.0.1 で受け取る）")
     ap.add_argument("--port", type=int, default=8721)
-    ap.add_argument("--use-system-proxy", action="store_true")
     ap.add_argument("--credential-file", action="store_true", help="keyring があっても、ファイルに保存する")
     ap.add_argument("--yes", action="store_true", help="（テスト用）確認の入力を省く。クラウド同期フォルダの警告には使えない")
     a = ap.parse_args(argv)
-    store = Store(use_file=a.credential_file)
-    if a.logout:
-        store.clear()
-        say("保存した資格情報を消しました")
-        return 0
+    lock = None
     try:
+        store = Store(use_file=a.credential_file)
+        if a.logout:
+            store.clear()
+            say("保存した資格情報を消しました")
+            return 0
+        lock = _Lock(store.dir)   # 同時に2つ動かさない（リフレッシュトークンは1回しか使えないため）
         tags = [t.strip() for t in a.tags.split(",") if t.strip()]
         if not tags or any(t not in C.DIMENSIONS for t in tags):
             raise Stop("--tags は partner・item・section から選んでください")
         if not a.out:
             raise Stop("--out で保存先のフォルダを指定してください（既定の保存先はありません）")
         out = check_out_dir(a.out, a.yes)
-        http = Http(a.use_system_proxy)
+        http = Http()
         auth = Auth(http, store, a.redirect, a.port)
         if a.login or not auth.cred.get("refresh_token"):
             auth.login()
@@ -509,6 +727,9 @@ def main(argv=None) -> int:
     except Exception as e:  # 想定外。内容（応答の中身など）は出さず、種類だけ
         say(f"止めました（想定外のエラー：{type(e).__name__}）")
         return 1
+    finally:
+        if lock:
+            lock.release()
 
 
 if __name__ == "__main__":

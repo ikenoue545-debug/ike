@@ -150,3 +150,41 @@ class Months(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Robustness(unittest.TestCase):
+    def test_duplicate_account_row_stops(self):
+        resp = F.bs_responses("bs-party-2026.csv", "partner", MONTHS)
+        bal = resp["2026-02"]["trial_bs"]["balances"]
+        bal.append(dict(bal[0]))
+        with self.assertRaises(C.ConvertError):
+            C.monthly_bs(NAME, "partner", MONTHS, resp)
+
+    def test_category_cycle_stops(self):
+        resp = F.bs_responses("bs-party-2026.csv", "partner", MONTHS)
+        for m in MONTHS:
+            for b in resp[m]["trial_bs"]["balances"]:
+                if b.get("account_category_name") == "資産" and "account_item_id" not in b:
+                    b["parent_account_category_name"] = "流動資産"
+        with self.assertRaises(C.ConvertError):
+            C.monthly_bs(NAME, "partner", MONTHS, resp)
+
+    def test_explicit_unselected_still_reconciled(self):
+        resp = F.bs_responses("bs-party-2026.csv", "partner", MONTHS)
+        for b in resp["2026-03"]["trial_bs"]["balances"]:
+            if b.get("account_item_name") == "普通預金":   # 「未選択」の内訳が明示されている科目
+                b["partners"][1]["closing_balance"] += 100
+        _, st = C.monthly_bs(NAME, "partner", MONTHS, resp)
+        self.assertGreater(st.tag_mismatch, 0)
+
+    def test_wide_journal_row_stops(self):
+        with self.assertRaises(C.ConvertError):
+            C.journal_csv(NAME, "取引日,借方勘定科目,借方金額,貸方勘定科目,貸方金額\n2026/01/01,現金,1,売上高,1,余分\n".encode())
+
+    def test_pl_total_rows_are_checked_too(self):
+        single, whole = F.pl_responses("pl-party-2026.csv", "partner", MONTHS)
+        for b in whole["trial_pl"]["balances"]:
+            if b.get("account_category_name") == "営業損益" and "account_item_id" not in b:
+                b["closing_balance"] += 1
+        with self.assertRaises(C.ConvertError):
+            C.monthly_pl(NAME, "partner", MONTHS, single, whole)

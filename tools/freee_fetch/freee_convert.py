@@ -37,6 +37,8 @@ class Stats:
     tag_rows: int = 0
     filled_unselected: int = 0      # 内訳の合計が科目合計と違うため、差額を「未選択」の行として補った科目の数
     missing_cells: int = 0          # API の応答に行がなく、空欄にしたセルの数
+    tag_mismatch: int = 0           # 内訳（未選択を含む）の合計が科目合計と合わない科目×列の数（受信トレイでも差として示される）
+    unchecked: int = 0              # PL：月や期間累計が欠けていて、各月の合計と期間累計を照合できなかった行の数
     notes: list = field(default_factory=list)
 
 
@@ -116,6 +118,8 @@ class _Tree:
         for balances in balances_list:
             for b in balances:
                 k = _row_key(b)
+                if k in self.info and k[0] == "category" and self.info[k]["parent"] != b.get("parent_account_category_name"):
+                    raise ConvertError("同じ名前のカテゴリーが別の場所にあります")
                 if k not in self.info:
                     if k[0] == "account":
                         name, parent = b.get("account_item_name") or "", b.get("account_category_name")
@@ -163,6 +167,7 @@ class _Tree:
             else:
                 out.append(("single", k))
 
+        self._out_count = None
         # 親カテゴリーが応答にない科目は、その親の名前の見出しの下に置く（合計行は作らない）
         orphan_parents = []
         for k in self.roots():
@@ -180,6 +185,8 @@ class _Tree:
                     orphan_parents.remove(p)
             else:
                 visit(k)
+        if len(done) != len(self.order):
+            raise ConvertError("カテゴリーの親子関係が循環しているか、たどれない行があります")
         return out
 
 
@@ -187,6 +194,8 @@ def _index(balances: list[dict], dim_key: str):
     rows, tags = {}, {}
     for b in balances:
         k = _row_key(b)
+        if k in rows:
+            raise ConvertError("同じ科目（またはカテゴリー）の行が1つの応答に2つあります")
         rows[k] = b
         if k[0] == "account":
             for t in b.get(dim_key) or []:
@@ -221,6 +230,11 @@ def _tag_rows_for(tree, k, dim_key, columns, stats, bs_opening=None):
             keys = [("unselected", None)] + keys
             values[("unselected", None)] = diff   # 科目合計か内訳が欠けている月は空欄（0円とは扱わない）
             stats.filled_unselected += 1
+    # 列ごとに、内訳（未選択を含む）の合計と科目合計を照合する。合わない列は数えて結果に出す（数字は直さない）
+    for i, tot in enumerate(totals):
+        parts = [values[tk][i] for tk in keys]
+        if keys and tot is not None and all(p is not None for p in parts) and sum(parts) != tot:
+            stats.tag_mismatch += 1
     # 未選択を先頭に（手作業 CSV と同じ）
     keys.sort(key=lambda tk: 0 if tk[0] == "unselected" else 1)
     out = []
@@ -327,7 +341,9 @@ def monthly_pl(company_name: str, dimension: str, months: list[str], single: dic
     def check(vals):
         nonlocal mismatch
         mv, tot = vals[:-1], vals[-1]
-        if tot is not None and all(v is not None for v in mv) and sum(mv) != tot:
+        if tot is None or any(v is None for v in mv):
+            stats.unchecked += 1
+        elif sum(mv) != tot:
             mismatch += 1
 
     for kind, k in tree.walk():
@@ -340,13 +356,13 @@ def monthly_pl(company_name: str, dimension: str, months: list[str], single: dic
             continue
         vals = [col(("account", k, None)) for col in columns]
         stats.missing_cells += sum(v is None for v in vals)
+        check(vals)   # 合計行・計算の行も、各月の合計と期間累計を照合する
         if kind == "total":
             out.append(["", f"{name} 計", "", *map(_cell, vals)])
         elif kind == "single":
             out.append(["", name, "", *map(_cell, vals)])
         else:
             stats.accounts += 1
-            check(vals)
             out.append(["", name, "", *map(_cell, vals)])
             for tag_name, tv in _tag_rows_for(tree, k, dim_key, columns, stats):
                 stats.tag_rows += 1
@@ -397,6 +413,8 @@ def journal_csv(company_name: str, raw: bytes, encoding: str = "utf-8") -> tuple
     width = len(rows[0])
     out = [rows[0] + [COMPANY_COLUMN]]
     for r in rows[1:]:
+        if len(r) > width:
+            raise ConvertError("仕訳帳に、見出しより列の多い行があります")
         r = r + [""] * (width - len(r))
         out.append(r + [company_name])
     buf = io.StringIO()

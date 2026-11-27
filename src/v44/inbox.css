@@ -65,3 +65,11 @@
 .v44-cash-explain .v44-cash-body p{margin:4px 0}
 .v44-cash-explain .v44-cash-body ul{margin:2px 0 6px;padding-left:1.4em}
 .v44-cash-explain .v44-cash-sub{font-weight:600;margin-top:8px}
+
+/* v4.4b：月次変動の根拠の補足 */
+.v44-variance-plus{margin:10px 0 0;padding:10px 12px;border:1px solid rgba(127,127,127,.3);border-radius:8px}
+.v44-variance-plus h4{margin:0 0 6px;font-size:14px}
+.v44-variance-plus table{width:100%;border-collapse:collapse;font-size:13px}
+.v44-variance-plus th{text-align:left;font-weight:600;padding:3px 8px 3px 0;white-space:nowrap;vertical-align:top}
+.v44-variance-plus td{padding:3px 0;overflow-wrap:anywhere}
+@media (max-width:520px){.v44-variance-plus th{white-space:normal}}

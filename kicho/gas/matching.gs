@@ -58,11 +58,13 @@ function kichoDayNumber(v) {
 
 // 数値、または '12,800' '¥12,800' '△3,520' のような文字。読めなければ null。
 function kichoAmount(v) {
-  if (typeof v === 'number') return isFinite(v) && Math.floor(v) === v ? v : null; // 円未満は読めない扱い
+  // 円未満と、正確に扱えない大きな数は読めない扱い
+  if (typeof v === 'number') return Number.isSafeInteger(v) ? v : null;
   var s = String(v == null ? '' : v).normalize('NFKC').replace(/[,\s円¥\\]/g, '');
   if (/^[△▲]/.test(s)) s = '-' + s.slice(1);
   if (!/^-?\d+$/.test(s)) return null;
-  return parseInt(s, 10);
+  var n = parseInt(s, 10);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 function kichoYen(n) {
@@ -94,6 +96,12 @@ function kichoMatch(statements, receipts, options) {
   Object.keys(options || {}).forEach(function (k) { opt[k] = options[k]; });
 
   var problems = [];
+  // 内部では「事業所|ID」を鍵にするので、| を含む事業所・IDは受け付けない（別の組み合わせと同じ鍵になるため）
+  statements.concat(receipts).forEach(function (r) {
+    if (/\|/.test(String(r.office)) || /\|/.test(String(r.id)) || /\|/.test(String(r.confirmedReceiptId == null ? '' : r.confirmedReceiptId))) {
+      throw new Error('事業所ID・明細ID・証憑IDに「|」は使えません：' + r.office + ' ' + r.id);
+    }
+  });
   var st = statements.slice().sort(kichoCompareRow);
   var rc = receipts.slice().sort(kichoCompareRow);
 
@@ -119,7 +127,7 @@ function kichoMatch(statements, receipts, options) {
     if (stIdSeen[key]) { stIdSeen[key].dup = true; } else { stIdSeen[key] = { dup: false }; }
   });
   st.forEach(function (s) {
-    var c = s.confirmedReceiptId ? String(s.confirmedReceiptId).trim() : '';
+    var c = s.confirmedReceiptId == null ? '' : String(s.confirmedReceiptId).trim();
     if (!c) return;
     var r = rcResult[s.office + '|' + c];
     if (r) r.confirmedBy.push(s.id);
@@ -133,7 +141,15 @@ function kichoMatch(statements, receipts, options) {
     stResult[key] = res;
     if (stIdSeen[key].dup) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('明細IDが重複しています'); problems.push('明細 ' + s.id + '：明細IDが重複しています'); return; }
 
-    var confirmed = s.confirmedReceiptId ? String(s.confirmedReceiptId).trim() : '';
+    var confirmed = s.confirmedReceiptId == null ? '' : String(s.confirmedReceiptId).trim();
+    var day = kichoDayNumber(s.date), amt = kichoAmount(s.amount);
+    var invalid = day == null ? '利用日が読めません' : amt == null ? '金額が読めません（円未満を含む）' : amt <= 0 ? '返金・マイナス・0円は自動判定の対象外' : '';
+    if (invalid) {
+      // 確認済の証憑があっても、明細そのものが対象外・読めないなら確認済にしない
+      res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push(invalid);
+      if (confirmed) res.reasons.push('確認した証憑 ' + confirmed + ' は、この明細が対象外のため確認済にしていません');
+      return;
+    }
     if (confirmed) {
       var cr = rcResult[s.office + '|' + confirmed];
       if (!cr) {
@@ -148,10 +164,6 @@ function kichoMatch(statements, receipts, options) {
       return;
     }
 
-    var day = kichoDayNumber(s.date), amt = kichoAmount(s.amount);
-    if (day == null) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('利用日が読めません'); return; }
-    if (amt == null) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('金額が読めません（円未満を含む）'); return; }
-    if (amt <= 0) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('返金・マイナス・0円は自動判定の対象外'); return; }
 
     var excluded = [];
     Object.keys(rcByKey).sort().forEach(function (k) {

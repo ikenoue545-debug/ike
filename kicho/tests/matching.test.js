@@ -307,3 +307,26 @@ test('返金：マイナスの証憑があっても候補にせず、科目候�
   assert.deepEqual(out.receipts[O + '|R'].claimedBy, []);
   assert.equal(row(run(sample()), 'C-11').account, ''); // 架空データの返金行も同じ
 });
+
+// ---------- Codex の再レビューで足したテスト ----------
+test('返金の明細に証憑を確認しても、確認済にせず科目候補も出さない', () => {
+  const rules = [{ office: O, pattern: 'SHOP', account: '消耗品費', enabled: '適用' }];
+  const out = run(mini([S('S', '2026-10-10', -100, 'Shop', { confirmedReceiptId: 'R' })], [R('R', '2026-10-10', 100, 'Shop')], rules));
+  const r = out.rows[0];
+  assert.equal(r.status, CHECK);
+  assert.equal(r.account, '');
+  assert.match(r.reasons, /この明細が対象外のため確認済にしていません/);
+});
+
+test('事業所ID・明細ID・証憑IDに「|」があれば、取り違えないよう止める', () => {
+  assert.throws(() => G.kichoRun(mini([S('S', '2026-10-10', 100, '店', { office: 'TEST-A|B', confirmedReceiptId: 'R' })],
+    [R('B|R', '2026-10-10', 100, '店', 'TEST-A')])), /「\|」は使えません/);
+});
+
+test('正確に扱えない大きな金額は読めない値にする', () => {
+  assert.equal(G.kichoAmount('9007199254740993'), null);
+  assert.equal(G.kichoAmount(9007199254740992), null);
+  const out = run(mini([S('S', '2026-10-10', '9007199254740992', '店')], [R('R', '2026-10-10', '9007199254740993', '店')]));
+  assert.equal(out.rows[0].candidates, '');
+  assert.match(out.rows[0].reasons, /金額が読めません/);
+});

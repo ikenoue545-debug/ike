@@ -186,7 +186,63 @@ test('読んだ後に行が動いたら、結果を書かずに止める', () =>
   ctx.kichoMenuSample();
   const st = sheets['明細・確認'], orig = ctx.kichoRun;
   ctx.kichoRun = input => { const t = st.data[1]; st.data[1] = st.data[2]; st.data[2] = t; return orig(input); };
-  assert.throws(() => ctx.kichoMenuRun(), /行が実行中に動きました/);
+  assert.throws(() => ctx.kichoMenuRun(), /実行中に変更されました/);
   assert.ok(st.data.slice(1).every(r => r[col(st, '状態')] === ''));
   assert.equal(sheets['処理ログ'].getLastRow(), 1);
+});
+
+// ---------- Codex の再レビューで足したテスト ----------
+test('実行中に金額が書き換わったら、何も書かずに止める', () => {
+  const { ctx, sheets } = load();
+  ctx.kichoMenuSample();
+  const st = sheets['明細・確認'], orig = ctx.kichoRun;
+  ctx.kichoRun = input => { st.data[rowOf(st, 'C-01', '明細ID')][col(st, '金額')] = 200; return orig(input); };
+  assert.throws(() => ctx.kichoMenuRun(), /実行中に変更されました/);
+  assert.ok(st.data.slice(1).every(r => r[col(st, '状態')] === ''));
+});
+
+test('実行中に証憑の行が入れ替わったら、明細の結果も書かずに止める（書きかけを残さない）', () => {
+  const { ctx, sheets } = load();
+  ctx.kichoMenuSample();
+  const st = sheets['明細・確認'], rc = sheets['証憑'], orig = ctx.kichoRun;
+  ctx.kichoRun = input => { const t = rc.data[1]; rc.data[1] = rc.data[2]; rc.data[2] = t; return orig(input); };
+  assert.throws(() => ctx.kichoMenuRun(), /「証憑」が実行中に変更されました/);
+  assert.ok(st.data.slice(1).every(r => r[col(st, '状態')] === ''));
+  assert.ok(rc.data.slice(1).every(r => r[col(rc, '状態')] === ''));
+});
+
+test('確認した証憑IDが数値の 0 でも、確認として扱う', () => {
+  const { ctx, sheets } = load();
+  ctx.kichoMenuSample();
+  const st = sheets['明細・確認'], rc = sheets['証憑'];
+  rc.data[rowOf(rc, 'R-05', '証憑ID')][col(rc, '証憑ID')] = 0;
+  st.data[rowOf(st, 'C-05', '明細ID')][col(st, '確認した証憑ID')] = 0;
+  ctx.kichoMenuRun();
+  assert.equal(st.data[rowOf(st, 'C-05', '明細ID')][col(st, '状態')], '確認済');
+  assert.match(st.data[rowOf(st, 'C-06', '明細ID')][col(st, '理由')], /確認済のため除外：0/);
+});
+
+test('準備：あるシートの見出しが足りなければ、ほかのシートも作らずに止める', () => {
+  const { ctx, sheets } = load();
+  const ss = ctx.SpreadsheetApp.getActive();
+  const st = ss.insertSheet('明細・確認');
+  st.getRange(1, 1, 1, 2).setValues([['事業所', '口座']]);
+  assert.throws(() => ctx.kichoMenuSetup(), /見出しに/);
+  assert.deepEqual(Object.keys(sheets), ['明細・確認']);
+});
+
+test('列の順番を変えた空のシートにも、架空データは正しい列に入り、ログも見出しどおりに書く', () => {
+  const { ctx, sheets } = load();
+  const ss = ctx.SpreadsheetApp.getActive();
+  const rc = ss.insertSheet('証憑'), lg = ss.insertSheet('処理ログ');
+  const rh = ['証憑ID', '事業所', '発行日', '税込総額', '店名', '確認用リンク', '状態', '照合メモ'];
+  const lh = ['ルールの版', '明細ID', '日時', '操作した人', '事業所ID', '証憑ID', 'freee取引ID', '操作結果', 'エラー理由'];
+  rc.getRange(1, 1, 1, rh.length).setValues([rh]);
+  lg.getRange(1, 1, 1, lh.length).setValues([lh]);
+  ctx.kichoMenuSample();
+  ctx.kichoMenuRun();
+  assert.equal(rc.data[1][col(rc, '事業所')], 'TEST-001');
+  assert.equal(rc.data[1][col(rc, '証憑ID')], 'R-01');
+  assert.equal(lg.data[1][col(lg, '明細ID')], 'C-01');
+  assert.match(lg.data[1][col(lg, 'ルールの版')], /^r-/);
 });

@@ -47,3 +47,13 @@
 .v44-previous dt{font-weight:600;white-space:nowrap}
 .v44-previous dd{margin:0;overflow-wrap:anywhere}
 @media (max-width:520px){.v44-previous dl{grid-template-columns:1fr}.v44-previous dt{white-space:normal}}
+
+/* v4.4b：制度の確認 */
+.v44-rules summary{cursor:pointer;font-weight:600;padding:12px 16px}
+.v44-rules-table{overflow-x:auto}
+.v44-rules table{width:100%;border-collapse:collapse;font-size:13px}
+.v44-rules th,.v44-rules td{text-align:left;vertical-align:top;padding:6px 8px;border-top:1px solid currentColor;border-top-color:rgba(127,127,127,.25)}
+.v44-rules thead th{border-top:none;white-space:nowrap}
+.v44-rule-status{white-space:nowrap;font-weight:600}
+.v44-rule-status.amber{color:#a15c00}
+@media (max-width:520px){.v44-rules table,.v44-rules tbody,.v44-rules tr,.v44-rules th,.v44-rules td{display:block;width:auto}.v44-rules thead{display:none}}

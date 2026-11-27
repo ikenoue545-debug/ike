@@ -109,6 +109,20 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  check('8. 会社の設定が税抜なら「一致」',()=>assert.match(tx,/会社設定と一致します（税抜）/),tx);
  if(out){await p.$eval('#taxMethodBanner',e=>e.scrollIntoView());await p.screenshot({path:path.join(out,'tax-method.png')});}
 
+ // 9. 制度の確認：3月決算の法人（2026-04〜2027-03）。区分が未設定の会社はすべて判定保留
+ const rules=async(name,entityType,closingMonth,start,end)=>{
+  await p.evaluate(([name,entityType,closingMonth,start,end])=>{const E=window.ReviewEngine,W=window.ReviewWorkspace,s=E.newSession();Object.assign(s.project,{name,type:'corp',start,end});const ws=window.LedgerApp.getWorkspace();const c=W.add(ws,{name,entityType,closingMonth},s);if(!entityType)c.entityType='';/* W.add は空の区分をプロジェクトの区分で埋めるため、未設定の場面を作る */window.LedgerApp.openCompany(c.id,'data');},[name,entityType,closingMonth,start,end]);
+  await idle();await p.evaluate(()=>{if(!document.querySelector('#dropzone'))document.querySelector('[data-view="data"]')?.click();window.ReviewAppBridge.render();});
+  return p.evaluate(()=>{const e=document.querySelector('#rulesPanel');if(!e)return null;e.open=true;return {summary:e.querySelector('summary').textContent,rows:[...e.querySelectorAll('tbody tr')].map(r=>[r.querySelector('th').textContent.split('成立')[0].split('改正案')[0].trim(),r.querySelector('.v44-rule-status').textContent])};});
+ };
+ let rl=await rules('制度A（架空）','corp',3,'2026-04','2027-03');
+ const stOf=(rl,name)=>rl.rows.find(r=>r[0].startsWith(name))?.[1];
+ check('9. 3月決算の法人（2026年4月〜2027年3月）：2割特例・防衛特別法人税は「適用し得る」',()=>{assert.strictEqual(stOf(rl,'2割特例'),'適用し得る');assert.strictEqual(stOf(rl,'防衛特別法人税'),'適用し得る');},rl);
+ check('9. 3割特例は法人なので「対象外」、飲食料品の税率引下げは「判定に使わない」',()=>{assert.strictEqual(stOf(rl,'3割特例'),'対象外');assert.strictEqual(stOf(rl,'飲食料品の消費税率引下げ'),'判定に使わない');},rl);
+ if(out){await p.$eval('#rulesPanel',e=>e.scrollIntoView());await p.screenshot({path:path.join(out,'rules.png')});}
+ rl=await rules('制度B（架空）','',null,'2026-04','2027-03');
+ check('9. 区分が未設定の会社は、すべて判定保留（未成立の改正は判定に使わない）',()=>assert.ok(rl.rows.every(r=>r[1]==='判定保留'||r[1]==='判定に使わない')),rl);
+
  check('ページのエラーなし',()=>assert.deepStrictEqual(errors,[]),errors);
  await b.close();
  for(const [x,l]of results)console.log(x,l);

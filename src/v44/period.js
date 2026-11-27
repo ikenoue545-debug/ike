@@ -84,7 +84,7 @@ function banner(session){
 const basePage=RI.page;
 if(typeof basePage==='function'){
  RI.page=function(session){
-  const html=basePage.apply(this,arguments);let b='';try{b=banner(session)+taxSection(session);}catch(_){b='';}
+  const html=basePage.apply(this,arguments);let b='';try{b=banner(session)+taxSection(session)+rulesSection(session);}catch(_){b='';}
   if(!b)return html;const i=html.indexOf('<div class="intake-section-heading">');
   return i>=0?html.slice(0,i)+b+html.slice(i):html;
  };
@@ -121,5 +121,20 @@ root.document?.addEventListener('change',e=>{
  A.save();A.render();
 });
 
-root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd,taxSection});
+/* ---------- 制度の確認（F02 第一段・表示だけ） ----------
+ * 制度ルール表（ReviewRules）から、会社の区分（会社情報の entityType。未設定なら判定保留）・決算月・対象期間で、各制度の状態を示す。
+ */
+const RULE_STATUS={possible:['適用し得る',''],excluded:['対象外',''],pending:['判定保留','amber'],unused:['判定に使わない',''],info:['参考','']};
+function rulesSection(session){
+ const RR=root.ReviewRules;if(!RR||!session?.project)return '';
+ const company=W.current(A.workspace()),p=session.project;
+ const x=RR.assess({type:company?.entityType||'',closingMonth:company?.closingMonth,start:p.start,end:p.end});
+ const counts=x.items.reduce((m,i)=>(m[i.status]=(m[i.status]||0)+1,m),{});
+ const head=`制度の確認（適用し得る ${count(counts.possible||0)}・判定保留 ${count(counts.pending||0)}）`;
+ const rows=x.items.map(i=>{const [l,tone]=RULE_STATUS[i.status]||[i.status,''];return `<tr><th scope="row">${esc(i.rule.name)}<br><span class="small">${esc(i.rule.stage)}／出典 ${esc(i.rule.source)}</span></th><td><span class="v44-rule-status ${tone}">${esc(l)}</span></td><td>${esc(i.message)}<br><span class="small">判定に使う日：${esc(i.rule.dateKind)}</span></td></tr>`;}).join('');
+ const legacyNote=p.end>='2029-04'?`<p class="notice small amber">この対象期間には2029/4/1以後が含まれます。v4.3 から引き継いだ消耗品などの説明は、少額減価償却資産の特例の期限（2029/3/31までの取得）を考えずに「40万円未満」と書くことがあります。延長の法律を確認してください。</p>`:'';
+ return `<details class="panel v44-rules" id="rulesPanel"><summary>${esc(head)}</summary><div class="panelbody"><p class="small">会社の区分：${esc(company?.entityType==='corp'?'法人':company?.entityType==='individual'?'個人':'未設定')}／決算月：${esc(company?.closingMonth?company.closingMonth+'月':'未設定')}／${x.fiscalYear?'課税期間・事業年度：'+esc(x.fiscalYear.start)+'〜'+esc(x.fiscalYear.end):'課税期間・事業年度：未確定'}。制度の内容は ${esc(x.verified)} に一次資料で確認したもの（設計書 §1.5.1）。判定の基準日は各制度が定める日で、仕訳日や今日の日付ではありません。要件（規模・届出など）はCSVから分からないため、「適用し得る」は結論ではありません。</p>${x.stale?`<p class="notice small amber">制度の確認日（${esc(x.verified)}）から${count(x.days)}日が過ぎています。改正がないか、一次資料で再確認してください。</p>`:''}${legacyNote}<div class="v44-rules-table"><table><thead><tr><th>制度</th><th>状態</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div></div></details>`;
+}
+
+root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd,taxSection,rulesSection});
 })(typeof window!=='undefined'?window:globalThis);

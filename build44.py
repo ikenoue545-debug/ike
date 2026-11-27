@@ -26,6 +26,8 @@ NEW_SCRIPTS = [
     ('v44/period.js', 'async function commitImport('),
     # S2：消費税の経理方式の推定（Codex 作成・Claude 修正）。period.js より前に読み込む（同じ目印の後に、後から入れたものが先に来る）
     ('v44/tax-method.js', 'async function commitImport('),
+    # S2：制度ルール表（F02 第一段）
+    ('v44/rules.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']

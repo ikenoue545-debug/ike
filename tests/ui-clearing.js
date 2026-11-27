@@ -45,10 +45,10 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  };
  const small=await run('立替（架空・小）',1);
  check('小さな資料（画面側の集計）：取引先ごとに±が残る立替金の候補',()=>{const f=small.findings.find(f=>/取引先ごとに見ると、動いていない残高/.test(f.title));assert.ok(f);assert.match(f.reason,/架空 立替先 \+30,000円/);assert.match(f.reason,/科目全体では0円ですが/);assert.strictEqual(f.check,'temp');},small);
- check('小さな資料：同じ相手の立替が2回あり精算がない候補（根拠の仕訳2行）',()=>{const f=small.findings.find(f=>/精算の仕訳が見当たりません/.test(f.title));assert.ok(f);assert.match(f.reason,/2回（合計 \+30,000円、2026-02〜2026-03）/);assert.strictEqual(f.rows,2);},small);
+ check('小さな資料：同じ相手の立替が2回あり精算がない候補（根拠の仕訳2行）',()=>{const f=small.findings.find(f=>/精算の仕訳が足りません/.test(f.title));assert.ok(f);assert.match(f.reason,/2回（合計 \+30,000円、2026-02〜2026-03）/);assert.strictEqual(f.rows,2);},small);
  check('法人なので、役員への立替なら経済的利益を確認する手順がある（給与課税は確定しない）',()=>assert.ok(small.findings[0].steps.some(s=>/経済的利益/.test(s)&&/確定しない/.test(s))),small.findings[0]?.steps);
  const large=await run('立替（架空・大）',25);
- check('大きな資料（5,000行超・Worker の集計）でも同じ候補が出る',()=>{assert.ok(large.rows>5000);assert.deepStrictEqual(large.findings.map(f=>f.title).sort(),small.findings.map(f=>f.title).sort());},{rows:large.rows,small:small.findings.map(f=>f.title),large:large.findings.map(f=>f.title)});
+ check('大きな資料（5,000行超・Worker の集計）でも同じ候補（見出し・理由・金額・根拠の行数）が出る',()=>{assert.ok(large.rows>5000);const pick=xs=>xs.map(f=>JSON.stringify([f.title,f.reason,f.amount,f.rows,f.check])).sort();assert.deepStrictEqual(pick(large.findings),pick(small.findings));},{rows:large.rows,small:small.findings.map(f=>f.title),large:large.findings.map(f=>f.title)});
  check('ページのエラーなし',()=>assert.deepStrictEqual(errors,[]),errors);
  await b.close();
  for(const [x,l]of results)console.log(x,l);

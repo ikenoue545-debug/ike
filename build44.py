@@ -28,9 +28,14 @@ NEW_SCRIPTS = [
     ('v44/tax-method.js', 'async function commitImport('),
     # S2：制度ルール表（F02 第一段）
     ('v44/rules.js', 'async function commitImport('),
+    # F06：仮勘定・立替の解消確認。ReviewFinancial.addFindings を包む v4.3 のブロック（画面側。Worker 用の写しではない方）の直後
+    ('v44/clearing.js', "const F=root.ReviewFinancial,original=F.addFindings;\nF.addFindings=function(model,session,add){"),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']
+# Worker（大きな資料の集計）でも同じ候補を出すモジュール。Worker 用の文字列の最後に足す
+WORKER_SCRIPTS = ['v44/clearing.js']
+WORKER_MARKER = 'window.ReviewAnalysisRuntime.configureWorkerSource("'
 
 # 本体（v4.3 の最後のアプリ処理）は即時関数の中にあるため、外から呼べる窓口を1つだけ足す。
 BRIDGE = (
@@ -90,6 +95,16 @@ def assemble(html, with_changes=True):
         check_src(name, src)
         m = find_block(html, after)
         html = html[:m.end()] + '\n<script>\n' + src + '</script>' + html[m.end():]
+    if WORKER_SCRIPTS:
+        import json
+        m = find_block(html, WORKER_MARKER)
+        body = m.group(1)
+        end = body.rindex('");')
+        add = ''.join(json.dumps('\n' + read(ROOT / 'src' / name), ensure_ascii=False)[1:-1] for name in WORKER_SCRIPTS)
+        for name in WORKER_SCRIPTS:
+            check_src(name, read(ROOT / 'src' / name))
+        body = body[:end] + add + body[end:]
+        html = html[:m.start(1)] + body + html[m.end(1):]
     if STYLES:
         css = '\n'.join(read(ROOT / 'src' / name) for name in STYLES)
         i = html.index('</style>')

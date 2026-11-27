@@ -13,6 +13,7 @@
     "test:inbox": "node tests/ui-inbox.js",
     "test:scoped": "node tests/ui-scoped.js",
     "test:period": "node tests/ui-period.js",
+    "test:clearing": "node tests/ui-clearing.js",
     "perf:inbox": "node tests/perf-inbox.js 25 100"
   }
 }

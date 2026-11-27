@@ -21,15 +21,18 @@ const kindOf=t=>/の月末残高が前月から大きく変動$/.test(t||'')?'BS
 // v4.3 の照合の状態（監査の処理が status を付ける）。状態がなければ「なし」とし、一致とはみなさない
 const statusOf=(result,type,acc,m)=>{const c=(result?.financial?.comparisons||[]).find(c=>c.type===type&&c.account===acc&&c.month===m);return c?(c.status||'pending'):'none';};
 const partyOf=(r,side)=>{try{return typeof V.tag==='function'?V.tag(r,side,'party'):String(r[side+'Party']||'').trim();}catch(_){return String(r[side+'Party']||'').trim();}};
-const jkey=r=>JSON.stringify([r.date||'',String(r.journalId??r.id??r.exportNo??''),r.importSource||'',r.line??'']);
+// 同じ仕訳（複合仕訳の別の行を含む）かどうか：日付・伝票番号・取込元。伝票番号がなければ行そのもの
+const jkey=r=>{const id=String(r.journalId??r.id??r.exportNo??'');return id?JSON.stringify([r.date||'',id,r.importSource||'']):null;};
+const sameJournal=(a,b)=>a===b||(jkey(a)!==null&&jkey(a)===jkey(b));
 
 function facts(f,session,result){
  if(!f?.monthlyCheck||!f.account)return null;
  const type=kindOf(f.title),month=(f.months||[]).at(-1);if(!type||!month)return null;
  const acc=f.account;   // v4.3 と同じく完全一致で引く
  const cov=(result?.financial?.audit?.coverage||[]).find(c=>c.month===month);
- const available=cov?cov.available!==false:(session?.datasets?.current||[]).some(r=>String(r.date||'').slice(0,7)===month);
- const out={type,month,account:acc,available,partial:!!cov&&cov.ready===false,debit:0,credit:0,lines:0,untagged:{amount:0,lines:0,total:0},reversals:[],negatives:[],reconcile:'none',balance:null};
+ // 仕訳の有無は仕訳そのもので見る（照合の範囲の判定 coverage.available は、帳票の読取エラーなどでも false になるため）
+ const available=(session?.datasets?.current||[]).some(r=>!r.opening&&String(r.date||'').slice(0,7)===month);
+ const out={type,month,account:acc,available,partial:!!cov&&(cov.ready===false||cov.available===false),debit:0,credit:0,lines:0,untagged:{amount:0,lines:0,total:0},reversals:[],negatives:[],reconcile:'none',balance:null};
  // 照合の状態：PL は比べる2つの月、BS は当月（前月末を参照する当月の増減の照合）
  const st=type==='PL'?[statusOf(result,'PL',acc,prev(month)),statusOf(result,'PL',acc,month)]:[statusOf(result,'BS',acc,month)];
  out.reconcile=st.every(x=>x==='agree')?'agree':st.includes('none')?'none':'pending';
@@ -54,7 +57,7 @@ function facts(f,session,result){
  const used=new Set();
  for(const a of rows){
   if(a.debit!==acc||!fin(a.debitAmount)||a.debitAmount<=0)continue;const p=partyOf(a,'debit');if(!p)continue;
-  const b=(index.get(JSON.stringify([p,a.debitAmount,a.credit]))||[]).find(b=>b!==a&&!used.has(b)&&jkey(b)!==jkey(a));
+  const b=(index.get(JSON.stringify([p,a.debitAmount,a.credit]))||[]).find(b=>!sameJournal(a,b)&&!used.has(b));
   if(b){used.add(b);out.reversals.push({party:p,amount:a.debitAmount,dates:[a.date,b.date],counter:a.credit});if(out.reversals.length>=5)break;}
  }
  return out;
@@ -69,14 +72,14 @@ function html(x,esc){
  }
  if(!x.available){rows.push(['当月の借方・貸方の合計（仕訳）','未集計（この月の仕訳が読み込まれていません）']);}
  else{
-  const note=x.partial?'（読み込んだ仕訳の分。この月は照合の条件がそろっていません）':'';
+  const note=x.partial?'（読み込んだ仕訳の分。この月は読込範囲・照合の条件がそろっていません）':'';
   rows.push(['当月の借方合計（仕訳）',yen(x.debit)+note]);rows.push(['当月の貸方合計（仕訳）',yen(x.credit)+note]);
   const u=x.untagged;
   rows.push(['取引先が空欄の明細（この科目の側）',u.total?`${yen(u.amount)}・${u.lines}明細（この科目の側の金額の絶対値の合計に占める割合 ${Math.round(u.amount/u.total*1000)/10}%）`:'該当なし']);
  }
  const ok=x.reconcile==='agree';
  if(ok&&x.available)rows.push(['同額の逆方向取引（取消・返金の候補。同じ月の中だけ）',x.reversals.length||x.negatives.length?[...x.reversals.map(r=>`${r.party}：${yen(r.amount)}（${r.dates.join('・')}、相手科目 ${r.counter}）`),...x.negatives.slice(0,5).map(n=>`マイナスの金額 ${yen(n.amount)}（${n.date}${n.party?'・'+n.party:''}${n.description?'・'+n.description:''}）`)].join('／'):'見当たりません']);
- const mark=ok?'':`<p class="notice small amber">${x.reconcile==='none'?'照合結果なし：この科目×月には帳票と仕訳の照合の結果がありません。':'参考（照合未確定）：この科目×月の帳票と仕訳の照合が「一致」ではありません。'}比較の数字は表示しますが、原因の候補（理由の推測、取消・返金の候補）は、照合を確かめるまで表示しません。</p>`;
+ const mark=ok?'':`<p class="notice small amber">${x.reconcile==='none'?'照合結果なし：この科目×月には帳票と仕訳の照合の結果がありません。':'参考（照合未確定）：この科目×月の帳票と仕訳の照合が「一致」ではありません。'}比較の数字は表示しますが、原因の候補（理由の推測、取消・返金の候補）は、照合を確かめるまで表示しません。ほかの欄（「誤りとは限らない理由」など）に出る一般的な理由も、照合を確かめてから読んでください。</p>`;
  return `<section class="v44-variance-plus"><h4>根拠の補足（v4.4b）</h4>${mark}<table><tbody>${rows.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><p class="small">${x.type==='BS'?'BSの月末残高の差と、当月の取引額（借方・貸方の合計）は別のものです。混ぜて読まないでください。':''}仕訳の件数は販売数量ではありません。数量・単価がない資料から、値上げや数量の変化とは断定しません。</p></section>`;
 }
 

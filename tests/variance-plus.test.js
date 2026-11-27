@@ -45,3 +45,13 @@ test('種類はタイトルの末尾で決める（科目名に「月末残高�
  assert.strictEqual(P.facts({monthlyCheck:true,account:'月末残高調整',months:['2026-03'],title:'月末残高調整の月次金額が前月から大きく変動'},{datasets:{current:[]}},{}).type,'PL');
  assert.strictEqual(P.facts({monthlyCheck:true,account:'X',months:['2026-03'],title:'別の候補'},{},{}),null);
 });
+
+test('同じ複合仕訳の別の行どうしは、逆方向取引として組み合わせない',()=>{
+ const a=j('2026-03-05','広告宣伝費','普通預金',3000,{debitParty:'F社',journalId:'77',importSource:'x',line:10}),b=j('2026-03-05','普通預金','広告宣伝費',3000,{creditParty:'F社',journalId:'77',importSource:'x',line:11});
+ const x=P.facts(pl,{datasets:{current:[a,b]}},agree('PL','広告宣伝費','2026-02','2026-03'));assert.deepStrictEqual(x.reversals,[]);
+});
+test('照合の範囲外（coverage.available=false）でも、当月の仕訳があれば集計を示し「読み込まれていません」とは書かない',()=>{
+ const res={financial:{comparisons:[],audit:{coverage:[{month:'2026-03',available:false}]}}};
+ const x=P.facts(pl,{datasets:{current:rows}},res);assert.strictEqual(x.available,true);assert.strictEqual(x.partial,true);
+ const h=P.html(x,esc);assert.doesNotMatch(h,/読み込まれていません/);assert.match(h,/読込範囲・照合の条件がそろっていません/);
+});

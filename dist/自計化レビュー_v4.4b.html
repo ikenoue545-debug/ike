@@ -7650,9 +7650,109 @@ window.ReviewWorkspaceUI.mount({getSession:()=>session,getResult:()=>result,getM
 window.ReviewDataQualityPage?.mount({getSession:()=>session,getResult:()=>result,isReady:()=>!loading&&!analysisPending&&!analysisError,copy,toast});
 // v4.4a 受信トレイ：種類を指定せずに入れたCSVは受信トレイで確認してから、既存の取込処理（commitImport）で反映する。
 function routeFiles(list){const inbox=window.ReviewInbox;if(!forceType&&inbox&&inbox.accepts(session))return inbox.receive(list);return queueFiles(list);}
-window.ReviewAppBridge=Object.freeze({session:()=>session,workspace:()=>workspace,revision:()=>revision,loading:()=>loading,replaceSession:s=>{session=s;selected=null;monthlyFocus=null;},legacyQueue:list=>{forceType=null;return queueFiles(list);},resetImportQueue:()=>{window.ReviewAnalysisRuntime?.cancelImport();importQueueRevision++;files=[];pending=null;nativeImportBatch=null;importBatchRecords=[];if($('#importDialog').open)$('#importDialog').close();return importQueueRevision;},importQueueRevision:()=>importQueueRevision,commit:async p=>{pending=p;try{await commitImport(true);}finally{if(pending===p)pending=null;}},journalImportPeriod,recompute,render,save,syncActive,toast,shareJournals:(list,company,type,mode)=>KH?kubunShareJournals(list,company,{prefix:KUBUN_PREFIX[type],replace:mode==='replace'}):Promise.resolve(null),hasKubun:()=>!!KH});
+window.ReviewAppBridge=Object.freeze({session:()=>session,workspace:()=>workspace,revision:()=>revision,loading:()=>loading,replaceSession:s=>{session=s;selected=null;monthlyFocus=null;},legacyQueue:list=>{forceType=null;return queueFiles(list);},resetImportQueue:()=>{window.ReviewAnalysisRuntime?.cancelImport();importQueueRevision++;files=[];pending=null;nativeImportBatch=null;importBatchRecords=[];if($('#importDialog').open)$('#importDialog').close();return importQueueRevision;},importQueueRevision:()=>importQueueRevision,commit:async p=>{pending=p;try{await commitImport(true);}finally{if(pending===p)pending=null;}},journalImportPeriod,recompute,render,save,syncActive,toast,shareJournals:(list,company,type,mode)=>KH?kubunShareJournals(list,company,{prefix:KUBUN_PREFIX[type],replace:mode==='replace'}):Promise.resolve(null),hasKubun:()=>!!KH,setPeriod:(start,end)=>{const months=E.monthRange(start,end);if(!months.length||months.at(-1)!==end||months.length>36)throw Error('対象期間は開始〜終了の順で、36か月以内にしてください');const changed=session.project.start!==start||session.project.end!==end;if(changed){invalidateChecks();monthlyFocus=null;session.financial.agingComplete=false;}session.project={...session.project,start,end};recompute();save();render();toast('対象期間で再チェックしました');}});
 render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});
 })();
+</script>
+<script>
+/* v4.4b S2（F01 ①(1)・④）：当期の仕訳帳に対象期間の外の行があるとき、資料ページで知らせ、対象期間を広げる。
+ *
+ * v3.9 にあった「対象期間を◯◯まで広げる」を、v4.3 の土台に戻す（v4.3 では月次の数値照合の欄に件数の注意が出るだけ）。
+ *   - 対象期間より「後」の行：事業年度の終わり（会社の決算月。未設定なら開始月から12か月）までを上限に、広げる先を提案する。
+ *     上限より後の行は翌期のものとして、広げずに案内だけ出す。
+ *   - 対象期間より「前」の行：前期の資料が当期として読み込まれている可能性があるため、広げる提案はせず、確認を促す。
+ *   - 日付が読めない行は、件数だけ示す（0行・0円とはみなさない）。
+ * 期間の変更は、アプリの設定欄と同じ処理（ReviewAppBridge.setPeriod：確認済みの記録の再確認・再集計・保存）で行う。
+ * 押す前に「確認済みの記録は再確認に戻る」ことを示し、2回目の確認で変更する。
+ */
+(function(root){
+'use strict';
+const A=root.ReviewAppBridge,RI=root.ReviewIntake,W=root.ReviewWorkspace,E=root.ReviewEngine;
+if(!A||!RI||!W||!E)return;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const count=n=>Number(n||0).toLocaleString('ja-JP');
+const monthOk=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+const addMonths=(m,n)=>{const [y,mo]=m.split('-').map(Number),t=y*12+(mo-1)+n;return String(Math.floor(t/12)).padStart(4,'0')+'-'+String(t%12+1).padStart(2,'0');};
+const label=m=>m?Number(m.slice(0,4))+'年'+Number(m.slice(5,7))+'月':'';
+
+// 事業年度の終わり：開始月から数えて最初に来る決算月（未設定なら開始月から12か月目）
+function fiscalEnd(start,closingMonth){
+ if(!monthOk(start))return null;
+ const c=Number(closingMonth);
+ if(Number.isInteger(c)&&c>=1&&c<=12){for(let i=0;i<12;i++){const m=addMonths(start,i);if(Number(m.slice(5,7))===c)return m;}}
+ return addMonths(start,11);
+}
+
+// 当期の仕訳帳の、対象期間の外の行（期首の開始残高の行は数えない）
+function outside(session,closingMonth){
+ const p=session?.project||{},rows=session?.datasets?.current||[];
+ if(!monthOk(p.start)||!monthOk(p.end)||!rows.length)return null;
+ const after=new Map(),before=new Map();let unknown=0;
+ for(const r of rows){
+  if(r?.opening)continue;
+  const m=String(r?.date||'').slice(0,7);
+  if(!monthOk(m)){unknown++;continue;}
+  if(m>p.end)after.set(m,(after.get(m)||0)+1);else if(m<p.start)before.set(m,(before.get(m)||0)+1);
+ }
+ if(!after.size&&!before.size&&!unknown)return null;
+ const fe=fiscalEnd(p.start,closingMonth),afterMonths=[...after.keys()].sort(),beforeMonths=[...before.keys()].sort();
+ // 広げる先：後ろの行の最後の月。ただし事業年度の終わりまで、かつ36か月以内
+ let proposal=null,beyond=0;
+ if(afterMonths.length){
+  // 事業年度の終わり（fe）より後の行は翌期のもの。対象期間がすでに事業年度の終わりまであれば、広げる提案はしない
+  beyond=afterMonths.filter(m=>!fe||m>fe).reduce((n,m)=>n+after.get(m),0);
+  const within=afterMonths.filter(m=>fe&&m<=fe);
+  if(within.length){
+   const target=within.at(-1),months=E.monthRange?E.monthRange(p.start,target):[];
+   if(target>p.end&&months.length&&months.at(-1)===target&&months.length<=36)proposal={start:p.start,end:target,rows:within.reduce((n,m)=>n+after.get(m),0)};
+  }
+ }
+ return {start:p.start,end:p.end,fiscalEnd:fe,after:afterMonths.map(m=>[m,after.get(m)]),before:beforeMonths.map(m=>[m,before.get(m)]),unknown,proposal,beyond,
+  afterRows:[...after.values()].reduce((a,b)=>a+b,0),beforeRows:[...before.values()].reduce((a,b)=>a+b,0)};
+}
+
+let confirming=null;   // 確認中の会社ID と 広げる先
+function banner(session){
+ const ws=A.workspace(),company=W.current(ws),x=outside(session,company?.closingMonth);
+ if(!x)return '';
+ const parts=[];
+ const span=list=>list.length?label(list[0][0])+(list.length>1?'〜'+label(list.at(-1)[0]):''):'';
+ if(x.afterRows){
+  parts.push(`<p>当期の仕訳帳に、対象期間（${esc(label(x.start))}〜${esc(label(x.end))}）より後の行が${count(x.afterRows)}行あります（${esc(span(x.after))}）。この行は、今の対象期間では集計していません。</p>`);
+  if(x.proposal){
+   const ok=confirming&&confirming.companyId===company?.id&&confirming.end===x.proposal.end;
+   parts.push(ok
+    ?`<p class="small">対象期間を変えると、v4.3 と同じく、確認済みの記録は「再確認」に戻り、集計し直します（候補の内容が同じ対応記録は v4.4b の引継ぎで完了に戻ります）。</p><button class="btn small primary" data-period-extend="confirm" data-period-end="${esc(x.proposal.end)}">${esc(label(x.proposal.end))}まで広げる（確定）</button> <button class="btn small" data-period-extend="cancel">やめる</button>`
+    :`<button class="btn small" data-period-extend="ask" data-period-end="${esc(x.proposal.end)}">対象期間を${esc(label(x.proposal.end))}まで広げる</button>`);
+  }
+  if(x.beyond)parts.push(`<p class="small">事業年度の終わり（${esc(label(x.fiscalEnd))}${company?.closingMonth?'':'。決算月が未設定のため、開始月から12か月目とみなしました'}）より後の${count(x.beyond)}行は、翌期の取引の可能性があるため、対象期間には含めません。翌期の資料として確認してください。</p>`);
+ }
+ if(x.beforeRows)parts.push(`<p>当期の仕訳帳に、対象期間の開始（${esc(label(x.start))}）より前の行が${count(x.beforeRows)}行あります（${esc(span(x.before))}）。前期の資料が当期として読み込まれていないか、出力した期間を確認してください（対象期間は自動では広げません）。</p>`);
+ if(x.unknown)parts.push(`<p class="small">日付が読めない行が${count(x.unknown)}行あります。この行は対象期間の判定に使っていません。</p>`);
+ return `<section class="panel inbox-banner v44-period" id="periodBanner" aria-label="対象期間の外の行">${parts.join('')}</section>`;
+}
+
+const basePage=RI.page;
+if(typeof basePage==='function'){
+ RI.page=function(session){
+  const html=basePage.apply(this,arguments);let b='';try{b=banner(session);}catch(_){b='';}
+  if(!b)return html;const i=html.indexOf('<div class="intake-section-heading">');
+  return i>=0?html.slice(0,i)+b+html.slice(i):html;
+ };
+}
+root.document?.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-period-extend]');if(!b)return;e.preventDefault();
+ const company=W.current(A.workspace()),kind=b.dataset.periodExtend;
+ if(kind==='cancel'){confirming=null;return A.render();}
+ if(kind==='ask'){confirming={companyId:company?.id,end:b.dataset.periodEnd};return A.render();}
+ if(kind==='confirm'){
+  const s=A.session(),x=outside(s,company?.closingMonth);confirming=null;
+  if(!x?.proposal||x.proposal.end!==b.dataset.periodEnd){A.render();return A.toast('資料が変わったため、対象期間の提案を出し直しました');}
+  try{A.setPeriod(x.proposal.start,x.proposal.end);}catch(err){A.toast(err.message||String(err));}
+ }
+});
+root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd});
+})(typeof window!=='undefined'?window:globalThis);
 </script>
 <script>
 /* v4.4a 受信トレイ：まとめて入れたCSVを、種類・期間・会社・前回との違いを確かめてから一括で反映する。

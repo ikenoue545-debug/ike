@@ -22,6 +22,8 @@ VERSION = '4.4b'
 NEW_SCRIPTS = [
     ('v44/inbox.js', 'async function commitImport('),
     # S1：候補の内容が同じ完了記録を引き継ぐ。ReviewResponseWorkflow の本体ブロック（Worker 用の写しではない方）の直後
+    # S2：対象期間の外の行の案内と「対象期間を広げる」（ReviewAppBridge の後）
+    ('v44/period.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']
@@ -38,7 +40,11 @@ BRIDGE = (
     "commit:async p=>{pending=p;try{await commitImport(true);}finally{if(pending===p)pending=null;}},"
     "journalImportPeriod,recompute,render,save,syncActive,toast,"
     "shareJournals:(list,company,type,mode)=>KH?kubunShareJournals(list,company,{prefix:KUBUN_PREFIX[type],replace:mode==='replace'}):Promise.resolve(null),"
-    "hasKubun:()=>!!KH});\n"
+    "hasKubun:()=>!!KH,"
+    # v4.4b S2：対象期間の変更（設定欄の送信と同じ処理。条件が変われば確認済みの記録を再確認に戻して集計し直す）
+    "setPeriod:(start,end)=>{const months=E.monthRange(start,end);if(!months.length||months.at(-1)!==end||months.length>36)throw Error('対象期間は開始〜終了の順で、36か月以内にしてください');"
+    "const changed=session.project.start!==start||session.project.end!==end;if(changed){invalidateChecks();monthlyFocus=null;session.financial.agingComplete=false;}"
+    "session.project={...session.project,start,end};recompute();save();render();toast('対象期間で再チェックしました');}});\n"
 )
 
 # (説明, 元の文字列, 新しい文字列)

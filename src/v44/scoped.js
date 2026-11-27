@@ -129,9 +129,9 @@ function restore(session,result){
  const moved=[];
  if(lost.length&&w.oldCounts){
   const newEv=new Map(),newCounts=new Map();
-  for(const f of result.findings){const ev=evidence(f,result,session);newEv.set(f.id,ev);newCounts.set(ev,(newCounts.get(ev)||0)+1);}
+  for(const f of result.findings){const ev=evidence(f,result,session),k=E.hash(ev);newEv.set(f.id,[ev,k]);newCounts.set(k,(newCounts.get(k)||0)+1);}
   const target=new Map();
-  for(const [fid,ev]of newEv){if(newCounts.get(ev)!==1||w.oldCounts.get(ev)!==1)continue;if(wf.tasks?.[fid]||session.decisions?.[fid]||w.items.has(fid))continue;target.set(ev,fid);}
+  for(const [fid,[ev,k]]of newEv){if(newCounts.get(k)!==1||w.oldCounts.get(k)!==1)continue;if(wf.tasks?.[fid]||session.decisions?.[fid]||w.items.has(fid))continue;target.set(ev,fid);}   // 行き先の決定は全文の一致
   let plan0=null;try{plan0=target.size?original.build(session,result):null;}catch(_){plan0=null;}
   const snaps=new Map((plan0?.tasks||[]).filter(t=>t.kind==='finding').map(t=>[t.id,t.record?.findingSnapshot]));
   for(const [oldId,x]of lost){const newId=target.get(x.evidence);if(!newId)continue;const snap=snaps.get(newId);if(!snap||snap.id!==newId)continue;moved.push([oldId,newId,x,snap]);}
@@ -190,7 +190,8 @@ R.invalidate=function(session,reason,stamp){
  const cur=currentResult();if(cur&&typeof cur==='object')staleResults.add(cur);
  // 付け替えの一意性のため、更新前の「すべての候補」の指紋の数を数える（覚えていた集計結果と同じときだけ）
  let oldCounts=prev?.oldCounts||null;
- if(!oldCounts&&seen&&cur&&tagOf(cur)===seen.tag&&Array.isArray(cur.findings)){oldCounts=new Map();for(const f of cur.findings){const ev=evidence(f,cur,session);oldCounts.set(ev,(oldCounts.get(ev)||0)+1);}}
+ // 数はハッシュで数える（別の内容が同じハッシュになっても、数が増えて付け替えをしないだけ＝安全側）。記録がなければ数えない
+ if(!oldCounts&&seen&&seen.records.size&&cur&&tagOf(cur)===seen.tag&&Array.isArray(cur.findings)){oldCounts=new Map();for(const f of cur.findings){const k=E.hash(evidence(f,cur,session));oldCounts.set(k,(oldCounts.get(k)||0)+1);}}
  if(items.size){
   // 無効化した直後の履歴を控える（v4.3 が古い履歴を切り詰めても、後から人が記録を変えたかを正しく判定する）
   const wf=session.responseWorkflow;for(const [id,x]of items){const r=wf?.tasks?.[id];if(!x.afterInvalidate&&r)x.afterInvalidate=JSON.stringify(r.history||[]);}

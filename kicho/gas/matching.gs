@@ -58,7 +58,7 @@ function kichoDayNumber(v) {
 
 // 数値、または '12,800' '¥12,800' '△3,520' のような文字。読めなければ null。
 function kichoAmount(v) {
-  if (typeof v === 'number') return isFinite(v) ? Math.round(v) : null;
+  if (typeof v === 'number') return isFinite(v) && Math.floor(v) === v ? v : null; // 円未満は読めない扱い
   var s = String(v == null ? '' : v).normalize('NFKC').replace(/[,\s円¥\\]/g, '');
   if (/^[△▲]/.test(s)) s = '-' + s.slice(1);
   if (!/^-?\d+$/.test(s)) return null;
@@ -74,6 +74,16 @@ function kichoCompareId(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+// 事業所 → ID → 行の中身 の順に並べる（IDが重複していても、入力の順番に左右されない）
+function kichoCompareRow(a, b) {
+  return kichoCompareId(a.office, b.office) || kichoCompareId(a.id, b.id) ||
+    kichoCompareId(JSON.stringify(kichoRowKey(a)), JSON.stringify(kichoRowKey(b)));
+}
+
+function kichoRowKey(r) {
+  return [r.account, Object.prototype.toString.call(r.date) === '[object Date]' ? r.date.getTime() : r.date, r.amount, r.memo, r.store, r.confirmedReceiptId].map(function (v) { return v == null ? '' : String(v); });
+}
+
 // ---------- 照合 ----------
 // statements: [{office, account, id, date, amount, memo, confirmedReceiptId?}]
 // receipts:   [{office, id, date, amount, store}]
@@ -84,8 +94,8 @@ function kichoMatch(statements, receipts, options) {
   Object.keys(options || {}).forEach(function (k) { opt[k] = options[k]; });
 
   var problems = [];
-  var st = statements.slice().sort(function (a, b) { return kichoCompareId(a.id, b.id); });
-  var rc = receipts.slice().sort(function (a, b) { return kichoCompareId(a.id, b.id); });
+  var st = statements.slice().sort(kichoCompareRow);
+  var rc = receipts.slice().sort(kichoCompareRow);
 
   // 証憑を読み込む。同じ事業所で同じIDが2回あれば、その証憑は使わない。
   var rcByKey = {}, rcSeen = {}, rcResult = {};
@@ -96,7 +106,7 @@ function kichoMatch(statements, receipts, options) {
   });
   Object.keys(rcSeen).sort().forEach(function (key) {
     var e = rcSeen[key], r = e.r, day = kichoDayNumber(r.date), amt = kichoAmount(r.amount);
-    var bad = e.dup ? '証憑IDが重複しています' : day == null ? '発行日が読めません' : amt == null ? '税込総額が読めません' : '';
+    var bad = e.dup ? '証憑IDが重複しています' : day == null ? '発行日が読めません' : amt == null ? '税込総額が読めません（円未満を含む）' : amt <= 0 ? '税込総額が0円以下' : '';
     rcResult[key] = { id: r.id, office: r.office, status: bad ? KICHO_STATUS.CHECK : '', note: bad, claimedBy: [], confirmedBy: [] };
     if (bad) { problems.push('証憑 ' + r.id + '：' + bad); return; }
     rcByKey[key] = { id: r.id, office: r.office, day: day, amount: amt, store: r.store || '' };
@@ -118,16 +128,18 @@ function kichoMatch(statements, receipts, options) {
   var pending = [];
   st.forEach(function (s) {
     var key = s.office + '|' + s.id;
-    var res = { id: s.id, office: s.office, status: '', candidates: [], reasons: [], candidateText: '' };
+    var res = { id: s.id, office: s.office, status: '', candidates: [], reasons: [], candidateText: '', excluded: false };
     if (stResult[key]) { return; }
     stResult[key] = res;
-    if (stIdSeen[key].dup) { res.status = KICHO_STATUS.CHECK; res.reasons.push('明細IDが重複しています'); problems.push('明細 ' + s.id + '：明細IDが重複しています'); return; }
+    if (stIdSeen[key].dup) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('明細IDが重複しています'); problems.push('明細 ' + s.id + '：明細IDが重複しています'); return; }
 
     var confirmed = s.confirmedReceiptId ? String(s.confirmedReceiptId).trim() : '';
     if (confirmed) {
       var cr = rcResult[s.office + '|' + confirmed];
       if (!cr) {
         res.status = KICHO_STATUS.CHECK; res.reasons.push('確認した証憑 ' + confirmed + ' が見つかりません（事業所が違う・削除された可能性）');
+      } else if (!rcByKey[s.office + '|' + confirmed]) {
+        res.status = KICHO_STATUS.CHECK; res.reasons.push('確認した証憑 ' + confirmed + ' に問題があります（' + cr.note + '）');
       } else if (cr.confirmedBy.length > 1) {
         res.status = KICHO_STATUS.CHECK; res.reasons.push('証憑 ' + confirmed + ' が複数の明細で確認済です（' + cr.confirmedBy.join('、') + '）');
       } else {
@@ -137,9 +149,9 @@ function kichoMatch(statements, receipts, options) {
     }
 
     var day = kichoDayNumber(s.date), amt = kichoAmount(s.amount);
-    if (day == null) { res.status = KICHO_STATUS.CHECK; res.reasons.push('利用日が読めません'); return; }
-    if (amt == null) { res.status = KICHO_STATUS.CHECK; res.reasons.push('金額が読めません'); return; }
-    if (amt <= 0) { res.status = KICHO_STATUS.CHECK; res.reasons.push('返金・マイナス・0円は自動判定の対象外'); return; }
+    if (day == null) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('利用日が読めません'); return; }
+    if (amt == null) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('金額が読めません（円未満を含む）'); return; }
+    if (amt <= 0) { res.status = KICHO_STATUS.CHECK; res.excluded = true; res.reasons.push('返金・マイナス・0円は自動判定の対象外'); return; }
 
     var excluded = [];
     Object.keys(rcByKey).sort().forEach(function (k) {
@@ -241,10 +253,12 @@ function kichoRun(input, options) {
   var m = kichoMatch(input.statements, input.receipts, options);
   var storeById = {};
   input.receipts.forEach(function (r) { storeById[r.office + '|' + r.id] = r.store || ''; });
-  var rows = input.statements.slice().sort(function (a, b) { return kichoCompareId(a.id, b.id); }).map(function (s) {
+  var rows = input.statements.slice().sort(kichoCompareRow).map(function (s) {
     var r = m.statements[s.office + '|' + s.id];
     var ids = r.status === KICHO_STATUS.DONE ? [r.candidateText] : r.candidates.map(function (c) { return c.receiptId; });
-    var acc = kichoSuggestAccount(s, ids.map(function (id) { return storeById[s.office + '|' + id]; }), input.rules || []);
+    // 対象外（返金・読めない値・重複ID）には科目候補も出さない。重複IDの行どうしで結果が食い違わないようにするため
+    var acc = r.excluded ? { account: '', status: KICHO_STATUS.CHECK, basis: '対象外のため科目候補なし' }
+      : kichoSuggestAccount(s, ids.map(function (id) { return storeById[s.office + '|' + id]; }), input.rules || []);
     var status = r.status, reasons = r.reasons.slice();
     if (status === KICHO_STATUS.WAITING && acc.status === KICHO_STATUS.CHECK) {
       status = KICHO_STATUS.CHECK;

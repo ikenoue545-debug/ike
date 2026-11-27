@@ -215,3 +215,95 @@ test('値の読み方：日付オブジェクト・カンマ付き金額・全�
   assert.equal(G.kichoAmount('△3,520'), -3520);
   assert.equal(G.kichoAmount(''), null);
 });
+
+// ---------- Codex のレビューで足したテスト ----------
+const O = 'TEST-001';
+const S = (id, date, amount, memo, extra) => Object.assign({ office: O, account: 'カード', id, date, amount, memo }, extra || {});
+const R = (id, date, amount, store, office) => ({ office: office || O, id, date, amount, store });
+const mini = (statements, receipts, rules) => ({ statements, receipts, rules: rules || [] });
+const perms = a => a.length <= 1 ? [a] : a.flatMap((x, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).map(p => [x].concat(p)));
+
+test('同額複数：同じ日・同じ金額の証憑3枚（店名の点数が同じもの2枚と違う店1枚）', () => {
+  const st = [S('S1', '2026-10-10', 1000, 'カフェA')];
+  const rcs = [R('R3', '2026-10-10', 1000, 'カフェA'), R('R1', '2026-10-10', 1000, 'カフェA'), R('R2', '2026-10-10', 1000, '書店B')];
+  const outs = perms(rcs).map(p => run(mini(st, p)));
+  outs.forEach(o => assert.deepEqual(o, outs[0]));
+  const r = outs[0].rows[0];
+  assert.equal(r.status, CHECK);
+  assert.equal(r.candidates, 'R1、R3、R2'); // 店名の点数が同じなら証憑ID順、点数の低いものは後
+  assert.match(r.reasons, /^候補が複数（3件）/);
+});
+
+test('日付の境界：年をまたいで前後3日は候補、4日は候補外', () => {
+  const out = run(mini([S('S1', '2027-01-01', 500, '店')], [
+    R('M4', '2026-12-28', 500, '店'), R('M3', '2026-12-29', 500, '店'), R('P3', '2027-01-04', 500, '店'), R('P4', '2027-01-05', 500, '店')]));
+  assert.equal(out.rows[0].candidates, 'M3、P3');
+  assert.match(out.receipts[O + '|M4'].note, /明細なし/);
+  assert.match(out.receipts[O + '|P4'].note, /明細なし/);
+});
+
+test('競合と使い回し：S1→{R1,R2}、S2→{R1}。S1 に R1 を確認したら R2 は明細なしになる', () => {
+  const st = [S('S1', '2026-10-10', 800, '店'), S('S2', '2026-10-11', 800, '店')];
+  const rcs = [R('R1', '2026-10-10', 800, '店'), R('R2', '2026-10-08', 800, '店')];
+  let out = run(mini(st, rcs));
+  assert.equal(row(out, 'S1').status, CHECK);
+  assert.equal(row(out, 'S2').status, CHECK);
+  assert.equal(out.receipts[O + '|R1'].status, CHECK);
+  assert.match(out.receipts[O + '|R1'].note, /S1、S2/);
+  st[0].confirmedReceiptId = 'R1';
+  out = run(mini(st, rcs));
+  assert.equal(row(out, 'S1').status, DONE);
+  assert.equal(out.receipts[O + '|R1'].status, DONE);
+  // S2 は R2（日付差3日）だけが残る
+  assert.equal(row(out, 'S2').candidates, 'R2');
+  assert.equal(row(out, 'S2').matchStatus, WAIT); // 照合は確認待ち（科目ルールがないので行の状態は要確認）
+  assert.equal(row(out, 'S2').status, CHECK);
+});
+
+test('事業所の分離：2つの事業所で同じ明細ID・証憑IDでも、確認・ルールが混ざらず順番にも左右されない', () => {
+  const T2 = 'TEST-002';
+  const st = [S('S', '2026-10-10', 700, 'アマゾン', { confirmedReceiptId: 'R' }), Object.assign(S('S', '2026-10-10', 700, 'アマゾン'), { office: T2 })];
+  const rcs = [R('R', '2026-10-10', 700, 'アマゾン'), R('R', '2026-10-10', 700, 'アマゾン', T2)];
+  const rules = [{ office: O, pattern: 'アマゾン', account: '消耗品費', enabled: '適用' }, { office: T2, pattern: 'アマゾン', account: '事務用品費', enabled: '適用' }];
+  const a = run(mini(st, rcs, rules)), b = run(mini(st.slice().reverse(), rcs.slice().reverse(), rules.slice().reverse()));
+  assert.deepEqual(a, b);
+  assert.deepEqual(a.rows.map(r => [r.office, r.status, r.account]), [[O, DONE, '消耗品費'], [T2, WAIT, '事務用品費']]);
+  assert.equal(a.receipts[T2 + '|R'].status, WAIT);
+});
+
+test('同じ事業所で明細IDが重複：両方要確認、科目候補も出さず、順番で結果が変わらない', () => {
+  const st = [S('S', '2026-10-10', 300, 'Amazon'), S('S', '2026-10-12', 300, 'JR')];
+  const rules = [{ office: O, pattern: 'AMAZON', account: '消耗品費', enabled: '適用' }, { office: O, pattern: 'JR', account: '旅費交通費', enabled: '適用' }];
+  const a = run(mini(st, [], rules)), b = run(mini(st.slice().reverse(), [], rules));
+  assert.deepEqual(a, b);
+  a.rows.forEach(r => { assert.equal(r.status, CHECK); assert.equal(r.account, ''); assert.match(r.reasons, /明細IDが重複/); });
+});
+
+test('確認した証憑が重複IDなど問題のある証憑なら、確認済にせず要確認', () => {
+  const out = run(mini([S('S', '2026-10-10', 300, '店', { confirmedReceiptId: 'R' })],
+    [R('R', '2026-10-10', 300, '店'), R('R', '2026-10-10', 300, '店')]));
+  assert.equal(out.rows[0].status, CHECK);
+  assert.match(out.rows[0].reasons, /確認した証憑 R に問題があります（証憑IDが重複/);
+});
+
+test('円未満を含む金額は一致とみなさず、読めない値にする', () => {
+  const out = run(mini([S('S', '2026-10-10', 100, '店')], [R('R', '2026-10-10', 100.4, '店')]));
+  assert.equal(out.rows[0].candidates, '');
+  assert.equal(out.receipts[O + '|R'].status, CHECK);
+  assert.match(out.receipts[O + '|R'].note, /円未満/);
+  assert.equal(G.kichoAmount(100.4), null);
+  assert.equal(G.kichoAmount('100.4'), null);
+});
+
+test('返金：マイナスの証憑があっても候補にせず、科目候補も出さない', () => {
+  const rules = [{ office: O, pattern: 'AMAZON', account: '消耗品費', enabled: '適用' }];
+  const out = run(mini([S('S', '2026-10-10', -100, 'Amazon 返品')], [R('R', '2026-10-10', -100, 'Amazon')], rules));
+  const r = out.rows[0];
+  assert.equal(r.status, CHECK);
+  assert.equal(r.candidates, '');
+  assert.equal(r.account, '');
+  assert.equal(r.accountBasis, '対象外のため科目候補なし');
+  assert.match(out.receipts[O + '|R'].note, /0円以下/);
+  assert.deepEqual(out.receipts[O + '|R'].claimedBy, []);
+  assert.equal(row(run(sample()), 'C-11').account, ''); // 架空データの返金行も同じ
+});

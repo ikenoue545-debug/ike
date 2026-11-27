@@ -29,40 +29,54 @@ function onOpen() {
 }
 
 function kichoMenuSetup() {
-  kichoEnsureSheets_(SpreadsheetApp.getActive());
-  SpreadsheetApp.getActive().toast('シートを用意しました', '記帳照合', 5);
+  kichoWithLock_(function () {
+    kichoEnsureSheets_(SpreadsheetApp.getActive(), true);
+    SpreadsheetApp.getActive().toast('シートを用意しました', '記帳照合', 5);
+  });
 }
 
 function kichoMenuSample() {
+  kichoWithLock_(kichoLoadSample_);
+}
+
+function kichoLoadSample_() {
   var ss = SpreadsheetApp.getActive();
-  kichoEnsureSheets_(ss);
+  kichoEnsureSheets_(ss, true);
   ['receipts', 'statements', 'rules'].forEach(function (k) {
     if (ss.getSheetByName(KICHO_SHEETS[k].name).getLastRow() > 1) {
       throw new Error('「' + KICHO_SHEETS[k].name + '」にデータがあるため、架空データを入れませんでした');
     }
   });
   var d = kichoSampleData();
-  kichoAppend_(ss, 'receipts', d.receipts.map(function (r) { return [r.office, r.id, kichoDateCell_(r.date), r.amount, r.store, '', '', '']; }));
+  kichoAppend_(ss, 'receipts', d.receipts.map(function (r) { return [r.office, r.id, r.date, r.amount, r.store, '', '', '']; }));
   kichoAppend_(ss, 'statements', d.statements.map(function (s) {
-    return [s.office, s.account, s.id, kichoDateCell_(s.date), s.amount, s.memo, '', '', '', '', '', '', '', '', ''];
+    return [s.office, s.account, s.id, s.date, s.amount, s.memo, '', '', '', '', '', '', '', '', ''];
   }));
-  kichoAppend_(ss, 'rules', d.rules.map(function (r) { return [r.office, r.pattern, r.account, r.enabled, kichoDateCell_(r.updated)]; }));
+  kichoAppend_(ss, 'rules', d.rules.map(function (r) { return [r.office, r.pattern, r.account, r.enabled, r.updated]; }));
   ss.toast('架空データを入れました', '記帳照合', 5);
 }
 
 function kichoMenuRun() {
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(10000)) throw new Error('ほかの人が実行中です。少し待ってからやり直してください');
-  try {
-    var ss = SpreadsheetApp.getActive();
-    kichoEnsureSheets_(ss);
-    var st = kichoReadTable_(ss, 'statements'), rc = kichoReadTable_(ss, 'receipts'), ru = kichoReadTable_(ss, 'rules');
+  kichoWithLock_(kichoRun_);
+}
 
-    var offices = {};
-    st.rows.concat(rc.rows, ru.rows).forEach(function (r) { if (r['事業所'] !== '') offices[String(r['事業所'])] = true; });
-    var notTest = Object.keys(offices).filter(function (o) { return o.indexOf(KICHO_TEST_OFFICE_PREFIX) !== 0; });
+function kichoRun_() {
+    var ss = SpreadsheetApp.getActive();
+    kichoEnsureSheets_(ss, false); // 実行ではシートを作らない（足りなければ、何も書かずに止める）
+    var tz = ss.getSpreadsheetTimeZone();
+    var st = kichoReadTable_(ss, 'statements', tz), rc = kichoReadTable_(ss, 'receipts', tz), ru = kichoReadTable_(ss, 'rules', tz);
+
+    // 書き込む前に、すべての行の事業所IDを確かめる（空欄も止める）
+    var notTest = [];
+    st.rows.concat(rc.rows, ru.rows).forEach(function (r) {
+      var o = String(r['事業所']).trim();
+      if (o.indexOf(KICHO_TEST_OFFICE_PREFIX) !== 0 || o.length === KICHO_TEST_OFFICE_PREFIX.length) {
+        var label = (o || '（空欄）') + '：' + r._sheet + ' ' + r._row + '行目';
+        if (notTest.indexOf(label) < 0) notTest.push(label);
+      }
+    });
     if (notTest.length) {
-      throw new Error('段階0は架空データ（事業所IDが ' + KICHO_TEST_OFFICE_PREFIX + ' で始まるもの）だけで動きます。対象外：' + notTest.join('、'));
+      throw new Error('段階0は架空データ（事業所IDが ' + KICHO_TEST_OFFICE_PREFIX + ' で始まるもの）だけで動きます。対象外：' + notTest.slice(0, 10).join('、'));
     }
 
     var input = {
@@ -94,14 +108,22 @@ function kichoMenuRun() {
     var now = new Date(), who = Session.getActiveUser().getEmail() || '（不明）';
     var log = out.rows.map(function (o) {
       var check = o.status === KICHO_STATUS.CHECK;
-      return [now, who, o.office, o.id, o.candidates, '', '候補表示：' + o.status, check ? o.reasons.split('\n')[0] : '', out.ruleVersion];
+      return [now, who, o.office, o.id, o.candidates, '', '候補表示：' + o.status, check ? o.reasons.split('\n')[0] : '', out.ruleVersion].map(kichoCellText_);
     });
-    out.problems.forEach(function (p) { log.push([now, who, '', '', '', '', '入力の問題', p, out.ruleVersion]); });
+    out.problems.forEach(function (p) { log.push([now, who, '', '', '', '', '入力の問題', p, out.ruleVersion].map(kichoCellText_)); });
     kichoAppend_(ss, 'log', log);
 
     var count = {};
     out.rows.forEach(function (o) { count[o.status] = (count[o.status] || 0) + 1; });
     ss.toast(Object.keys(count).map(function (k) { return k + ' ' + count[k] + '件'; }).join('　'), '照合しました（ルールの版 ' + out.ruleVersion + '）', 10);
+}
+
+function kichoWithLock_(fn) {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('ほかの人が実行中です。少し待ってからやり直してください');
+  try {
+    fn();
+    SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
@@ -109,9 +131,10 @@ function kichoMenuRun() {
 
 // ---------- 下回り ----------
 
-function kichoEnsureSheets_(ss) {
+function kichoEnsureSheets_(ss, create) {
   Object.keys(KICHO_SHEETS).forEach(function (k) {
     var def = KICHO_SHEETS[k], sh = ss.getSheetByName(def.name);
+    if (!sh && !create) throw new Error('「' + def.name + '」シートがありません。メニューの「シートを用意する」を先に実行してください');
     if (!sh) {
       sh = ss.insertSheet(def.name);
       sh.getRange(1, 1, 1, def.header.length).setValues([def.header]).setFontWeight('bold');
@@ -125,32 +148,57 @@ function kichoEnsureSheets_(ss) {
 }
 
 // 見出しの名前で列を探す（列の並べ替えに強くする）
-function kichoReadTable_(ss, key) {
-  var sh = ss.getSheetByName(KICHO_SHEETS[key].name);
+// 日付のセルは、スプレッドシートの時間帯で 'yyyy-MM-dd' の文字にしてから判定に渡す
+// （GAS とスプレッドシートの時間帯が違っても、日付が1日ずれないようにする）。
+// ツールが書く列だけが残っている行（元のデータを消した行）は、入力として読まない。
+function kichoReadTable_(ss, key, tz) {
+  var def = KICHO_SHEETS[key], sh = ss.getSheetByName(def.name), outputs = KICHO_OUTPUT_COLUMNS[key] || [];
   var values = sh.getDataRange().getValues(), header = values[0].map(String), rows = [];
   for (var i = 1; i < values.length; i++) {
-    if (values[i].every(function (v) { return v === ''; })) continue;
-    var o = { _row: i + 1 };
-    header.forEach(function (h, j) { if (h) o[h] = values[i][j]; });
-    rows.push(o);
+    var o = { _row: i + 1, _sheet: def.name }, hasInput = false;
+    header.forEach(function (h, j) {
+      if (!h) return;
+      var v = values[i][j];
+      if (Object.prototype.toString.call(v) === '[object Date]') v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+      o[h] = v;
+      if (outputs.indexOf(h) < 0 && v !== '') hasInput = true;
+    });
+    if (hasInput) rows.push(o);
   }
-  return { sheet: sh, header: header, rows: rows };
+  return { sheet: sh, header: header, rows: rows, lastRow: sh.getLastRow(), idHeader: key === 'receipts' ? '証憑ID' : key === 'statements' ? '明細ID' : '' };
 }
 
 // 出力の列だけを、列ごとにまとめて書く。表にない行（空行など）は空にする。
 function kichoWriteOutputs_(table, key, pick) {
   var last = table.sheet.getLastRow();
   if (last < 2) return;
+  // 読んだ後に行の並べ替え・挿入があれば、結果が別の行に付いてしまうので書かずに止める
+  var header = table.sheet.getRange(1, 1, 1, table.sheet.getLastColumn()).getValues()[0].map(String);
+  if (header.join('\t') !== table.header.join('\t')) throw new Error('「' + table.sheet.getName() + '」の列が実行中に変わりました。もう一度実行してください');
+  var oCol = header.indexOf('事業所'), iCol = header.indexOf(table.idHeader);
+  var now = table.sheet.getRange(1, 1, last, header.length).getValues();
   var byRow = {};
-  table.rows.forEach(function (r) { byRow[r._row] = pick(r); });
+  table.rows.forEach(function (r) {
+    var cur = now[r._row - 1] || [];
+    if (String(cur[oCol]) !== String(r['事業所']) || String(cur[iCol]) !== String(r[table.idHeader])) {
+      throw new Error('「' + table.sheet.getName() + '」の行が実行中に動きました（' + r._row + '行目）。もう一度実行してください');
+    }
+    byRow[r._row] = pick(r);
+  });
+  if (last !== table.lastRow) throw new Error('「' + table.sheet.getName() + '」の行数が実行中に変わりました。もう一度実行してください');
   KICHO_OUTPUT_COLUMNS[key].forEach(function (h) {
-    var col = table.header.indexOf(h) + 1, vals = [];
+    var col = header.indexOf(h) + 1, vals = [];
     for (var row = 2; row <= last; row++) {
       var o = byRow[row];
-      vals.push([o && o[h] != null ? o[h] : '']);
+      vals.push([kichoCellText_(o && o[h] != null ? o[h] : '')]);
     }
     table.sheet.getRange(2, col, vals.length, 1).setValues(vals);
   });
+}
+
+// = + - @ で始まる文字は、数式として解釈されないように先頭に ' を付ける
+function kichoCellText_(v) {
+  return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
 }
 
 function kichoAppend_(ss, key, rows) {
@@ -159,7 +207,3 @@ function kichoAppend_(ss, key, rows) {
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
 }
 
-function kichoDateCell_(s) {
-  var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : s;
-}

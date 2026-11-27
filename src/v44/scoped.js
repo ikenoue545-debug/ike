@@ -173,7 +173,7 @@ function restore(session,result){
 }
 
 R.build=function(session,result){
- hookWorkspace();
+ hookWorkspace();hookUI();
  if(session&&session.responseWorkflow&&result)restore(session,result);
  const plan=original.build.apply(this,arguments);
  if(session&&session.responseWorkflow)observe(session,result,plan);
@@ -202,6 +202,38 @@ R.invalidate=function(session,reason,stamp){
  return out;
 };
 
+/* ---------- 前回の判断の参照（S1 第三段・表示だけ） ----------
+ * 内容が変わって付け替えできなかった記録（「過去の候補」になった記録）を、科目・月・種類が同じ今回の候補の詳細に「前回の判断（参考）」として出す。
+ * 対応は、論点の鍵＝[種類, 科目, 月, 数字を除いたタイトル] が、過去の候補の記録と今回の候補の両方で1つに決まるときだけ。
+ * 保存データは変えない（完了にもしない）。今回の資料で確かめて記録するのは人。
+ */
+const issueKey=x=>JSON.stringify([String(x?.check||''),String(x?.account||'').normalize('NFKC').replace(/\s/g,''),(x?.months||[]).join(','),String(x?.title||'').normalize('NFKC').replace(/[0-9０-９,，.．円¥￥%％+\-−△▲\s]/g,'')]);
+function previousFor(session,result,id){
+ const wf=session?.responseWorkflow;if(!wf||!result||!Array.isArray(result.findings)||wf.tasks?.[id])return null;
+ const f=result.findings.find(x=>x.id===id);if(!f)return null;
+ const key=issueKey(f),current=new Set(result.findings.map(x=>x.id));
+ if(result.findings.filter(x=>issueKey(x)===key).length!==1)return null;
+ const old=Object.entries(wf.tasks||{}).filter(([oid,r])=>!current.has(oid)&&r?.findingSnapshot&&issueKey(r.findingSnapshot)===key);
+ if(old.length!==1)return null;
+ const [oid,r]=old[0];return {id:oid,record:r,finding:f};
+}
+const escHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const OUTCOME={no_change:'資料と一致・変更不要',corrected:'修正して再確認'};
+function previousHTML(session,result,id){
+ const x=previousFor(session,result,id);if(!x)return '';
+ const r=x.record,snap=r.findingSnapshot||{},yen=v=>Number.isSafeInteger(v)?v.toLocaleString('ja-JP')+'円':'金額なし',cut=(v,n=300)=>{const t=String(v||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t;};
+ // 自動整理の長い文より、人の判断（【人の判断】以降）を先に見せる。なければ全文の冒頭
+ const human=t=>{const v=String(t||''),i=v.indexOf('【人の判断】');return i>=0?v.slice(i+'【人の判断】'.length):v;};
+ const rows=[['以前の候補',`${snap.title||x.id}（${yen(snap.amount)} → 今回 ${yen(x.finding.amount)}）`],['前回の段階',(R.stageLabels?.[r.stage]||r.stage||'')+(r.outcome?'／'+(OUTCOME[r.outcome]||r.outcome):'')],['確認者・日時',[r.reviewer,r.updatedAt?String(r.updatedAt).slice(0,16).replace('T',' '):''].filter(Boolean).join('／')],['確認した事実（人の判断）',cut(human(r.facts))],['結論',cut(r.resolution)],['次の対応（前回）',r.stage==='complete'?'':cut(r.nextAction,200)]].filter(([,v])=>v);
+ return `<section class="notice small v44-previous" data-v44-previous="${escHTML(x.id)}"><strong>前回の判断（参考）</strong><p>この候補と種類・科目・月が同じ以前の候補に、次の記録があります。内容（金額など）が変わっているため、そのままは引き継いでいません。今回の資料で確かめてから記録してください。</p><dl>${rows.map(([k,v])=>`<dt>${escHTML(k)}</dt><dd>${escHTML(v)}</dd>`).join('')}</dl></section>`;
+}
+// 対応の詳細（ReviewResponseUI.detail）の先頭に差し込む（後から読み込まれるため、初回の組み立て・無効化のときに包む）
+function hookUI(){
+ const U=root.ReviewResponseUI;if(!U||U.__v44Hooked||typeof U.detail!=='function')return;
+ const detail=U.detail;U.detail=function(session,result,idOrFinding){const html=detail.apply(this,arguments);try{const id=typeof idOrFinding==='object'?idOrFinding?.id:idOrFinding;const prev=previousHTML(session,result,id);return prev?prev+html:html;}catch(_){return html;}};
+ try{Object.defineProperty(U,'__v44Hooked',{value:true});}catch(_){}
+}
+
 function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0,moved:moves.get(session)?.current.size||0};}
 function setHoldSave(on){holdSave=!!on;}
 // 引継ぎの待ちを捨てる（受信トレイが集計を待ちきれなかったとき。後から引き継いで保存すると「反映前に戻す」の基準がずれるため、再確認のままにする）
@@ -212,5 +244,5 @@ function setLegacy(session,on){v44(session).settings.legacyInvalidate=!!on;if(on
 // 受信トレイなどから、最新の集計で引継ぎを確定させる（採用中の会社・集計結果でなければ何もしない）
 function settle(session,result){return restore(session,result||currentResult());}
 
-root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves,setHoldSave,abandon});
+root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves,setHoldSave,abandon,previousFor,issueKey});
 })(typeof window!=='undefined'?window:globalThis);

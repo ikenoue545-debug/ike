@@ -40,3 +40,10 @@
  .inbox-table td{display:block;border:0;padding:2px 0}
  .inbox-table .inbox-rm{text-align:left}
 }
+
+/* v4.4b：前回の判断（参考） */
+.v44-previous{margin:0 0 10px}
+.v44-previous dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:6px 0 0}
+.v44-previous dt{font-weight:600;white-space:nowrap}
+.v44-previous dd{margin:0;overflow-wrap:anywhere}
+@media (max-width:520px){.v44-previous dl{grid-template-columns:1fr}.v44-previous dt{white-space:normal}}

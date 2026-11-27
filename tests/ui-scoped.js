@@ -150,6 +150,26 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  check('4b. 作業途中（確認依頼中）の記録も、段階・担当を保ったまま新しいIDへ付け替わる',()=>{assert.ok(askedAfter);assert.strictEqual(askedAfter.stage,asked.stage);assert.strictEqual(askedAfter.owner,'架空 担当');assert.strictEqual(askedAfter.ev,askedEv);assert.strictEqual(askedAfter.snapId,askedNew);},{asked,askedNew,askedAfter});
  check('4b. 受信トレイの結果の件数は、付け替えをたどって数える',()=>assert.match(shown.res,new RegExp(`対応記録 ${movedComplete.length+[...Object.keys(before)].filter(id=>st.stored[id]==='complete').length}件は、完了のまま引き継ぎました`)),shown.res.slice(0,500));
 
+ // 4c. 内容が変わってIDも変わった候補には、科目・月・種類が同じ前回の記録を「前回の判断（参考）」として出す（表示だけ）
+ //     架空データでは内容が同じ候補はほぼ付け替えで引き継がれるため、今回の集計結果から、1つの候補のIDと金額だけを変えた結果を作って確かめる
+ await complete('',60,'前回の確認');await render();
+ const prev=await p.evaluate(()=>{const S=window.ReviewScopedReview,U=window.ReviewResponseUI,s=window.LedgerApp.getSession(),r=window.LedgerApp.getResult(),counts=new Map();
+  for(const f of r.findings){const k=S.issueKey(f);counts.set(k,(counts.get(k)||0)+1);}
+  const f=r.findings.find(f=>s.responseWorkflow.tasks[f.id]?.stage==='complete'&&counts.get(S.issueKey(f))===1&&f.account);
+  if(!f)return {found:false};
+  const before=JSON.stringify(s.responseWorkflow.tasks[f.id]);
+  const nf={...f,id:f.id+'-new',amount:(f.amount||0)+12345};
+  const fake={...r,findings:r.findings.map(x=>x.id===f.id?nf:x)};
+  const x=S.previousFor(s,fake,nf.id),html=U.detail(s,fake,nf.id,{compact:true});
+  // 鍵が同じ候補が2つあるときは出さない
+  const twin={...fake,findings:fake.findings.concat([{...nf,id:f.id+'-twin'}])};
+  return {found:true,old:f.id,match:x?.id,html:html.includes('前回の判断（参考）')&&html.includes('data-v44-previous'),amounts:html.includes((f.amount||0).toLocaleString('ja-JP')+'円')&&html.includes(((f.amount||0)+12345).toLocaleString('ja-JP')+'円'),created:!!s.responseWorkflow.tasks[nf.id],same:JSON.stringify(s.responseWorkflow.tasks[f.id])===before,twin:!!S.previousFor(s,twin,nf.id),selfHasRecord:!!S.previousFor(s,r,f.id)};});
+ check('4c. 鍵が1つに決まる完了済みの候補がある（テストの前提）',()=>assert.ok(prev.found),prev);
+ check('4c. IDと金額が変わった候補に、前回の記録が対応づく',()=>assert.strictEqual(prev.match,prev.old),prev);
+ check('4c. 対応の詳細に「前回の判断（参考）」と、前回・今回の金額が出る',()=>{assert.ok(prev.html);assert.ok(prev.amounts);},prev);
+ check('4c. 参考を出すだけで、記録を作らない・前回の記録を書き換えない',()=>{assert.strictEqual(prev.created,false);assert.ok(prev.same);},prev);
+ check('4c. 同じ鍵の候補が複数あるとき・記録がすでにあるときは出さない',()=>{assert.strictEqual(prev.twin,false);assert.strictEqual(prev.selfHasRecord,false);},prev);
+
  // 5. 前期の仕訳帳を外す（参照に載らない前期の検索に頼る候補）
  before=await evidenceOfComplete();
  await removePrior('前期の仕訳帳を削除');

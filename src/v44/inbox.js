@@ -318,7 +318,7 @@ async function apply(){
  if(!tray.confirmed)return A.toast('「この会社の資料です」を確認してください');
  tray.busy=true;tray.error='';draw();
  const before=A.session();let snapshot;try{snapshot=structuredClone(before);}catch{snapshot=JSON.parse(JSON.stringify(before));}
- const beforeKeys=completedKeys(before),applied=[];let failed=null;
+ const beforeKeys=completedKeys(before),applied=[];let failed=null;root.ReviewScopedReview?.clearMoves(before);
  try{
   for(const it of list){
    A.resetImportQueue();const p=it.p;Object.assign(p,{companyId:ws.activeId,queueRevision:A.importQueueRevision(),committing:false,skip:false,shareKubun:false});if(p.type==='prior')p.scopeAcknowledged=true;
@@ -340,7 +340,9 @@ async function apply(){
  if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}
  const s=A.session(),ready=type=>(s.datasets?.[type]||[]).length>0;
  const left=tray.items.filter(it=>!applied.includes(it)&&it.status!=='same');
- const afterKeys=completedKeys(s),resetCount=[...beforeKeys].filter(k=>!afterKeys.has(k)).length,keptCount=[...beforeKeys].filter(k=>k.startsWith('t:')&&afterKeys.has(k)).length;
+ // 候補IDの付け替え（v4.4b）をたどって、反映前の記録が反映後も完了かを数える
+ const mv=root.ReviewScopedReview?.moves(s)||new Map(),follow=k=>k.startsWith('t:')&&mv.has(k.slice(2))?'t:'+mv.get(k.slice(2)):k.startsWith('d:')&&mv.has(k.slice(2))?'d:'+mv.get(k.slice(2)):k;
+ const afterKeys=completedKeys(s),resetCount=[...beforeKeys].filter(k=>!afterKeys.has(follow(k))).length,keptCount=[...beforeKeys].filter(k=>k.startsWith('t:')&&afterKeys.has(follow(k))).length;
  last={companyId:ws.activeId,result:{applied,same:tray.items.filter(it=>it.status==='same'),left,resetCount,keptCount,unsettled,missing:BASIC.filter(([type])=>!ready(type)).map(([,l])=>l),kubun}};
  undo={companyId:ws.activeId,snapshot,at:new Date().toISOString(),revision:A.revision(),confirm:false};
  // 反映しなかったCSVのうち、まだ扱えるもの（要確認・外したもの）は受信トレイに残す

@@ -5103,6 +5103,13 @@ root.ReviewResponseWorkflow={STAGES,PHASES,stageLabels,phaseLabels,build,task,to
  *   5. 戻した状態で、v4.3 の build がそのまま「完了」と判定する（候補の数値照合の条件なども含め、v4.3 の判定を変えない）
  *   6. アプリが今採用している会社と集計結果で判定する。会社を開き直したら（同じ会社でも）待ちは捨てる
  *
+ * 候補IDの付け替え（S1 第二段）：仕訳帳を入れ直すと、内容が同じ候補でもIDが変わる（IDに読込の識別子が入るため）。
+ * 更新前に記録があった候補が新しい集計で見つからず、内容の指紋が同じ新しい候補が「1対1」で決まり、新しいIDにまだ記録がないときは、
+ * 記録を新しいIDへ付け替える（候補の写し findingSnapshot は新しい候補で作り直し、履歴に旧IDを残す）。
+ *   - 完了していた記録：上の 3〜5 も満たすときだけ、完了のまま付け替える
+ *   - 作業途中の記録：段階を変えずに付け替える（完了扱いにはしない）
+ * 1対1に決まらない（同じ指紋の候補が複数など）ときは付け替えず、v4.3 と同じく旧IDの記録は「過去の候補」になる。
+ *
  * 判定できないとき（集計の失敗・ページを閉じた・会社の切替）は「再確認」のまま。誤って完了のまま残る方向には倒れない。
  * 完了に戻すときは保存データに確定する（表示だけの読み替えはしない）ので、保存と画面の段階は一致する。
  * 履歴には「無効化」と「引継ぎ（saved）」の両方を残す。旧版の確認メモ（decisions）も更新前の状態に戻す。
@@ -5145,7 +5152,8 @@ function evidence(f,result,session){
  // 画面に出る「月次変動の説明」も集計結果から別に作られる
  try{const V=root.ReviewVariance;if(V?.findingText)ctx+='\n'+String(V.findingText(f,session,result)||'');}catch(_){ctx+='\n(変動の説明を作れない)';}
  const seen=new WeakSet();
- const json=JSON.stringify(f,(k,v)=>{if(VOLATILE.has(k))return undefined;if(v&&typeof v==='object'){if(seen.has(v))return undefined;seen.add(v);}return v;});
+ // 候補そのもののID（読込の識別子から作られ、入れ直すと変わる）は入れない。対象行の中の id（仕訳番号）は内容なので入れる
+ const json=JSON.stringify({...f,id:undefined},(k,v)=>{if(VOLATILE.has(k))return undefined;if(v&&typeof v==='object'){if(seen.has(v))return undefined;seen.add(v);}return v;});
  return 'evidence:'+E.hash(json)+':'+json.length+':'+E.hash(ctx)+':'+ctx.length;
 }
 
@@ -5156,10 +5164,11 @@ const analyzing=()=>{try{return !!root.LedgerApp?.isAnalyzing?.();}catch(_){retu
 // アプリが今採用している会社と集計結果か（別の会社・別の集計結果では覚えない・判定しない）
 const adopted=(session,result)=>!!root.LedgerApp&&currentSession()===session&&currentResult()===result;
 
-const lastSeen=new WeakMap();     // session → {premise, complete: Map(id → {evidence, record, decision})}（メモリだけ）
+const lastSeen=new WeakMap();     // session → {premise, records: Map(id → {evidence, record, decision, complete})}（メモリだけ）
 const waiting=new WeakMap();      // session → {items: Map(id → {..., premise, afterInvalidate})}
 const staleResults=new WeakSet(); // 無効化した時点までの集計結果（これらでは判定しない。古い結果をメモリに留めない）
 const restored=new WeakMap();     // session → 引き継いだ件数（表示用）
+const moves=new WeakMap();        // session → Map(旧ID → 新ID)（直近の付け替え。受信トレイの件数に使う）
 let waitingFor=null;              // 待ちがある会社（1つだけ）
 
 function dropWaiting(){if(waitingFor){waiting.delete(waitingFor);waitingFor=null;}}
@@ -5173,16 +5182,17 @@ function hookWorkspace(){
 // 画面の組み立てごとに、「今、完了と表示されている記録」と、その候補の指紋・前提を覚える（保存データは変えない）
 function observe(session,result,plan){
  if(!result||!Array.isArray(result.findings)||analyzing()||!adopted(session,result))return;
- const byId=new Map(result.findings.map(f=>[f.id,f])),complete=new Map(),wf=session.responseWorkflow;
+ const byId=new Map(result.findings.map(f=>[f.id,f])),records=new Map(),wf=session.responseWorkflow;
  for(const t of plan.tasks){
-  if(t.stage!=='complete'||t.kind!=='finding')continue;
-  const f=byId.get(t.id),r=wf?.tasks?.[t.id];if(!f||!r||r.stage!=='complete')continue;
-  complete.set(t.id,{evidence:evidence(f,result,session),record:JSON.parse(JSON.stringify(r)),decision:session.decisions?.[t.id]?{...session.decisions[t.id]}:null});
+  if(t.kind!=='finding')continue;
+  const f=byId.get(t.id),r=wf?.tasks?.[t.id];if(!f||!r)continue;
+  const complete=t.stage==='complete'&&r.stage==='complete';
+  records.set(t.id,{evidence:evidence(f,result,session),record:JSON.parse(JSON.stringify(r)),decision:session.decisions?.[t.id]?{...session.decisions[t.id]}:null,complete});
  }
- lastSeen.set(session,{premise:premise(session),complete});
+ lastSeen.set(session,{premise:premise(session),records});
 }
 
-// 新しい集計結果で、待っている記録を完了に戻せるか確かめて戻す
+// 新しい集計結果で、待っている記録を完了に戻す・新しいIDへ付け替える
 function restore(session,result){
  if(waitingFor&&waitingFor!==currentSession())dropWaiting();
  const w=waiting.get(session);
@@ -5190,36 +5200,60 @@ function restore(session,result){
  waiting.delete(session);if(waitingFor===session)waitingFor=null;
  if(legacy(session))return 0;
  const wf=session.responseWorkflow;if(!wf)return 0;
- const now=premise(session),byId=new Map(result.findings.map(f=>[f.id,f])),{token}=R.tokens(session),at=new Date().toISOString();
- const candidates=[];
+ const now=premise(session),byId=new Map(result.findings.map(f=>[f.id,f])),{token}=R.tokens(session),at=new Date().toISOString(),max=R.MAX_HISTORY||40;
+ const untouched=(id,x)=>{const r=wf.tasks?.[id];return !!r&&!!x.afterInvalidate&&JSON.stringify(r.history||[])===x.afterInvalidate;};   // 無効化の後に人が記録を変えていない
+ const push=(rec,summary,from,to)=>{rec.history.push({at,actor:'',from,to,event:'saved',summary});if(rec.history.length>max)rec.history=rec.history.slice(-max);};
+ // (a) 同じIDのまま：完了していた記録だけを戻す
+ const same=[];
  for(const [id,x]of w.items){
-  if(x.premise!==now)continue;
-  const f=byId.get(id),r=wf.tasks?.[id];if(!f||!r||r.stage==='complete')continue;
-  if(!x.afterInvalidate||JSON.stringify(r.history||[])!==x.afterInvalidate)continue;   // 無効化の後に人が記録を変えていない
+  if(!x.complete||x.premise!==now)continue;
+  const f=byId.get(id),r=wf.tasks?.[id];if(!f||!r||r.stage==='complete'||!untouched(id,x))continue;
   if(evidence(f,result,session)!==x.evidence)continue;
-  candidates.push([id,x]);
+  same.push([id,x]);
  }
- if(!candidates.length)return 0;
- // 戻した状態で v4.3 の build がそのまま「完了」と判定するものだけを確定する
- const max=R.MAX_HISTORY||40;
+ // (b) IDが変わった：内容の指紋が1対1で決まるものを付け替える
+ const lost=[...w.items].filter(([id,x])=>!byId.has(id)&&x.premise===now&&untouched(id,x));
+ const moved=[];
+ if(lost.length){
+  const byEv=new Map();for(const [id,x]of lost){const a=byEv.get(x.evidence)||[];a.push([id,x]);byEv.set(x.evidence,a);}
+  const fresh=new Map();
+  for(const f of result.findings){if(wf.tasks?.[f.id]||w.items.has(f.id))continue;const ev=evidence(f,result,session);if(!byEv.has(ev))continue;const a=fresh.get(ev)||[];a.push(f.id);fresh.set(ev,a);}
+  // 写し（findingSnapshot）は v4.3 の build が新しい候補で作るものを使う
+  let plan0=null;try{plan0=fresh.size?original.build(session,result):null;}catch(_){plan0=null;}
+  const snaps=new Map((plan0?.tasks||[]).filter(t=>t.kind==='finding').map(t=>[t.id,t.record?.findingSnapshot]));
+  for(const [ev,olds]of byEv){const news=fresh.get(ev)||[];if(olds.length!==1||news.length!==1)continue;const snap=snaps.get(news[0]);if(!snap||snap.id!==news[0])continue;moved.push([olds[0][0],news[0],olds[0][1],snap]);}
+ }
+ if(!same.length&&!moved.length)return 0;
  const trial={...session,responseWorkflow:{...wf,tasks:{...wf.tasks}},decisions:{...(session.decisions||{})}};
- for(const [id,x]of candidates){
+ for(const [id,x]of same){
   const old=x.record,next={...old,reviewToken:token,staleReason:'',history:(wf.tasks[id].history||[]).slice(),updatedAt:at};
   if(old.retest&&old.retest.token===old.reviewToken)next.retest={...old.retest,token};
-  next.history.push({at,actor:'',from:'retest',to:'complete',event:'saved',summary:'資料・条件の更新後も、この候補の内容（根拠）と会社の前提が同じため、前回の完了を引き継ぎました。'});
-  if(next.history.length>max)next.history=next.history.slice(-max);
-  trial.responseWorkflow.tasks[id]=next;
-  if(x.decision)trial.decisions[id]=x.decision;
+  push(next,'資料・条件の更新後も、この候補の内容（根拠）と会社の前提が同じため、前回の完了を引き継ぎました。','retest','complete');
+  trial.responseWorkflow.tasks[id]=next;if(x.decision)trial.decisions[id]=x.decision;
  }
+ for(const [oldId,newId,x,snap]of moved){
+  const cur=wf.tasks[oldId],base=x.complete?x.record:cur;
+  const next={...base,findingSnapshot:JSON.parse(JSON.stringify(snap)),history:(cur.history||[]).slice(),updatedAt:at};
+  if(x.complete){next.reviewToken=token;next.staleReason='';if(base.retest&&base.retest.token===base.reviewToken)next.retest={...base.retest,token};}
+  push(next,`資料の再読込で候補のID（旧 ${oldId}）が変わりましたが、内容（根拠）と会社の前提が同じため、この候補に記録を引き継ぎました。`,cur.stage,next.stage);
+  delete trial.responseWorkflow.tasks[oldId];trial.responseWorkflow.tasks[newId]=next;
+  const d=x.complete?x.decision:session.decisions?.[oldId];if(d){trial.decisions[newId]={...d};}delete trial.decisions[oldId];
+ }
+ // 戻した状態で v4.3 の build がそのまま「完了」と判定するものだけを確定する（作業途中の付け替えは段階を変えない）
  let plan;try{plan=original.build(trial,result);}catch(_){return 0;}
- const ok=new Set(plan.tasks.filter(t=>t.stage==='complete').map(t=>t.id));let n=0;
- for(const [id]of candidates){
-  if(!ok.has(id))continue;
-  wf.tasks[id]=trial.responseWorkflow.tasks[id];
-  if(trial.decisions[id])session.decisions[id]=trial.decisions[id];
-  n++;
+ const stage=new Map(plan.tasks.map(t=>[t.id,t.stage]));let n=0;const mv=new Map();
+ for(const [id]of same){if(stage.get(id)!=='complete')continue;wf.tasks[id]=trial.responseWorkflow.tasks[id];if(trial.decisions[id])session.decisions[id]=trial.decisions[id];n++;}
+ for(const [oldId,newId,x]of moved){
+  if(x.complete&&stage.get(newId)!=='complete')continue;
+  if(!x.complete&&!stage.has(newId))continue;
+  wf.tasks[newId]=trial.responseWorkflow.tasks[newId];delete wf.tasks[oldId];
+  if(trial.decisions[newId])session.decisions[newId]=trial.decisions[newId];if(session.decisions)delete session.decisions[oldId];
+  mv.set(oldId,newId);if(x.complete)n++;
  }
- if(n){wf.updatedAt=at;restored.set(session,(restored.get(session)||0)+n);try{root.setTimeout?.(()=>root.ReviewAppBridge?.save?.(),0);}catch(_){}}
+ // 付け替えは積み上げる（旧→新→さらに新、をたどれるように）。受信トレイが反映の前に clearMoves で空にする
+ const acc=moves.get(session)||new Map();for(const [a,b]of acc)if(mv.has(b))acc.set(a,mv.get(b));for(const [a,b]of mv)if(![...acc.values()].includes(a))acc.set(a,b);else for(const [k,v]of acc)if(v===a)acc.set(k,b);
+ moves.set(session,acc);
+ if(n||mv.size){wf.updatedAt=at;restored.set(session,(restored.get(session)||0)+n);try{root.setTimeout?.(()=>root.ReviewAppBridge?.save?.(),0);}catch(_){}}
  return n;
 }
 
@@ -5237,7 +5271,7 @@ R.invalidate=function(session,reason,stamp){
  if(!session||legacy(session))return out;
  const seen=lastSeen.get(session),prev=waiting.get(session);
  const items=new Map(prev?prev.items:[]);
- if(seen)for(const [id,x]of seen.complete)if(!items.has(id))items.set(id,{...x,premise:seen.premise});
+ if(seen)for(const [id,x]of seen.records)if(!items.has(id))items.set(id,{...x,premise:seen.premise});
  const cur=currentResult();if(cur&&typeof cur==='object')staleResults.add(cur);
  if(items.size){
   // 無効化した直後の履歴を控える（v4.3 が古い履歴を切り詰めても、後から人が記録を変えたかを正しく判定する）
@@ -5249,12 +5283,14 @@ R.invalidate=function(session,reason,stamp){
  return out;
 };
 
-function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0};}
+function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0,moved:moves.get(session)?.size||0};}
+function movesOf(session){return new Map(moves.get(session)||[]);}
+function clearMoves(session){moves.delete(session);}
 function setLegacy(session,on){v44(session).settings.legacyInvalidate=!!on;if(on&&waitingFor===session)dropWaiting();}
 // 受信トレイなどから、最新の集計で引継ぎを確定させる（採用中の会社・集計結果でなければ何もしない）
 function settle(session,result){return restore(session,result||currentResult());}
 
-root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle});
+root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves});
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 <script>
@@ -7888,7 +7924,7 @@ async function apply(){
  if(!tray.confirmed)return A.toast('「この会社の資料です」を確認してください');
  tray.busy=true;tray.error='';draw();
  const before=A.session();let snapshot;try{snapshot=structuredClone(before);}catch{snapshot=JSON.parse(JSON.stringify(before));}
- const beforeKeys=completedKeys(before),applied=[];let failed=null;
+ const beforeKeys=completedKeys(before),applied=[];let failed=null;root.ReviewScopedReview?.clearMoves(before);
  try{
   for(const it of list){
    A.resetImportQueue();const p=it.p;Object.assign(p,{companyId:ws.activeId,queueRevision:A.importQueueRevision(),committing:false,skip:false,shareKubun:false});if(p.type==='prior')p.scopeAcknowledged=true;
@@ -7910,7 +7946,9 @@ async function apply(){
  if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}
  const s=A.session(),ready=type=>(s.datasets?.[type]||[]).length>0;
  const left=tray.items.filter(it=>!applied.includes(it)&&it.status!=='same');
- const afterKeys=completedKeys(s),resetCount=[...beforeKeys].filter(k=>!afterKeys.has(k)).length,keptCount=[...beforeKeys].filter(k=>k.startsWith('t:')&&afterKeys.has(k)).length;
+ // 候補IDの付け替え（v4.4b）をたどって、反映前の記録が反映後も完了かを数える
+ const mv=root.ReviewScopedReview?.moves(s)||new Map(),follow=k=>k.startsWith('t:')&&mv.has(k.slice(2))?'t:'+mv.get(k.slice(2)):k.startsWith('d:')&&mv.has(k.slice(2))?'d:'+mv.get(k.slice(2)):k;
+ const afterKeys=completedKeys(s),resetCount=[...beforeKeys].filter(k=>!afterKeys.has(follow(k))).length,keptCount=[...beforeKeys].filter(k=>k.startsWith('t:')&&afterKeys.has(follow(k))).length;
  last={companyId:ws.activeId,result:{applied,same:tray.items.filter(it=>it.status==='same'),left,resetCount,keptCount,unsettled,missing:BASIC.filter(([type])=>!ready(type)).map(([,l])=>l),kubun}};
  undo={companyId:ws.activeId,snapshot,at:new Date().toISOString(),revision:A.revision(),confirm:false};
  // 反映しなかったCSVのうち、まだ扱えるもの（要確認・外したもの）は受信トレイに残す

@@ -13,6 +13,10 @@ const read=f=>fs.readFileSync(path.join(FX,f),'utf8');
 const J26=read('journal-2026.csv'),J25=read('journal-2025.csv'),BS=read('freee/bs-party-2026.csv'),PL=read('freee/pl-party-2026.csv');
 const csv=(name,text)=>({name,text});
 // 帳票の、ある科目の「科目合計」と「最初の内訳」の行の、ある列の金額を +delta する（内訳の合計＝科目合計を保つ）
+function changedJournal(base,delta,line){
+ const lines=base.split(/\r?\n/);const head=lines[0].split(',');const ai=head.findIndex(h=>/借方金額/.test(h)),bi=head.findIndex(h=>/貸方金額/.test(h));
+ const cells=lines[line].split(',');const v=Number(cells[ai].replace(/"/g,''));cells[ai]=String(v+delta);cells[bi]=String(v+delta);lines[line]=cells.join(',');return lines.join('\n');
+}
 function bump(text,account,col,delta,alsoCol){
  const lines=text.split(/\r?\n/);let total=-1,part=-1;
  for(const [i,l]of lines.entries()){const c=l.split(',');if(c[1]!=='"'+account+'"')continue;if(c[2]==='""'&&total<0)total=i;else if(c[2]!=='""'&&part<0)part=i;}
@@ -54,9 +58,11 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  const evidenceOfComplete=()=>p.evaluate(()=>{const R=window.ReviewResponseWorkflow,S=window.ReviewScopedReview,s=window.LedgerApp.getSession(),r=window.LedgerApp.getResult(),plan=R.build(s,r),byId=new Map(r.findings.map(f=>[f.id,f])),m={};for(const t of plan.tasks)if(t.stage==='complete'&&byId.has(t.id))m[t.id]=S.evidence(byId.get(t.id),r,s);return m;});
  const state=()=>p.evaluate(()=>{const R=window.ReviewResponseWorkflow,S=window.ReviewScopedReview,s=window.LedgerApp.getSession(),r=window.LedgerApp.getResult(),plan=R.build(s,r),byId=new Map(r.findings.map(f=>[f.id,f])),shown={},stored={},ev={};
   for(const t of plan.tasks)shown[t.id]=t.stage;for(const [id,x]of Object.entries(s.responseWorkflow.tasks))stored[id]=x.stage;for(const id of Object.keys(stored))if(byId.has(id))ev[id]=S.evidence(byId.get(id),r,s);
-  return {shown,stored,ev,v44:JSON.parse(JSON.stringify(s.v44)),history:Object.fromEntries(Object.entries(s.responseWorkflow.tasks).map(([id,x])=>[id,x.history.at(-1)])),decisions:JSON.parse(JSON.stringify(s.decisions))};});
+  return {shown,stored,ev,moves:[...S.moves(s)],v44:JSON.parse(JSON.stringify(s.v44)),history:Object.fromEntries(Object.entries(s.responseWorkflow.tasks).map(([id,x])=>[id,x.history.at(-1)])),decisions:JSON.parse(JSON.stringify(s.decisions))};});
  const invariants=(label,before,after)=>{
-  check(label+'：(安全) 完了のまま残った記録は、同じ候補・同じ指紋',()=>{for(const [id,st]of Object.entries(after.stored))if(st==='complete'){assert.ok(before[id],'更新前に完了でなかった記録が完了：'+id);assert.strictEqual(after.ev[id],before[id],'指紋が違うのに完了：'+id);}});
+  // 付け替え（旧ID→新ID）をたどって、更新前の同じ記録と比べる
+  const from=new Map((after.moves||[]).map(([a,b])=>[b,a]));
+  check(label+'：(安全) 完了のまま残った記録は、同じ候補・同じ指紋',()=>{for(const [id,st]of Object.entries(after.stored))if(st==='complete'){const old=before[id]!==undefined?id:from.get(id);assert.ok(old&&before[old],'更新前に完了でなかった記録が完了：'+id);assert.strictEqual(after.ev[id],before[old],'指紋が違うのに完了：'+id);}});
   check(label+'：(一貫) 保存データと画面の段階が一致',()=>{for(const [id,st]of Object.entries(after.stored))assert.strictEqual(after.shown[id]==='complete',st==='complete',id+' 保存:'+st+' 画面:'+after.shown[id]);});
  };
  // 「変更不要」で完了させる（filter：根拠資料の種類。'' はすべて）
@@ -115,6 +121,30 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  st=await state();invariants('4. BSを変更',before,st);
  check('4. 金額を変えたBSの科目・月の候補は再確認',()=>assert.notStrictEqual(st.stored[B[0]],'complete'),{target,stage:st.stored[B[0]]});
  check('4. 仕訳帳だけを根拠にする3件は完了のまま',()=>C.forEach(id=>assert.strictEqual(st.stored[id],'complete')),C.map(id=>st.stored[id]));
+
+ // 4b. 当期の仕訳帳を1件だけ直して入れ直す：内容が同じ候補でもIDが変わる → 記録を新しいIDへ付け替える
+ await complete('',12,'仕訳と証憑で一致');
+ const asked=await p.evaluate(()=>{const R=window.ReviewResponseWorkflow,s=window.LedgerApp.getSession(),r=window.LedgerApp.getResult(),plan=R.build(s,r);
+  const t=plan.tasks.find(t=>t.kind==='finding'&&!s.responseWorkflow.tasks[t.id]);R.resolveShort(s,r,t.id,'ask',{answer:'架空：請求書の写しを依頼中',owner:'架空 担当',dueDate:'2026-12-10'});window.ReviewAppBridge.save();return {id:t.id,stage:s.responseWorkflow.tasks[t.id].stage};});
+ await render();
+ const idsBefore=await p.evaluate(()=>window.LedgerApp.getResult().findings.map(f=>f.id));
+ before=await evidenceOfComplete();
+ const askedEv=await p.evaluate(id=>{const r=window.LedgerApp.getResult(),s=window.LedgerApp.getSession();return window.ReviewScopedReview.evidence(r.findings.find(f=>f.id===id),r,s);},asked.id);
+ shown=await drop([csv('journal-2026_修正.csv',changedJournal(J26,5000,5))]);
+ shown=await apply();
+ st=await state();invariants('4b. 仕訳帳を1件直して入れ直す',before,st);
+ const idsAfter=await p.evaluate(()=>window.LedgerApp.getResult().findings.map(f=>f.id));
+ const changedIds=idsBefore.filter(id=>!idsAfter.includes(id)).length;
+ const mv=new Map(st.moves);
+ const movedComplete=[...mv].filter(([a,b])=>before[a]&&st.stored[b]==='complete');
+ check('4b. 仕訳帳を直すと、候補のIDの多くが変わる（テストの前提）',()=>assert.ok(changedIds>idsBefore.length/2),{changedIds,total:idsBefore.length});
+ check('4b. 完了の記録は、新しいIDへ完了のまま付け替わる（指紋が同じもの）',()=>{assert.ok(movedComplete.length>0);movedComplete.forEach(([a,b])=>assert.strictEqual(st.ev[b],before[a]));},{moved:mv.size,movedComplete:movedComplete.length,complete:Object.keys(before).length});
+ check('4b. 旧IDの記録は残らない（付け替え済み）',()=>movedComplete.forEach(([a])=>assert.ok(!(a in st.stored))));
+ check('4b. 付け替えた記録の履歴に旧IDが残る',()=>movedComplete.forEach(([a,b])=>{assert.strictEqual(st.history[b].event,'saved');assert.ok(st.history[b].summary.includes(a));}));
+ const askedNew=mv.get(asked.id);
+ const askedAfter=askedNew?await p.evaluate(id=>{const r=window.LedgerApp.getResult(),s=window.LedgerApp.getSession();return {stage:s.responseWorkflow.tasks[id]?.stage,owner:s.responseWorkflow.tasks[id]?.owner,ev:window.ReviewScopedReview.evidence(r.findings.find(f=>f.id===id),r,s),snapId:s.responseWorkflow.tasks[id]?.findingSnapshot?.id};},askedNew):null;
+ check('4b. 作業途中（確認依頼中）の記録も、段階・担当を保ったまま新しいIDへ付け替わる',()=>{assert.ok(askedAfter);assert.strictEqual(askedAfter.stage,asked.stage);assert.strictEqual(askedAfter.owner,'架空 担当');assert.strictEqual(askedAfter.ev,askedEv);assert.strictEqual(askedAfter.snapId,askedNew);},{asked,askedNew,askedAfter});
+ check('4b. 受信トレイの結果の件数は、付け替えをたどって数える',()=>assert.match(shown.res,new RegExp(`対応記録 ${movedComplete.length+[...Object.keys(before)].filter(id=>st.stored[id]==='complete').length}件は、完了のまま引き継ぎました`)),shown.res.slice(0,500));
 
  // 5. 前期の仕訳帳を外す（参照に載らない前期の検索に頼る候補）
  before=await evidenceOfComplete();

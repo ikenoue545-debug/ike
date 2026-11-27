@@ -19,7 +19,7 @@ NAME_RULES = [
     (re.compile(r"(^|/)[^/]*token[^/]*\.(json|txt)$", re.I), "トークンらしいファイル"),
     (re.compile(r"(^|/)\.tmp-[0-9a-f]+\.csv$"), "取得の途中の一時ファイル"),
 ]
-KEY = r"""(?:access[_-]?token|refresh[_-]?token|client[_-]?secret)"""
+KEY = r"""(?<![A-Za-z0-9_])(?:access[_-]?token|refresh[_-]?token|client[_-]?secret)"""
 CONTENT_RULES = [
     # JSON・Python・YAML・.env・ini（引用符あり・なし、エスケープした引用符、大文字小文字を問わない）
     (re.compile(KEY + r"""\\?["']?\s*[:=]\s*\\?["']?[A-Za-z0-9_\-.~+/=]{16,}""", re.I), "トークン・シークレットの値"),
@@ -108,7 +108,7 @@ def main():
             if any(rx.search(t) for t in texts):
                 found.append((rel, label))
         # 帳票・仕訳帳らしさは、プログラムや文書ではないファイル（CSV・テキスト・JSON など）で調べる
-        hits = [] if rel.lower().endswith(CODE_EXT) else [label for rx, label in DATA_RULES if any(rx.search(t[:200000]) for t in texts)]
+        hits = [] if rel.lower().endswith(CODE_EXT) else [label for rx, label in DATA_RULES if any(rx.search(t) for t in texts)]
         if hits:
             if not rel.startswith(ALLOWED_DATA_DIRS):
                 found += [(rel, h) for h in hits]

@@ -83,7 +83,10 @@ class FakeHttp:
         self.months = [f"2026-{m:02d}" for m in range(1, 13)]
         self.bs = {t: F.bs_responses(f"bs-{n}-2026.csv", t, self.months) for t, n in [("partner", "party"), ("item", "item"), ("section", "department")]}
         self.pl = {t: F.pl_responses(f"pl-{n}-2026.csv", t, self.months) for t, n in [("partner", "party"), ("item", "item"), ("section", "department")]}
-        self.journal = (pathlib.Path(F.FIXTURES).parent / "journal-2026.csv").read_bytes()
+        # 架空の仕訳帳（2025年・2026年）。求められた期間の行だけを返す（freee と同じ）
+        jr = [(pathlib.Path(F.FIXTURES).parent / f"journal-{y}.csv").read_text(encoding="utf-8-sig").splitlines() for y in ("2025", "2026")]
+        self.journal_head, self.journal_rows = jr[1][0], jr[0][1:] + jr[1][1:]
+        self.range = None
 
     def send(self, method, url, headers, body=None):
         FF._guard(method, url)
@@ -100,11 +103,14 @@ class FakeHttp:
             return j({"company": {"id": 1, "display_name": "やまだデザイン事務所（架空）",
                                   "fiscal_years": [{"start_date": "2025-01-01", "end_date": "2025-12-31"}, {"start_date": "2026-01-01", "end_date": "2026-12-31"}]}})
         if u.path == "/api/1/journals":
-            return j({"journals": {"id": 7}}, 202)
+            self.range = (q["start_date"], q["end_date"])
+            return j({"journals": {"id": 7, "company_id": 1}}, 202)
         if u.path.endswith("/status"):
-            return j({"journals": {"id": 7, "status": "uploaded"}})
+            return j({"journals": {"id": 7, "company_id": 1, "status": "uploaded", "start_date": self.range[0], "end_date": self.range[1]}})
         if u.path.endswith("/download"):
-            return 200, {}, self.journal
+            a, b = self.range
+            keep = [r for r in self.journal_rows if r and a <= r[:10].replace("/", "-") <= b]
+            return 200, {}, ("\n".join([self.journal_head, *keep]) + "\n").encode()
         t = q["breakdown_display_type"]
         if u.path.endswith("trial_bs"):
             return j(self.bs[t][f"2026-{int(q['end_month']):02d}"])
@@ -421,3 +427,20 @@ class FiscalApril(unittest.TestCase):
         bs = next(pathlib.Path(out).glob("*月次BS_取引先_2026.csv")).read_text(encoding="utf-8").splitlines()
         self.assertIn("2026年04月～2027年03月", bs[0])
         self.assertTrue(bs[1].endswith('"2027-01","2027-02","2027-03"'))
+
+
+class Round2Safety(unittest.TestCase):
+    def test_mount_prefix_matches_whole_folders(self):
+        mounts = "server:/x /mnt/a nfs rw 0 0\n/dev/sda1 / ext4 rw 0 0\n//nas/s /mnt/my\\040share cifs rw 0 0\n"
+        with mock.patch("builtins.open", mock.mock_open(read_data=mounts)), mock.patch.object(FF.os, "name", "posix"):
+            self.assertIsNone(FF._remote_reason(pathlib.PurePosixPath("/mnt/ab/out")))
+            self.assertEqual(FF._remote_reason(pathlib.PurePosixPath("/mnt/a/out")), "ネットワーク上のフォルダ")
+            self.assertEqual(FF._remote_reason(pathlib.PurePosixPath("/mnt/my share/out")), "ネットワーク上のフォルダ")
+
+    def test_report_without_month_metadata_stops(self):
+        with self.assertRaises(FF.Stop):
+            FF._checked({"trial_bs": {"company_id": 1, "balances": []}}, "trial_bs", {"company_id": 1, "start_month": 1, "end_month": 2})
+
+    def test_suffix_key_not_flagged(self):
+        r = SecretCheck().run_check({"x.py": 'not_client_secret = "' + "a" * 30 + '"\n'})
+        self.assertEqual(r.returncode, 0, r.stdout)

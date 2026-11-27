@@ -132,6 +132,12 @@ def pl_responses(fixture, dim, months, omit_unselected=False):
     for i, m in enumerate(months):
         body = {"company_id": 1, "fiscal_year": int(months[0][:4]), "start_month": int(m[5:]), "end_month": int(m[5:]),
                 "created_at": "2026-11-27T00:00:00+09:00", "balances": _balances(items, None, i, dim, omit_unselected)}
+        if dim:
+            body["breakdown_display_type"] = dim
         single[m] = {"trial_pl": body, "up_to_date": True}
-    whole = {"trial_pl": {"company_id": 1, "fiscal_year": int(months[0][:4]), "balances": _balances(items, None, len(months), dim, omit_unselected)}, "up_to_date": True}
+    wbody = {"company_id": 1, "fiscal_year": int(months[0][:4]), "start_month": int(months[0][5:]), "end_month": int(months[-1][5:]),
+             "balances": _balances(items, None, len(months), dim, omit_unselected)}
+    if dim:
+        wbody["breakdown_display_type"] = dim
+    whole = {"trial_pl": wbody, "up_to_date": True}
     return single, whole

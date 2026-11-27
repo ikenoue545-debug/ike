@@ -44,6 +44,13 @@ class Stats:
 
 def month_list(start_date: str, end_date: str) -> list[str]:
     """会計年度の開始日・終了日（yyyy-mm-dd）から YYYY-MM の一覧。"""
+    import datetime
+    try:
+        a, b = datetime.date.fromisoformat(start_date), datetime.date.fromisoformat(end_date)
+    except (TypeError, ValueError):
+        raise ConvertError("会計年度の日付の形が想定と違います")
+    if a > b:
+        raise ConvertError("会計年度の開始日が終了日より後です")
     y, m = int(start_date[:4]), int(start_date[5:7])
     ey, em = int(end_date[:4]), int(end_date[5:7])
     out = []
@@ -218,6 +225,13 @@ def _tag_rows_for(tree, k, dim_key, columns, stats, bs_opening=None):
     values = {tk: [col(("tag", k, tk)) for col in columns] for tk in keys}
     totals = [col(("account", k, None)) for col in columns]
     has_unselected = ("unselected", None) in keys
+    if has_unselected:
+        # 未選択が一部の月にしかない：ない月は、科目合計 − ほかの内訳 で補う（列ごと）
+        u = values[("unselected", None)]
+        others = [tk for tk in keys if tk[0] == "tag"]
+        for i, tot in enumerate(totals):
+            if u[i] is None and tot is not None and all(values[tk][i] is not None for tk in others):
+                u[i] = tot - sum(values[tk][i] for tk in others)
     if not has_unselected:
         diff = []
         for i, tot in enumerate(totals):
@@ -390,7 +404,7 @@ def _compact(s: str) -> str:
     return "".join(unicodedata.normalize("NFKC", s or "").split())
 
 
-def journal_csv(company_name: str, raw: bytes, encoding: str = "utf-8") -> tuple[str, int]:
+def journal_csv(company_name: str, raw: bytes, encoding: str = "utf-8", start: str | None = None, end: str | None = None) -> tuple[str, int]:
     """freee の仕訳帳ファイル（API でダウンロードしたもの）を、手作業で出力したものと同じ列のまま保存用の文字列にする。
 
     列・並び・金額はダウンロードしたままにし、最後に「事業所名」の列だけを足す（取り違え防止。受信トレイは元の全列を保持する）。
@@ -411,6 +425,20 @@ def journal_csv(company_name: str, raw: bytes, encoding: str = "utf-8") -> tuple
     if COMPANY_COLUMN in head:
         raise ConvertError("仕訳帳にすでに「事業所名」の列があります")
     width = len(rows[0])
+    if start and end:
+        # 取引日が求めた期間の中にあるかを確かめる（別の期間・別の事業所の取り違えを防ぐ）
+        di = next(i for i, h in enumerate(head) if h in [_compact(a) for a in JOURNAL_REQUIRED["取引日"]])
+        import re as _re
+        outside = 0
+        for r in rows[1:]:
+            mm = _re.match(r"^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})", (r[di] if di < len(r) else "").strip())
+            if not mm:
+                raise ConvertError("仕訳帳に、取引日が読めない行があります")
+            d = f"{int(mm.group(1)):04d}-{int(mm.group(2)):02d}-{int(mm.group(3)):02d}"
+            if not (start <= d <= end):
+                outside += 1
+        if outside:
+            raise ConvertError(f"仕訳帳に、求めた期間の外の取引日の行が{outside}行あります")
     out = [rows[0] + [COMPANY_COLUMN]]
     for r in rows[1:]:
         if len(r) > width:

@@ -188,3 +188,26 @@ class Robustness(unittest.TestCase):
                 b["closing_balance"] += 1
         with self.assertRaises(C.ConvertError):
             C.monthly_pl(NAME, "partner", MONTHS, single, whole)
+
+
+class Round2(unittest.TestCase):
+    def test_journal_outside_range_stops(self):
+        raw = (ROOT / "tests" / "fixtures" / "journal-2026.csv").read_bytes()
+        C.journal_csv(NAME, raw, start="2026-01-01", end="2026-12-31")
+        with self.assertRaises(C.ConvertError):
+            C.journal_csv(NAME, raw, start="2026-01-01", end="2026-06-30")
+
+    def test_unselected_missing_in_some_months_is_filled_per_month(self):
+        resp = F.bs_responses("bs-party-2026.csv", "partner", MONTHS)
+        for b in resp["2026-05"]["trial_bs"]["balances"]:
+            if b.get("account_item_name") == "普通預金":
+                b["partners"] = [t for t in b["partners"] if t["name"] is not None]
+        out, _ = C.monthly_bs(NAME, "partner", MONTHS, resp)
+        want = (F.FIXTURES / "bs-party-2026.csv").read_text(encoding="utf-8")
+        self.assertEqual([r[1:] for r in rows(out)[2:]], [r[1:] for r in rows(want)[2:]])
+
+    def test_bad_dates(self):
+        with self.assertRaises(C.ConvertError):
+            C.month_list("2026-12-31", "2026-01-01")
+        with self.assertRaises(C.ConvertError):
+            C.month_list("2026-13-01", "2027-01-01")

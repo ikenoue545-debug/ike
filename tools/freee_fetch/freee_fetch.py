@@ -185,8 +185,12 @@ def _remote_reason(path: pathlib.Path) -> str | None:
             with open("/proc/mounts", encoding="utf-8") as f:
                 for line in f:
                     parts = line.split()
-                    if len(parts) > 2 and s.startswith(parts[1]) and len(parts[1]) > len(best):
-                        best, fstype = parts[1], parts[2]
+                    if len(parts) < 3:
+                        continue
+                    mnt = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), parts[1])   # \040 などを戻す
+                    inside = s == mnt or s.startswith(mnt.rstrip("/") + "/")                      # フォルダの区切りで比べる
+                    if inside and len(mnt) > len(best):
+                        best, fstype = mnt, parts[2]
             if fstype in {"nfs", "nfs4", "cifs", "smbfs", "smb3", "sshfs", "fuse.sshfs", "afpfs", "davfs", "fuse.rclone"}:
                 return "ネットワーク上のフォルダ"
         except OSError:
@@ -260,7 +264,8 @@ class Store:
         user = os.environ.get("USERNAME") or getpass.getuser()
         r = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"], capture_output=True)
         if r.returncode != 0:
-            path.unlink(missing_ok=True)
+            if path.name.startswith(".cred-"):
+                path.unlink(missing_ok=True)
             raise Stop("資格情報のファイルの権限を絞れなかったため、保存しませんでした（keyring を入れると OS の資格情報ストアに保存できます）")
 
     def load(self) -> dict:
@@ -272,7 +277,9 @@ class Store:
             return {}
         if os.path.islink(self.path):
             raise Stop("資格情報のファイルがリンクになっているため止めました")
-        if os.name != "nt":
+        if os.name == "nt":
+            self._protect_windows(self.path)   # 読む前に、自分だけに絞り直す（できなければ止める）
+        else:
             st = os.lstat(self.path)
             if st.st_uid != os.getuid() or st.st_mode & 0o077:
                 raise Stop("資格情報のファイルを他の利用者も読める状態のため止めました。--logout で消してからログインし直してください")
@@ -289,13 +296,17 @@ class Store:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         try:
             fd = os.open(tmp, flags, 0o600)
+            if os.name == "nt":
+                os.close(fd)
+                self._protect_windows(tmp)   # 中身を書く前に、自分だけに絞る
+                fd = os.open(tmp, os.O_WRONLY | os.O_TRUNC)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(raw)
                 f.flush()
                 os.fsync(f.fileno())
-            if os.name == "nt":
-                self._protect_windows(tmp)
             os.replace(tmp, self.path)
+            if os.name == "nt":
+                self._protect_windows(self.path)
         finally:
             if tmp.exists():
                 tmp.unlink()
@@ -387,13 +398,13 @@ class Auth:
         got = {}
 
         class H(http.server.BaseHTTPRequestHandler):
+            timeout = 5   # 受け付けた接続に、要求を読む前から時間の上限を付ける
             def do_GET(self):  # noqa: N802
                 u = urllib.parse.urlsplit(self.path)
                 if u.path != "/callback":
                     self.send_response(404)
                     self.end_headers()
                     return
-                self.connection.settimeout(5)
                 q = urllib.parse.parse_qs(u.query)
                 ok = q.get("state", [""])[0] == state and "code" in q
                 if ok:
@@ -528,6 +539,9 @@ def _checked(resp: dict, key: str, want: dict) -> dict:
     body = resp.get(key) if isinstance(resp, dict) else None
     if not isinstance(body, dict):
         raise Stop("試算表の応答の形が想定と違うため止めました")
+    for k in ("company_id", "start_month", "end_month", "breakdown_display_type"):
+        if k in want and k not in body:
+            raise Stop("試算表の応答に、事業所・月・タグの指定が含まれていないため止めました")
     for k, v in want.items():
         if k in body and body[k] != v:
             raise Stop("試算表の応答の事業所・年度・月が、指定と違うため止めました")
@@ -565,8 +579,12 @@ def check_out_dir(path: str, assume_yes: bool) -> pathlib.Path:
             raise Stop("保存先を変えてやり直してください")
     if _inside_git(out):
         raise Stop("保存先が Git のリポジトリの中です。取得したデータをリポジトリに入れないため、別のフォルダを指定してください")
-    for t in out.glob(".tmp-*.csv"):   # 前回、途中で強制終了したときの一時ファイル（関与先のデータ）を消す
-        t.unlink()
+    for t in out.glob(".tmp-*.csv"):   # 前回、途中で強制終了したときの一時ファイル（関与先のデータ）を消す（1時間より前のものだけ）
+        try:
+            if time.time() - t.stat().st_mtime > 3600:
+                t.unlink()
+        except OSError:
+            pass
     return out
 
 
@@ -584,11 +602,10 @@ def _publish(tmp: pathlib.Path, dest: pathlib.Path) -> None:
         raise
     except OSError:
         if os.name == "nt":
-            os.rename(tmp, dest)    # Windows の rename は、dest があれば失敗する
+            os.rename(tmp, dest)    # Windows の rename は、dest があれば失敗する（上書きしない）
         else:
-            if dest.exists():
-                raise FileExistsError(dest.name)
-            os.rename(tmp, dest)
+            # 上書きしない置き方（ハードリンク）ができないファイルシステムには保存しない
+            raise Stop("保存先のフォルダでは、上書きしない保存ができません。別の（手元のディスクの）フォルダを指定してください")
 
 
 def write_outputs(out: pathlib.Path, files: dict[str, str]) -> None:
@@ -623,21 +640,35 @@ def write_outputs(out: pathlib.Path, files: dict[str, str]) -> None:
 
 
 class _Lock:
+    """OS のファイルロック。プロセスが終われば（強制終了でも）OS が外す。"""
+
     def __init__(self, d: pathlib.Path):
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.path = d / "run.lock"
+        self.f = open(d / "run.lock", "a+")
         try:
-            if self.path.exists() and time.time() - self.path.stat().st_mtime > 3600:
-                self.path.unlink()   # 1時間より前の残り（強制終了など）
-            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-        except FileExistsError:
-            raise Stop("別の取得が実行中です。終わってからやり直してください")
+            if os.name == "nt":
+                import msvcrt
+                self.f.seek(0)
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.f.close()
+            raise Stop("別の取得（またはログアウト）が実行中です。終わってからやり直してください")
 
     def release(self):
         try:
-            self.path.unlink()
+            if os.name == "nt":
+                import msvcrt
+                self.f.seek(0)
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
         except OSError:
             pass
+        self.f.close()
 
 
 # ---------------------------------------------------------------- 本体
@@ -658,11 +689,12 @@ def main(argv=None) -> int:
     lock = None
     try:
         store = Store(use_file=a.credential_file)
+        store._check_dir(create=True)
+        lock = _Lock(store.dir)   # 同時に2つ動かさない（リフレッシュトークンは1回しか使えないため）。ログアウトも同じ
         if a.logout:
             store.clear()
             say("保存した資格情報を消しました")
             return 0
-        lock = _Lock(store.dir)   # 同時に2つ動かさない（リフレッシュトークンは1回しか使えないため）
         tags = [t.strip() for t in a.tags.split(",") if t.strip()]
         if not tags or any(t not in C.DIMENSIONS for t in tags):
             raise Stop("--tags は partner・item・section から選んでください")
@@ -691,12 +723,12 @@ def main(argv=None) -> int:
         files, summary = {}, []
         fyl = fy["start_date"][:4]
         raw = fetch_journal(api, comp["id"], fy)
-        text, n = C.journal_csv(name, raw)
+        text, n = C.journal_csv(name, raw, start=fy["start_date"], end=fy["end_date"])
         files[f"{safe}_{comp['id']}_仕訳帳_当期_{fyl}.csv"] = text
         summary.append(f"当期の仕訳帳：{n}行")
         if prior and not a.no_prior:
             raw = fetch_journal(api, comp["id"], prior)
-            text, n = C.journal_csv(name, raw)
+            text, n = C.journal_csv(name, raw, start=prior["start_date"], end=prior["end_date"])
             files[f"{safe}_{comp['id']}_仕訳帳_前期_{prior['start_date'][:4]}.csv"] = text
             summary.append(f"前期の仕訳帳：{n}行")
         for t in tags:
@@ -704,10 +736,10 @@ def main(argv=None) -> int:
             label = C.DIMENSIONS[t][2]
             text, st = C.monthly_bs(name, t, months, bs)
             files[f"{safe}_{comp['id']}_月次BS_{label}_{fyl}.csv"] = text
-            summary.append(f"月次BS（{label}）：科目{st.accounts}・内訳{st.tag_rows}行・未選択を差額で補った科目{st.filled_unselected}・空欄{st.missing_cells}")
+            summary.append(f"月次BS（{label}）：科目{st.accounts}・内訳{st.tag_rows}行・未選択を差額で補った科目{st.filled_unselected}・空欄{st.missing_cells}・内訳が科目合計と合わない箇所{st.tag_mismatch}")
             text, st = C.monthly_pl(name, t, months, pl, whole)
             files[f"{safe}_{comp['id']}_月次PL_{label}_{fyl}.csv"] = text
-            summary.append(f"月次PL（{label}）：科目{st.accounts}・内訳{st.tag_rows}行・未選択を差額で補った科目{st.filled_unselected}・空欄{st.missing_cells}")
+            summary.append(f"月次PL（{label}）：科目{st.accounts}・内訳{st.tag_rows}行・未選択を差額で補った科目{st.filled_unselected}・空欄{st.missing_cells}・内訳が科目合計と合わない箇所{st.tag_mismatch}・期間累計と照合できなかった行{st.unchecked}")
         write_outputs(out, files)
         say("")
         say("結果（件数と成否だけ。この部分は共有してかまいません）")

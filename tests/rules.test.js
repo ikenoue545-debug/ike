@@ -38,15 +38,43 @@ test('中小法人の交際費の特例：2027/3/31以前に開始する事業�
 });
 
 test('少額減価償却資産：2026/4/1で30万→40万。2029/4/1以後は判定しない',()=>{
- let x=st(R.assess({type:'corp',closingMonth:3,start:'2025-04',end:'2026-03'}),'IT-SHOKYAKU-40');assert.match(x.message,/30万円未満。/);assert.doesNotMatch(x.message,/40万/);
- x=st(R.assess({type:'corp',closingMonth:12,start:'2026-01',end:'2026-12'}),'IT-SHOKYAKU-40');assert.match(x.message,/30万円未満→40万円未満/);assert.match(x.message,/途中で基準が切り替わる/);
+ let x=st(R.assess({type:'corp',closingMonth:3,start:'2025-04',end:'2026-03'}),'IT-SHOKYAKU-40');assert.match(x.message,/2025-04〜2026-03：30万円未満/);assert.doesNotMatch(x.message,/40万/);
+ x=st(R.assess({type:'corp',closingMonth:12,start:'2026-01',end:'2026-12'}),'IT-SHOKYAKU-40');assert.match(x.message,/2026-01〜2026-03：30万円未満／2026-04〜2026-12：40万円未満/);
+ x=st(R.assess({type:'corp',closingMonth:12,start:'2029-01',end:'2029-12'}),'IT-SHOKYAKU-40');assert.match(x.message,/2029-01〜2029-03：40万円未満／2029-04〜2029-12：2029\/4\/1以後の取得は、延長の法律を確認するまで判定しない/);
  x=st(R.assess({type:'corp',closingMonth:3,start:'2028-04',end:'2029-03'}),'IT-SHOKYAKU-40');assert.strictEqual(x.status,'possible');
  x=st(R.assess({type:'corp',closingMonth:3,start:'2029-04',end:'2030-03'}),'IT-SHOKYAKU-40');assert.strictEqual(x.status,'pending');assert.match(x.message,/延長の法律を確認するまで判定しない/);
 });
 
-test('インボイスの経過措置：2026/10/1で80%→70%',()=>{
- const x=st(R.assess({type:'corp',closingMonth:3,start:'2026-04',end:'2027-03'}),'CT-INV-RATIO');
- assert.match(x.message,/80%→70%/);
+test('インボイスの経過措置：2026/10/1で80%→70%。2031/10/1以後は経過措置なし',()=>{
+ let x=st(R.assess({type:'corp',closingMonth:3,start:'2026-04',end:'2027-03'}),'CT-INV-RATIO');
+ assert.match(x.message,/2026-04〜2026-09：80%／2026-10〜2027-03：70%/);
+ x=st(R.assess({type:'corp',closingMonth:3,start:'2032-04',end:'2033-03'}),'CT-INV-RATIO');
+ assert.strictEqual(x.status,'excluded');assert.match(x.message,/経過措置なし/);
+});
+
+test('対象期間が2つの事業年度にまたがると、年度ごとに判定する（3月決算・2026年3月〜10月）',()=>{
+ const a=R.assess({type:'corp',closingMonth:3,start:'2026-03',end:'2026-10'});
+ assert.deepStrictEqual(a.periods,[{start:'2025-04',end:'2026-03'},{start:'2026-04',end:'2027-03'}]);
+ const boei=st(a,'CORP-BOEI');assert.strictEqual(boei.status,'possible');assert.match(boei.message,/2025-04〜2026-03：2026\/4\/1より前に開始した事業年度は対象外／2026-04〜2027-03：開始日の要件を満たします/);
+ assert.strictEqual(st(a,'CT-2WARI').status,'possible');
+});
+
+test('設定が足りなければ結論を出さない（法人で決算月なし・未知の区分・対象期間なし）',()=>{
+ for(const a of [R.assess({type:'corp',closingMonth:null,start:'2026-04',end:'2027-03'}),R.assess({type:'corp',closingMonth:'',start:'2026-04',end:'2027-03'})])
+  for(const id of ['CT-INV-RATIO','IT-SHOKYAKU-40','CORP-SETTAI','CORP-BOEI','CT-2WARI'])assert.strictEqual(st(a,id).status,'pending',id);
+ const odd=R.assess({type:'company',closingMonth:3,start:'2026-04',end:'2027-03'});
+ assert.ok(odd.items.filter(i=>!i.rule.unused).every(i=>i.status==='pending'));
+ const noStart=R.assess({type:'individual',start:'',end:''});
+ assert.strictEqual(st(noStart,'CT-3WARI').status,'pending');
+});
+
+test('中小法人の交際費の特例：2014/4/1より前に開始した事業年度は対象外',()=>{
+ assert.strictEqual(st(R.assess({type:'corp',closingMonth:3,start:'2013-04',end:'2014-03'}),'CORP-SETTAI-SME').status,'excluded');
+});
+
+test('防衛特別法人税は「対象」と断定しない（開始日の要件と、法人税を課される法人という条件を示す）',()=>{
+ const x=st(R.assess({type:'corp',closingMonth:3,start:'2026-04',end:'2027-03'}),'CORP-BOEI');
+ assert.match(x.message,/開始日の要件を満たします。法人税を課される法人は/);assert.doesNotMatch(x.message,/対象です/);
 });
 
 test('改正案（未成立）は判定に使わない。区分が未設定なら結論を出さない',()=>{

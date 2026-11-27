@@ -28,12 +28,12 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  const info=await p.evaluate(()=>{const e=document.querySelector('#cashExplain'),t=document.querySelector('#treasuryReview');const ms=[...e.querySelectorAll('details.v44-cash-month')];
   ms.forEach(d=>d.open=true);const jan=ms.find(d=>d.querySelector('summary').textContent.startsWith('2026-01'));
   const tr=window.LedgerApp.getResult().financial.treasury.monthly[0];
-  return {title:e.querySelector('h2').textContent,note:e.querySelector('.panelhead .small').textContent,count:ms.length,first:ms[0].querySelector('summary').textContent,beforeTreasury:!!t&&!!(e.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING),jan:jan?.querySelector('.v44-cash-body').textContent||'',tr:{profit:tr.profit,open:tr.openingCash,close:tr.closingCash}};});
- check('月次画面の「資金繰り」のタブに「利益と現預金の差（説明）」がある（資金の動きの欄の上、正式なCFではないと明記）',()=>{assert.strictEqual(info.title,'利益と現預金の差（説明）');assert.match(info.note,/正式なキャッシュ・フロー計算書ではありません/);assert.ok(info.beforeTreasury);},info);
+  return {inCashTab:!!e.closest('[data-monthly-panel="cash"]'),title:e.querySelector('h2').textContent,note:e.querySelector('.panelhead .small').textContent,count:ms.length,first:ms[0].querySelector('summary').textContent,beforeTreasury:!!t&&!!(e.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING),jan:jan?.querySelector('.v44-cash-body').textContent||'',tr:{profit:tr.profit,open:tr.openingCash,close:tr.closingCash}};});
+ check('月次画面の「資金繰り」のタブに「利益と現預金の差（説明）」がある（資金の動きの欄の上、正式なCFではないと明記）',()=>{assert.strictEqual(info.title,'利益と現預金の差（説明）');assert.match(info.note,/正式なキャッシュ・フロー計算書ではありません/);assert.ok(info.beforeTreasury);assert.ok(info.inCashTab,'資金繰りのタブの中にない');},info);
  check('対象期間の9か月分、新しい月から並ぶ',()=>{assert.strictEqual(info.count,9);assert.match(info.first,/^2026-09/);},info);
  const yen=v=>Math.abs(v).toLocaleString('ja-JP')+'円';
  check('1月の見出しは、v4.3 の計算結果の利益・現預金と一致する',()=>assert.ok(info.jan.includes(`2026年1月は利益が${yen(info.tr.profit)}出ていますが、現預金は${yen(info.tr.closingCash??info.tr.close-info.tr.open)}`)||info.jan.includes(`現預金は${yen(info.tr.close-info.tr.open)}減りました（${yen(info.tr.open)}→${yen(info.tr.close)}）`)),info);
- check('1月：個人の事業主貸は経費ではないと説明する',()=>assert.match(info.jan,/事業主貸の[0-9,]+円は、事業のお金を事業主が引き出した額で、経費ではありません/),info.jan);
+ check('1月：個人の事業主との資金移動（純額）と、事業主貸は経費ではないことを説明する',()=>{assert.match(info.jan,/事業主貸（事業のお金を事業主が使った・引き出した分）は経費ではなく/);assert.match(info.jan,/事業主との資金移動（純額/);},info.jan);
  check('1月：確認が済んでいないため「参考（条件未確定）」で、区分の数字は作らない',()=>{assert.match(info.jan,/参考（条件未確定）/);assert.doesNotMatch(info.jan,/説明できない差が/);},info.jan);
  if(out){await p.$eval('#cashExplain',e=>e.scrollIntoView());await p.screenshot({path:path.join(out,'cash-explain.png')});}
  check('ページのエラーなし',()=>assert.deepStrictEqual(errors,[]),errors);

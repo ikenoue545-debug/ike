@@ -10,64 +10,74 @@
 const fin=v=>typeof v==='number'&&Number.isFinite(v);
 const yen=v=>Math.abs(Math.round(v)).toLocaleString('ja-JP')+'円';
 const label=m=>Number(m.slice(0,4))+'年'+Number(m.slice(5,7))+'月';
-// 運転資金の科目の増減を、現預金への向きと平易な言葉で
+// 運転資金の科目の残高の増減を、現預金への向きと平易な言葉で。残高の差なので、実際の入出金とは限らない（相殺・振替もある）ため、意味は「例」にとどめる
 function wcText(l){
- const a=l.account||l.label||'',asset=l.role==='asset'||(!l.role&&/^(売掛|未収|前払|棚卸|商品|製品|仕掛|原材料|貯蔵|立替|仮払)/.test(a));
+ const a=l.account||l.label||'',asset=l.role==='asset';
  const card=/カード|クレジット|セゾン|アメックス|AMEX|JCB|VISA/i.test(a);
- if(asset)return l.amount<0?`${a}の増加${/^売掛|^未収/.test(a)?'（まだ入金されていない売上など）':''}`:`${a}の減少${/^売掛|^未収/.test(a)?'（売上代金の回収など）':''}`;
- if(card)return l.amount<0?`${a}の残高の減少（カード代金の引落し）`:`${a}の残高の増加（カードで払い、まだ引き落とされていない分）`;
- // 負債の科目は、科目ごとに意味を分ける（預り金は費用ではなく預かり、買掛金は仕入、未払の税金は納付前の税金）
- const kind=/^預り金/.test(a)?['（源泉税・社会保険料などの預かり。後で納める）','（預かった源泉税などの納付）']
-  :/^買掛金/.test(a)?['（まだ支払っていない仕入）','（仕入代金の支払い）']
-  :/^未払(消費税|法人税|事業税|住民税|所得税)/.test(a)?['（まだ納めていない税金）','（税金の納付）']
-  :/^前受/.test(a)?['（先に受け取った代金）','（前受けの売上への振替など）']
-  :/^(借入|長期借入|短期借入)/.test(a)?['（借入の増加）','（借入の返済）']
-  :['（まだ支払っていない費用など）','（支払い）'];
- return l.amount<0?`${a}の減少${kind[1]}`:`${a}の増加${kind[0]}`;
+ const up=l.amount<0===asset;   // 残高が増えたか（資産は現預金と逆、負債は同じ向き）
+ let ex;
+ if(asset)ex=/^売掛|^未収/.test(a)?(up?'例：まだ入金されていない売上':'例：売上代金の回収'):'';
+ else if(card)ex=up?'例：カードで払い、まだ引き落とされていない分':'例：カード代金の引落し';
+ else if(/^預り金/.test(a))ex=up?'例：源泉税・社会保険料などの預かり。後で納める':'例：預かった源泉税などの納付';
+ else if(/^買掛金/.test(a))ex=up?'例：まだ支払っていない仕入':'例：仕入代金の支払い';
+ else if(/^未払(消費税|法人税|事業税|住民税|所得税)/.test(a))ex=up?'例：まだ納めていない税金':'例：税金の納付';
+ else if(/^前受/.test(a))ex=up?'例：先に受け取った代金':'例：前受けの売上への振替';
+ else ex=up?'例：まだ支払っていない費用':'例：支払い';
+ return `${a}の残高の${up?'増加':'減少'}${ex?'（'+ex+'。相殺・振替のこともあります）':''}`;
 }
+const yenSigned=v=>(v<0?'−':'')+yen(v);
+const norm=s=>String(s??'').normalize('NFKC').replace(/\s/g,'');
 function explain(m,{type}={}){
  if(!m||!m.month)return null;
  const out={month:m.month,status:m.status,headline:'',decreases:[],increases:[],owner:'',pending:[],residual:null};
- const hasCash=fin(m.openingCash)&&fin(m.closingCash),change=hasCash?m.closingCash-m.openingCash:null;
+ const hasCash=fin(m.openingCash)&&fin(m.closingCash),change=fin(m.cashChange)?m.cashChange:hasCash?m.closingCash-m.openingCash:null;
+ const balances=hasCash?`（${yenSigned(m.openingCash)}→${yenSigned(m.closingCash)}）`:'';
  if(fin(m.profit)&&fin(change)){
   // 利益と現預金が同じ向きなら「出ていて」、逆なら「出ていますが」
   const same=(m.profit>=0)===(change>=0)&&change!==0;
-  out.headline=`${label(m.month)}は${m.profit>=0?'利益が':'損失が'}${yen(m.profit)}${same?'出ていて':'出ていますが'}、現預金は${change===0?'増減していません':yen(change)+(change>0?'増えました':'減りました')}（${yen(m.openingCash)}→${yen(m.closingCash)}）。`;
+  out.headline=`${label(m.month)}は${m.profit>=0?'利益が':'損失が'}${yen(m.profit)}${same?'出ていて':'出ていますが'}、現預金は${change===0?'増減していません':yen(change)+(change>0?'増えました':'減りました')}${balances}。`;
  }
- else if(fin(change))out.headline=`${label(m.month)}の現預金は${change===0?'増減していません':yen(change)+(change>0?'増えました':'減りました')}。利益は計算できていません。`;
+ else if(fin(change))out.headline=`${label(m.month)}の現預金は${change===0?'増減していません':yen(change)+(change>0?'増えました':'減りました')}${balances}。利益は計算できていません。`;
  else out.headline=`${label(m.month)}の現預金の増減は、月末・前月末の残高がそろわないため計算できていません。`;
- const items=[];let draw=0,put=0;
+ const items=[],seen=new Set();let owner=0,ownerLines=0;
  for(const l of m.lines||[]){
   if(!fin(l.amount)||l.amount===0||l.status==='pending')continue;
-  if(l.kind==='working-capital')items.push({amount:l.amount,text:wcText(l)});
-  else if(l.kind==='financing'&&/事業主/.test(l.label||'')){if(l.amount<0)draw+=l.amount;else put+=l.amount;}   // 同じ月の事業主資金は向きごとに合計する
+  if(l.kind==='working-capital'){
+   if(!['asset','liability'].includes(l.role))continue;            // 向きが決まらない行は使わない
+   const k=norm(l.account||l.label);if(seen.has(k))continue;seen.add(k);   // 表記の揺れで同じ科目が2行あっても1回だけ
+   items.push({amount:l.amount,text:wcText(l)});
+  }
+  else if(type==='individual'&&l.kind==='financing'&&/事業主/.test(l.label||'')){owner+=l.amount;ownerLines++;}   // 個人だけ。純額で
  }
- if(draw)items.push({amount:draw,text:'事業主貸（事業のお金を事業主が引き出した額）'});
- if(put)items.push({amount:put,text:'事業主借（事業主が事業にお金を入れた額）'});
- if(type==='individual')out.owner=[draw?`事業主貸の${yen(draw)}は、事業のお金を事業主が引き出した額で、経費ではありません。`:'',put?`事業主借の${yen(put)}は、事業主が事業にお金を入れた額で、売上ではありません。`:''].join('');
+ if(owner)items.push({amount:owner,text:'事業主との資金移動（純額。事業主貸・事業主借を含む仕訳の現預金の動き）'});
+ if(ownerLines)out.owner='事業主貸（事業のお金を事業主が使った・引き出した分）は経費ではなく、事業主借（事業主が事業に入れたお金）は売上ではありません。';
  items.sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount));
  out.decreases=items.filter(i=>i.amount<0).map(i=>`${i.text} ${yen(i.amount)}`);
  out.increases=items.filter(i=>i.amount>0).map(i=>`${i.text} ${yen(i.amount)}`);
- if(m.status!=='reference'){
-  out.pending=[...new Set(m.reasons||[])];
- }else if(fin(m.residual))out.residual=m.residual;
+ if(m.status!=='reference')out.pending=[...new Set(m.reasons||[])];
+ out.residual=fin(m.residual)?m.residual:null;   // v4.3 が計算した差額（実際の増減−区分で説明できた増減）。未計算は null
  return out;
+}
+function residualText(e){
+ if(e.residual===null)return e.status==='reference'?'':'減価償却などの非資金・投資・借入返済などの区分と、説明できない差額は、次の条件が確認できるまで計算されていません。';
+ if(e.residual===0)return 'v4.3 の全区分（非資金・運転資金・投資・財務など）の合計で、現預金の増減と一致しています（上の一覧はその一部です）。';
+ return `v4.3 の全区分で説明できない差が ${yenSigned(e.residual)} あります（強制的に0にはしていません）。`;
 }
 function text(e){
  if(!e)return '';
- const parts=[e.headline];
- if(e.decreases.length)parts.push('現預金を減らした要因（大きい順）：'+e.decreases.slice(0,5).join('、')+(e.decreases.length>5?`ほか${e.decreases.length-5}件`:'')+'。');
- if(e.increases.length)parts.push('現預金を増やした要因（大きい順）：'+e.increases.slice(0,5).join('、')+(e.increases.length>5?`ほか${e.increases.length-5}件`:'')+'。');
+ const parts=[e.headline,'以下は、利益から現預金の増減への調整のうち、運転資金の科目と事業主との資金移動の一部です。'];
+ if(e.decreases.length)parts.push('現預金を減らす向きの調整（大きい順）：'+e.decreases.slice(0,5).join('、')+(e.decreases.length>5?`ほか${e.decreases.length-5}件`:'')+'。');
+ if(e.increases.length)parts.push('現預金を増やす向きの調整（大きい順）：'+e.increases.slice(0,5).join('、')+(e.increases.length>5?`ほか${e.increases.length-5}件`:'')+'。');
  if(e.owner)parts.push(e.owner);
- if(e.status==='reference')parts.push(fin(e.residual)?(e.residual===0?'区分ごとの説明で、現預金の増減をすべて説明できています。':`説明できない差が${yen(e.residual)}残っています（強制的に0にはしていません）。`):'');
- else parts.push('参考（条件未確定）：減価償却などの非資金・投資・借入返済などの区分と未解明差額は、次の条件が確認できるまで計算していません。'+(e.pending.length?e.pending.join(' '):''));
+ parts.push(residualText(e));
+ if(e.status!=='reference')parts.push('参考（条件未確定）：'+e.pending.join(' '));
  return parts.filter(Boolean).join('');
 }
 function html(e,esc){
  if(!e)return '';
  const list=(title,xs)=>xs.length?`<p class="v44-cash-sub">${esc(title)}</p><ul>${xs.slice(0,8).map(x=>`<li>${esc(x)}</li>`).join('')}${xs.length>8?`<li>ほか${xs.length-8}件</li>`:''}</ul>`:'';
- const tail=e.status==='reference'?(fin(e.residual)?(e.residual===0?'<p>区分ごとの説明で、現預金の増減をすべて説明できています。</p>':`<p>説明できない差が${esc(yen(e.residual))}残っています（強制的に0にはしていません）。</p>`):''):`<p class="small notice">参考（条件未確定）：減価償却などの非資金・投資・借入返済などの区分と未解明差額は、次の条件が確認できるまで計算していません。${esc(e.pending.join(' '))}</p>`;
- return `<p><strong>${esc(e.headline)}</strong></p>${list('現預金を減らした要因（大きい順）',e.decreases)}${list('現預金を増やした要因（大きい順）',e.increases)}${e.owner?`<p>${esc(e.owner)}</p>`:''}${tail}`;
+ const r=residualText(e);
+ return `<p><strong>${esc(e.headline)}</strong></p><p class="small">以下は、利益から現預金の増減への調整のうち、運転資金の科目と事業主との資金移動の一部です（残高の差なので、実際の入出金とは限りません）。</p>${list('現預金を減らす向きの調整（大きい順）',e.decreases)}${list('現預金を増やす向きの調整（大きい順）',e.increases)}${e.owner?`<p>${esc(e.owner)}</p>`:''}${r?`<p>${esc(r)}</p>`:''}${e.status!=='reference'?`<p class="small notice">参考（条件未確定）：${esc(e.pending.join(' '))}</p>`:''}`;
 }
 root.ReviewCashExplain=Object.freeze({explain,text,html});
 if(typeof module!=='undefined')module.exports=root.ReviewCashExplain;
@@ -83,13 +93,15 @@ function panel(session,result){
  const t=result?.financial?.treasury;if(!t||!Array.isArray(t.monthly)||!t.monthly.length)return '';
  const type=session?.project?.type,months=t.monthly.slice().reverse();
  const items=months.map((m,i)=>{const e=X.explain(m,{type});if(!e)return '';const pending=e.status!=='reference';return `<details class="v44-cash-month"${i===0?' open':''}><summary>${esc(e.month)}${pending?'<span class="small">（参考・条件未確定）</span>':''}</summary><div class="v44-cash-body">${X.html(e,esc)}</div></details>`;}).join('');
- return `<section class="panel monthly-panel v44-cash-explain" id="cashExplain" aria-labelledby="cashExplainTitle"><div class="panelhead"><div><h2 id="cashExplainTitle">利益と現預金の差（説明）</h2><span class="small">参考資金増減分析（正式なキャッシュ・フロー計算書ではありません）。下の「資金の動き」の欄の数字を、月ごとに文で説明します。新しい数字は作っていません。</span></div></div><div class="panelbody">${items}</div></section>`;
+ return `<section class="panel monthly-panel v44-cash-explain" id="cashExplain" aria-labelledby="cashExplainTitle"><div class="panelhead"><div><h2 id="cashExplainTitle">利益と現預金の差（説明）</h2><span class="small">参考資金増減分析（正式なキャッシュ・フロー計算書ではありません）。「資金の動き」の欄の数字（v4.3 の計算）の一部を、月ごとに文で説明します。新しい数字は作っていません。</span></div></div><div class="panelbody">${items}</div></section>`;
 }
 const original=F.page;
 F.page=function(session,result){
  const html=original.apply(this,arguments);let add='';try{add=panel(session,result);}catch(_){add='';}
  if(!add)return html;
- const at=html.indexOf('<section class="panel monthly-panel treasury-panel"');
+ // 「資金の動き」の欄の直前。なければ資金繰りのタブの中の先頭。それもなければ末尾
+ let at=html.indexOf('<section class="panel monthly-panel treasury-panel"');
+ if(at<0){const tab=html.indexOf('data-monthly-panel="cash"');if(tab>=0){const close=html.indexOf('>',tab);if(close>=0)at=close+1;}}
  return at<0?html+add:html.slice(0,at)+add+html.slice(at);
 };
 try{Object.defineProperty(F,'__v44CashExplain',{value:true});}catch(_){}

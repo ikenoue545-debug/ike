@@ -73,6 +73,19 @@ PATCHES = [
 ]
 
 
+# (説明, 元の文字列, 新しい文字列, 個数)：画面側と Worker 用の写しの両方にある文字列を、決まった個数だけ置き換える
+PATCHES_N = [
+    # F02：少額減価償却資産の特例の期限（2029/3/31までの取得。措法67の5・28の2）。設計書 §1.5.1 IT-SHOKYAKU-40
+    ('LAW: small asset end', "smallAsset:'2026-04-01',", "smallAsset:'2026-04-01',smallAssetEnd:'2029-04-01',", 2),
+    ('assetText: limit after expiry', "limit=e.date>=LAW.smallAsset?400000:300000",
+     "limit=e.date>=LAW.smallAssetEnd?200000:e.date>=LAW.smallAsset?400000:300000", 2),
+    ('assetText: band text after expiry', "else {band=`${lim}以上`;detail=`特例の上限（${e.date>=LAW.smallAsset?'40万円未満':'2026年3月31日までの取得は30万円未満'}）も超えるため、",
+     "else {band=`${lim}以上`;detail=`${e.date>=LAW.smallAssetEnd?'少額減価償却資産の特例の期限（2029年3月31日までの取得）を過ぎているため特例を前提にせず':'特例の上限（'+(e.date>=LAW.smallAsset?'40万円未満':'2026年3月31日までの取得は30万円未満')+'）も超えるため'}、", 2),
+    ('assetText: expiry note', "const law=e.date>=LAW.smallAsset&&e.date<'2027-04-01'&&base>=300000&&base<400000?",
+     "const law=e.date>=LAW.smallAssetEnd?'2029年4月1日以後の取得は、少額減価償却資産の特例（措法67の5・28の2）の期限を過ぎています。延長の法律を確認するまで、特例の金額基準（40万円未満）では判定していません。':e.date>=LAW.smallAsset&&e.date<'2027-04-01'&&base>=300000&&base<400000?", 2),
+]
+
+
 def read(p):
     return Path(p).read_text(encoding='utf-8')
 
@@ -94,6 +107,11 @@ def assemble(html, with_changes=True):
         return html
     for label, old, new in PATCHES:
         html = replace_once(html, old, new, label)
+    for label, old, new, n in PATCHES_N:
+        found = html.count(old)
+        if found != n:
+            raise SystemExit(f'build44: {label}: expected {n} matches, found {found}')
+        html = html.replace(old, new)
     for name, after in NEW_SCRIPTS:
         src = read(ROOT / 'src' / name)
         check_src(name, src)

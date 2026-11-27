@@ -11,6 +11,7 @@
 |---|---|---|
 | API の利用規約の本文 | **未確認**。`developer.freee.co.jp/terms`・`www.freee.co.jp/terms/api/` などは 404。開発者サイトのフッターにも規約へのリンクがない。確かめた範囲では、データの保存・分析を禁じる記述は見つからなかった（ないことの確認ではない） | developer.freee.co.jp（トップ・FAQ・ガイドライン） |
 | アプリの種類 | 確認済み：「プライベートアプリ：特定事業所のみでの利用を目的としたアプリ」「利用可能な事業所数は**5以下**までに制限されます」「アプリタイプは一度選択すると後から変更することができません」。開発用テスト事業所は数に入らない | developer.freee.co.jp/reference/faq/application-types |
+| 事業所数の数え方 | 確認済み：「利用事業所数は「アプリがアクセス可能な事業所数」（有効な連携事業所数）で計測します」「利用事業所数は、ユーザーがアプリ連携を解除をすることで減らすことができます」（マイアプリ一覧 → 連携解除。同じ事業所で他のユーザーも連携していれば全員の解除が必要）。`prompt=select_company` の認可は1事業所だけなので数の増加を抑えられる。**未確認**：解除後すぐ別の事業所を入れられるか（反映の時期）、累計で数えていないことの明記 | developer.freee.co.jp/reference/faq/application-types、/guideline/select-company |
 | 権限 | 確認済み：「アクセス権限は必要最小限に設定する必要がある」。権限はアプリ管理の「権限設定」で決める。変更は**新しくログインしたトークン**から有効（リフレッシュでは変わらない） | developer.freee.co.jp/reference/application-types、/reference/access-token-permission |
 | OAuth | 確認済み：認可コード方式を推奨。認可 `https://accounts.secure.freee.co.jp/public_api/authorize`、トークン `https://accounts.secure.freee.co.jp/public_api/token`。`prompt=select_company` で、ログインした人が選んだ事業所だけに限られる。scope は read／write（公開スキーマ） | /startguide/getting-access-token、公開 OpenAPI スキーマ |
 | トークンの期限 | 確認済み：アクセストークン 6時間、リフレッシュトークン 90日、**リフレッシュトークンは1回しか使えない** | /reference/faq/token_lifetime |

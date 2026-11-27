@@ -268,7 +268,7 @@ function resultHTML(){
 <div class="dialogbody"><p><strong>反映した資料 ${r.applied.length}件</strong></p>${list(r.applied,it=>'（'+(KIND[it.kind]||'反映')+'）'+(it.diff?'<div class="small">'+(it.diff.kind==='journal'?`追加 ${count(it.diff.added)}行・削除 ${count(it.diff.removed)}行`:`金額が変わったセル ${count(it.diff.changed)}・新しいセル ${count(it.diff.added)}・なくなったセル ${count(it.diff.removed)}`)+'</div>':''))}
 ${r.same.length?`<p><strong>変更なしのため反映しなかった資料 ${r.same.length}件</strong>（確認済みの記録はそのままです）</p>${list(r.same,()=>'')}`:''}
 ${r.left.length?`<p><strong>まだ反映していない資料 ${r.left.length}件</strong></p>${list(r.left,it=>'：'+esc(leftLabel(it)))}`:''}
-${r.unsettled?`<p class="notice amber small">集計がまだ終わっていないため、再確認に戻る記録の件数と引き継ぐ件数は未確定です。集計が終わると、候補の内容（根拠）が変わらない対応記録は完了に戻ります。</p>`:r.resetCount?`<p class="notice amber small">確認済みだった記録 ${count(r.resetCount)}件は「再確認」に戻りました。</p>`:''}${!r.unsettled&&r.keptCount?`<p class="notice small">候補の内容（根拠）が変わらない対応記録 ${count(r.keptCount)}件は、完了のまま引き継ぎました。</p>`:''}
+${r.unsettled?`<p class="notice amber small">集計が時間内に終わらなかったため、今回は完了記録の引継ぎをしていません（反映前に戻せるようにするため）。確認済みの記録は「再確認」に戻ります。</p>`:r.resetCount?`<p class="notice amber small">確認済みだった記録 ${count(r.resetCount)}件は「再確認」に戻りました。</p>`:''}${!r.unsettled&&r.keptCount?`<p class="notice small">候補の内容（根拠）が変わらない対応記録 ${count(r.keptCount)}件は、完了のまま引き継ぎました。</p>`:''}
 ${r.missing.length?`<p class="notice amber small">まだない基本資料：${esc(r.missing.join('、'))}</p>`:''}
 ${r.kubun.length?`<p class="small">消費税区分チェック：${r.kubun.map(k=>esc(k.name)+(k.ok?'を追加':'は'+esc(k.message))).join('、')}。${r.kubun.some(k=>k.ok)?'反映前に戻しても、消費税区分チェックに追加した分は戻りません。':''}</p>`:''}
 <div class="inbox-undo"><p class="small">${can?'反映前の状態（資料と確認の記録）をこの画面に保持しています。ほかの操作をする前なら戻せます。ページを閉じる・会社を切り替えると、戻せなくなります。':'反映後に記録が変わったため、ここからは戻せません。必要ならバックアップから復元してください。'}</p></div></div>
@@ -338,7 +338,7 @@ async function apply(){
  if(A.hasKubun()){const co=W.current(A.workspace());for(const it of applied)if(['current','prior'].includes(it.p.type)){try{const r=await A.shareJournals([{name:it.file.name,buffer:await it.file.arrayBuffer()}],co,it.p.type,it.p.mode);kubun.push({name:it.name,ok:!!(r&&r.read),message:r&&r.read?'':'読めない形式のため追加なし'});}catch(err){kubun.push({name:it.name,ok:false,message:'追加できませんでした：'+(err&&err.message||err)});}}}
  // 引継ぎ（v4.4b）は、最後の集計が終わってから確定する。件数はその後で数える。時間内に終わらなければ「未確定」
  let unsettled=false;
- try{if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}}
+ try{if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else{unsettled=true;root.ReviewScopedReview.abandon(A.session());}}}
  finally{if(root.ReviewScopedReview){root.ReviewScopedReview.setHoldSave(false);if(applied.length)A.save();}}   // 引継ぎを含めて保存してから、取り消しの基準（リビジョン）を記録する
  const s=A.session(),ready=type=>(s.datasets?.[type]||[]).length>0;
  const left=tray.items.filter(it=>!applied.includes(it)&&it.status!=='same');

@@ -204,11 +204,13 @@ R.invalidate=function(session,reason,stamp){
 
 function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0,moved:moves.get(session)?.current.size||0};}
 function setHoldSave(on){holdSave=!!on;}
+// 引継ぎの待ちを捨てる（受信トレイが集計を待ちきれなかったとき。後から引き継いで保存すると「反映前に戻す」の基準がずれるため、再確認のままにする）
+function abandon(session){if(waitingFor===session)dropWaiting();else waiting.delete(session);}
 function movesOf(session){return new Map(moves.get(session)?.current||[]);}
 function clearMoves(session){moves.delete(session);}
 function setLegacy(session,on){v44(session).settings.legacyInvalidate=!!on;if(on&&waitingFor===session)dropWaiting();}
 // 受信トレイなどから、最新の集計で引継ぎを確定させる（採用中の会社・集計結果でなければ何もしない）
 function settle(session,result){return restore(session,result||currentResult());}
 
-root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves,setHoldSave});
+root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves,setHoldSave,abandon});
 })(typeof window!=='undefined'?window:globalThis);

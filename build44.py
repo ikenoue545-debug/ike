@@ -24,6 +24,8 @@ NEW_SCRIPTS = [
     # S1：候補の内容が同じ完了記録を引き継ぐ。ReviewResponseWorkflow の本体ブロック（Worker 用の写しではない方）の直後
     # S2：対象期間の外の行の案内と「対象期間を広げる」（ReviewAppBridge の後）
     ('v44/period.js', 'async function commitImport('),
+    # S2：消費税の経理方式の推定（Codex 作成・Claude 修正）。period.js より前に読み込む（同じ目印の後に、後から入れたものが先に来る）
+    ('v44/tax-method.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']

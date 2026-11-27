@@ -75,6 +75,32 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  check('6. 期間外の行がなければ案内なし',()=>assert.strictEqual(bn,null),bn);
  if(out){await p.setViewportSize({width:390,height:844});await company('期間F（架空）','2026-01','2026-06',12);await p.screenshot({path:path.join(out,'period-390.png')});}
 
+ // 7. 消費税の経理方式：架空の仕訳帳は税区分が空欄なので判定保留。設定を選ぶと保存される
+ await company('方式A（架空）','2026-01','2026-09',12);
+ const tax=()=>p.evaluate(()=>{const e=document.querySelector('#taxMethodBanner');return e?e.textContent.replace(/\s+/g,' '):null;});
+ let tx=await tax();
+ check('7. 税区分が空欄の仕訳帳は、方式を判定保留にする',()=>{assert.ok(tx);assert.match(tx,/判定できない（判定保留）/);assert.match(tx,/方式列に有効な値がなく/);assert.strictEqual((tx.match(/方式列に有効な値がなく/g)||[]).length,1,'同じ理由を2回出さない');},tx);
+ await p.selectOption('#taxMethodBanner [data-tax-setting]','exclusive');await p.waitForTimeout(300);
+ const saved=await p.evaluate(()=>window.LedgerApp.getSession().v44.facts);
+ check('7. 会社の設定を選ぶと保存される',()=>assert.deepStrictEqual(saved,{taxInclusive:'exclusive'}),saved);
+ // 8. 方式の列に「税抜」がある仕訳帳 → 税抜と推定。会社の設定が税込なら「差あり」
+ const lines=J26.split(/\r?\n/).filter(Boolean),head=lines[0].split(','),ti=head.indexOf('借方税区分');
+ const taxed=[lines[0]+',消費税経理処理方法',...lines.slice(1).map(l=>{const c=l.split(',');if(/費$/.test(c[2]))c[ti]='課対仕入10%';return c.join(',')+',税抜';})].join('\n');
+ await p.evaluate(()=>{const E=window.ReviewEngine,W=window.ReviewWorkspace,s=E.newSession();Object.assign(s.project,{name:'方式B（架空）',type:'corp',start:'2026-01',end:'2026-09'});const ws=window.LedgerApp.getWorkspace();const c=W.add(ws,{name:'方式B（架空）',entityType:'corp',closingMonth:12},s);window.LedgerApp.openCompany(c.id,'data');});
+ await p.evaluate(text=>window.ReviewInbox.receive([new File([text],'journal-2026-taxed.csv',{type:'text/csv'})]),taxed);
+ await p.waitForFunction(()=>{const s=window.ReviewInbox.state();return s&&!s.reading&&s.items.length>=1&&document.querySelector('#inboxDialog[open]');},null,{timeout:30000});
+ await p.check('#inboxConfirm');await p.click('#inboxDialog [data-inbox="apply"]');
+ await p.waitForFunction(()=>{const s=window.ReviewInbox.state();return !s||!s.busy&&(s.view==='result'||s.error);},null,{timeout:60000});
+ if(await p.$('#inboxDialog[open]'))await p.click('#inboxDialog .dialogfoot [data-inbox="close"]');await idle();
+ await p.evaluate(()=>{if(!document.querySelector('#dropzone'))document.querySelector('[data-view="data"]')?.click();window.ReviewAppBridge.render();});
+ tx=await tax();
+ check('8. 方式の列が「税抜」なら、税抜と推定（確からしさ：高）',()=>assert.match(tx,/仕訳帳からの推定：税抜（確からしさ：高）/),tx);
+ await p.selectOption('#taxMethodBanner [data-tax-setting]','inclusive');await p.waitForTimeout(300);tx=await tax();
+ check('8. 会社の設定が税込なら「差あり」を示す',()=>assert.match(tx,/仕訳から推定した方式は税抜、会社設定は税込です/),tx);
+ await p.selectOption('#taxMethodBanner [data-tax-setting]','exclusive');await p.waitForTimeout(300);tx=await tax();
+ check('8. 会社の設定が税抜なら「一致」',()=>assert.match(tx,/会社設定と一致します（税抜）/),tx);
+ if(out){await p.$eval('#taxMethodBanner',e=>e.scrollIntoView());await p.screenshot({path:path.join(out,'tax-method.png')});}
+
  check('ページのエラーなし',()=>assert.deepStrictEqual(errors,[]),errors);
  await b.close();
  for(const [x,l]of results)console.log(x,l);

@@ -31,14 +31,17 @@
 const E=root.ReviewEngine,R=root.ReviewResponseWorkflow;
 if(!E||!R)throw Error('v4.4 S1: ReviewEngine / ReviewResponseWorkflow が読み込まれていません。');
 const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const fresh=()=>({schema:1,settings:{legacyInvalidate:false}});
+const fresh=()=>({schema:1,settings:{legacyInvalidate:false},facts:{}});
+const TAX_METHODS=['inclusive','exclusive','unknown'];
 
 function validateV44(x){
  if(x===undefined||x===null)return fresh();
  const bad=()=>{throw Error('v4.4 の設定（session.v44）が不正です。');};
- if(!object(x)||x.schema!==1||Object.keys(x).some(k=>!['schema','settings'].includes(k)))bad();
+ if(!object(x)||x.schema!==1||Object.keys(x).some(k=>!['schema','settings','facts'].includes(k)))bad();
  const out=fresh();
  if(x.settings!==undefined){if(!object(x.settings)||Object.keys(x.settings).some(k=>k!=='legacyInvalidate')||typeof (x.settings.legacyInvalidate??false)!=='boolean')bad();out.settings.legacyInvalidate=!!x.settings.legacyInvalidate;}
+ // 会社の確認済みの事実（S2：消費税の経理方式）
+ if(x.facts!==undefined){if(!object(x.facts)||Object.keys(x.facts).some(k=>k!=='taxInclusive'))bad();if(x.facts.taxInclusive!==undefined){if(!TAX_METHODS.includes(x.facts.taxInclusive))bad();out.facts.taxInclusive=x.facts.taxInclusive;}}
  return out;
 }
 const oldNew=E.newSession,oldValidate=E.validateSession;

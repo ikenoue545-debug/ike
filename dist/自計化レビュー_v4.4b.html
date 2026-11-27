@@ -5128,14 +5128,17 @@ root.ReviewResponseWorkflow={STAGES,PHASES,stageLabels,phaseLabels,build,task,to
 const E=root.ReviewEngine,R=root.ReviewResponseWorkflow;
 if(!E||!R)throw Error('v4.4 S1: ReviewEngine / ReviewResponseWorkflow が読み込まれていません。');
 const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const fresh=()=>({schema:1,settings:{legacyInvalidate:false}});
+const fresh=()=>({schema:1,settings:{legacyInvalidate:false},facts:{}});
+const TAX_METHODS=['inclusive','exclusive','unknown'];
 
 function validateV44(x){
  if(x===undefined||x===null)return fresh();
  const bad=()=>{throw Error('v4.4 の設定（session.v44）が不正です。');};
- if(!object(x)||x.schema!==1||Object.keys(x).some(k=>!['schema','settings'].includes(k)))bad();
+ if(!object(x)||x.schema!==1||Object.keys(x).some(k=>!['schema','settings','facts'].includes(k)))bad();
  const out=fresh();
  if(x.settings!==undefined){if(!object(x.settings)||Object.keys(x.settings).some(k=>k!=='legacyInvalidate')||typeof (x.settings.legacyInvalidate??false)!=='boolean')bad();out.settings.legacyInvalidate=!!x.settings.legacyInvalidate;}
+ // 会社の確認済みの事実（S2：消費税の経理方式）
+ if(x.facts!==undefined){if(!object(x.facts)||Object.keys(x.facts).some(k=>k!=='taxInclusive'))bad();if(x.facts.taxInclusive!==undefined){if(!TAX_METHODS.includes(x.facts.taxInclusive))bad();out.facts.taxInclusive=x.facts.taxInclusive;}}
  return out;
 }
 const oldNew=E.newSession,oldValidate=E.validateSession;
@@ -7655,6 +7658,154 @@ render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});
 })();
 </script>
 <script>
+/* v4.4b S2（F01 ①(3)）：仕訳帳から消費税の経理方式（税込／税抜）を推定し、会社の設定と比べる。
+ * 作成：Codex（OpenAI）。確認・修正：Claude。
+ * 根拠の強さ：
+ *   1. 方式の列（freee の「消費税経理処理方法」など）の明示値 … high
+ *   2. 同じ仕訳の同じ側に、課税の明細と仮払・仮受消費税の明細がある … 税抜（medium）
+ * 判定しないこと：課税の明細に仮払・仮受消費税の明細がないことだけで「税込」とはしない。
+ *   freee の仕訳帳は、税抜経理でも消費税を「税金額」の列に出し、別の明細にしないことがあるため（誤って税込と判定しないよう、判定保留）。
+ * 根拠がない・食い違うときは unknown／mixed で判定保留（pending）にし、理由を返す。空欄は根拠に数えない。
+ */
+(function(root){
+'use strict';
+
+const sides=['debit','credit'];
+const labels={inclusive:'税込',exclusive:'税抜'};
+const taxAccounts={debit:'仮払消費税',credit:'仮受消費税'};
+const clean=value=>String(value??'').normalize('NFKC').trim();
+
+function explicitMethod(value){
+ const method=clean(value);
+ if(/^(税込|内税)(み|経理|経理方式|方式)?$/.test(method))return 'inclusive';
+ if(/^(税抜|外税)(き|経理|経理方式|方式)?$/.test(method))return 'exclusive';
+ return null;
+}
+
+function example(row,side){
+ return {
+  date:row.date??'',
+  account:row[side]??'',
+  tax:row[side+'Tax']??'',
+  amount:Number.isFinite(row[side+'Amount'])?row[side+'Amount']:null
+ };
+}
+
+function infer(rows,options){
+ const evidence=new Map();
+ const journals=new Map();
+ function record(kind,sample){
+  if(!evidence.has(kind))evidence.set(kind,{kind,count:0,examples:[]});
+  const entry=evidence.get(kind);
+  entry.count++;
+  if(entry.examples.length<5)entry.examples.push(sample);
+ }
+ const count=kind=>evidence.get(kind)?.count??0;
+ function result(method,confidence,reasons,pendingReason=''){
+  return {method,confidence,evidence:[...evidence.values()],reasons,pending:!!pendingReason,pendingReason};
+ }
+
+ for(const [index,row] of rows.entries()){
+  const values=(row.sourceFields||[])
+   .filter(field=>/^(消費税経理処理方法|税込\s*[/・]\s*税抜)$/.test(clean(field.header)))
+   .map(field=>field.value);
+  if(!values.some(explicitMethod))values.push(options?.methodColumnValues?.[index]);
+  for(const value of values){
+   const method=explicitMethod(value);
+   if(method)record('explicit-'+method,{...example(row,row.debit?'debit':'credit'),tax:clean(value)});
+  }
+
+  const id=row.journalId||(row.hasId?row.id:null);
+  const source=row.importSource||row.historySource||row.source||'';
+  const key=id?JSON.stringify([row.date,source,row.journalIdKind||'legacy',id]):index;
+  if(!journals.has(key))journals.set(key,{taxable:[],taxLines:[]});
+  const journal=journals.get(key);
+  for(const side of sides){
+   const sample=example(row,side);
+   const account=clean(sample.account);
+   if(!account)continue;
+   if(/^仮[払受]消費税(?:等)?$/.test(account)){
+    if(sample.amount!==0)journal.taxLines.push({side,sample,account});
+    continue;
+   }
+   if(sample.amount===null||sample.amount===0)continue;
+   const tax=clean(sample.tax);
+   if(/^(対象外|非課税|不課税)/.test(tax))record('non-taxable',sample);
+   else if(/^(課税売上|課対仕入|課税仕入|共対仕入)/.test(tax)){
+    journal.taxable.push({side,sample});
+    // 税額の列（借方税金額など）に値がある：方式の決め手にはしない（税込・税抜のどちらでも出るため）。根拠として示すだけ
+    if((row.sourceFields||[]).some(f=>new RegExp('^'+(side==='debit'?'借方':'貸方')+'税(金)?額$').test(clean(f.header))&&clean(f.value)!==''&&Number(clean(f.value).replace(/[,円]/g,''))!==0))record('tax-amount-column',sample);
+   }
+  }
+ }
+
+ for(const {taxable,taxLines} of journals.values()){
+  const paired=taxLines.filter(line=>line.sample.amount!==null
+   &&[taxAccounts[line.side],taxAccounts[line.side]+'等'].includes(line.account)
+   &&taxable.some(entry=>entry.side===line.side));
+  for(const line of taxLines){
+   record(paired.includes(line)?'paired-tax-line':'unpaired-tax-line',line.sample);
+  }
+  for(const entry of taxable){
+   if(taxLines.length===0)record('taxable-without-tax-line',entry.sample);
+   else if(!paired.some(line=>line.side===entry.side))record('taxable-with-unmatched-tax-line',entry.sample);
+  }
+ }
+
+ const explicitInclusive=count('explicit-inclusive');
+ const explicitExclusive=count('explicit-exclusive');
+ const paired=count('paired-tax-line');
+ const withoutTaxLine=count('taxable-without-tax-line');
+ const unmatched=count('unpaired-tax-line')||count('taxable-with-unmatched-tax-line');
+ if(explicitInclusive&&explicitExclusive){
+  const reason='方式列に税込と税抜の両方が記載されています。';
+  return result('mixed','low',[reason],reason);
+ }
+ if(explicitInclusive&&paired){
+  const reason='方式列は税込ですが、課税明細と同じ仕訳に仮払・仮受消費税の明細があります。';
+  return result('mixed','low',[reason],reason);
+ }
+ if(explicitInclusive||explicitExclusive){
+  const method=explicitInclusive?'inclusive':'exclusive';
+  return result(method,'high',[`方式列に${labels[method]}を示す値があります。`]);
+ }
+ if(paired&&withoutTaxLine){
+  const reason='課税明細のある仕訳に、仮払・仮受消費税の明細を伴うものと伴わないものがあります。';
+  return result('mixed','low',[reason],reason);
+ }
+ if(unmatched){
+  const reason='仮払・仮受消費税の明細と課税明細の対応を確認できない仕訳があります。';
+  return result('unknown','low',[reason],reason);
+ }
+ if(paired)return result('exclusive','medium',['同じ仕訳の同じ借方または貸方に、課税明細と仮払・仮受消費税の明細があります。']);
+ if(withoutTaxLine){
+  // 明細がないことだけでは税込と言えない（freee の仕訳帳は税抜でも税額を列に出すことがある）
+  const reason='課税の明細はありますが、方式の列も仮払・仮受消費税の明細もないため、方式は判定しません'+(count('tax-amount-column')?'（税額の列はありますが、税込・税抜のどちらでも出るため決め手になりません）':'')+'。会社の設定（消費税の経理方式）で確認してください。';
+  return result('unknown','low',[reason],reason);
+ }
+ const reason='方式列に有効な値がなく、方式の推定に使える課税明細もありません。';
+ return result('unknown','low',[reason],reason);
+}
+
+function compare(inferred,setting){
+ if(!inferred||inferred.pending||!Object.hasOwn(labels,inferred.method)){
+  return {status:'pending',message:inferred?.pendingReason||'仕訳から経理方式を確認できません。'};
+ }
+ if(!Object.hasOwn(labels,setting)){
+  return {status:'pending',message:'会社の消費税経理方式が未設定です。'};
+ }
+ const method=labels[inferred.method];
+ if(inferred.method===setting){
+  return {status:'agree',message:`仕訳から推定した方式は会社設定と一致します（${method}）。`};
+ }
+ return {status:'difference',message:`仕訳から推定した方式は${method}、会社設定は${labels[setting]}です。`};
+}
+
+root.ReviewTaxMethod={infer,compare,VERSION:1};
+if(typeof module!=='undefined')module.exports=root.ReviewTaxMethod;
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+<script>
 /* v4.4b S2（F01 ①(1)・④）：当期の仕訳帳に対象期間の外の行があるとき、資料ページで知らせ、対象期間を広げる。
  *
  * v3.9 にあった「対象期間を◯◯まで広げる」を、v4.3 の土台に戻す（v4.3 では月次の数値照合の欄に件数の注意が出るだけ）。
@@ -7735,7 +7886,7 @@ function banner(session){
 const basePage=RI.page;
 if(typeof basePage==='function'){
  RI.page=function(session){
-  const html=basePage.apply(this,arguments);let b='';try{b=banner(session);}catch(_){b='';}
+  const html=basePage.apply(this,arguments);let b='';try{b=banner(session)+taxSection(session);}catch(_){b='';}
   if(!b)return html;const i=html.indexOf('<div class="intake-section-heading">');
   return i>=0?html.slice(0,i)+b+html.slice(i):html;
  };
@@ -7751,7 +7902,28 @@ root.document?.addEventListener('click',e=>{
   try{A.setPeriod(x.proposal.start,x.proposal.end);}catch(err){A.toast(err.message||String(err));}
  }
 });
-root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd});
+/* ---------- 消費税の経理方式（F01 ①(3)） ----------
+ * 仕訳帳からの推定（ReviewTaxMethod）と、会社の設定（session.v44.facts.taxInclusive）を並べて示す。表示と記録だけで、候補の判定は変えない。
+ */
+const KIND={'explicit-inclusive':'方式の列が「税込」','explicit-exclusive':'方式の列が「税抜」','paired-tax-line':'課税の明細と同じ仕訳に仮払・仮受消費税の明細','unpaired-tax-line':'課税の明細と対応しない仮払・仮受消費税の明細','taxable-without-tax-line':'仮払・仮受消費税の明細がない課税の明細','taxable-with-unmatched-tax-line':'対応の取れない課税の明細','non-taxable':'対象外・非課税・不課税の明細','tax-amount-column':'税額の列に値がある課税の明細'};
+const METHOD={inclusive:'税込',exclusive:'税抜',mixed:'混在',unknown:'判定できない'};
+function taxSection(session){
+ const T=root.ReviewTaxMethod,rows=session?.datasets?.current||[];if(!T||!rows.length)return '';
+ let x;try{x=T.infer(rows);}catch(_){return '';}
+ const setting=session.v44?.facts?.taxInclusive,c=T.compare(x,setting);
+ const ev=x.evidence.filter(e=>e.count).map(e=>`${esc(KIND[e.kind]||e.kind)} ${count(e.count)}件`).join('、');
+ const opt=(v,l)=>`<option value="${v}"${(setting||'')===v?' selected':''}>${l}</option>`;
+ const tone=c.status==='difference'?' amber':'';
+ return `<section class="panel inbox-banner v44-tax" id="taxMethodBanner" aria-label="消費税の経理方式"><p><strong>消費税の経理方式</strong>　仕訳帳からの推定：${esc(METHOD[x.method]||x.method)}${x.pending?'（判定保留）':'（確からしさ：'+esc({high:'高',medium:'中',low:'低'}[x.confidence]||x.confidence)+'）'}</p>${x.reasons.length?`<p class="small">${esc(x.reasons.join(' '))}</p>`:''}${ev?`<p class="small">根拠：${ev}</p>`:''}${x.reasons.includes(c.message)?'':`<p class="notice small${tone}">${esc(c.message)}</p>`}<label class="small">会社の設定：<select data-tax-setting>${opt('','未設定')}${opt('inclusive','税込')}${opt('exclusive','税抜')}${opt('unknown','分からない')}</select></label></section>`;
+}
+root.document?.addEventListener('change',e=>{
+ const t=e.target;if(!t?.matches?.('[data-tax-setting]'))return;
+ const s=A.session();if(!s)return;s.v44=s.v44||{schema:1,settings:{legacyInvalidate:false},facts:{}};s.v44.facts=s.v44.facts||{};
+ if(t.value)s.v44.facts.taxInclusive=t.value;else delete s.v44.facts.taxInclusive;
+ A.save();A.render();
+});
+
+root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd,taxSection});
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 <script>

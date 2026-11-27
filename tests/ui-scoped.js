@@ -83,7 +83,7 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  await drop([csv('journal-2026.csv',J26),csv('journal-2025.csv',J25),csv('bs-party-2026.csv',BS),csv('pl-party-2026.csv',PL)]);
  await apply();
  let st=await state();
- check('0. session.v44 の初期値',()=>assert.deepStrictEqual(st.v44,{schema:1,settings:{legacyInvalidate:false}}),st.v44);
+ check('0. session.v44 の初期値',()=>assert.deepStrictEqual(st.v44,{schema:1,settings:{legacyInvalidate:false},facts:{}}),st.v44);
 
  // 1. 根拠の種類ごとに完了させる（当期の仕訳帳だけ×3、BSだけ×1、BS＋前期×1）
  const C=await complete('current|',3,'請求書と通帳で一致'),B=await complete('monthlyBS|party',1,'残高証明で一致'),BP=await complete('monthlyBS|party,prior|',1,'前期の資料で一致');
@@ -258,7 +258,7 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
   try{S.validateV44({schema:2});out.schema='通った';}catch(e){out.schema=e.message;}
   try{S.validateV44({schema:1,links:{}});out.extra='通った';}catch(e){out.extra=e.message;}
   out.empty=S.validateV44(undefined);return out;});
- check('9. 不正な形は読み込まない',()=>{assert.match(val.schema,/不正/);assert.match(val.extra,/不正/);assert.deepStrictEqual(val.empty,{schema:1,settings:{legacyInvalidate:false}});},val);
+ check('9. 不正な形は読み込まない',()=>{assert.match(val.schema,/不正/);assert.match(val.extra,/不正/);assert.deepStrictEqual(val.empty,{schema:1,settings:{legacyInvalidate:false},facts:{}});},val);
 
  // 10. v4.3 で同じ保存データを開いてもエラーにならない
  await p.evaluate(()=>window.ReviewAppBridge.save());await p.waitForTimeout(800);

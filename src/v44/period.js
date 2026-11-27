@@ -78,7 +78,7 @@ function banner(session){
 const basePage=RI.page;
 if(typeof basePage==='function'){
  RI.page=function(session){
-  const html=basePage.apply(this,arguments);let b='';try{b=banner(session);}catch(_){b='';}
+  const html=basePage.apply(this,arguments);let b='';try{b=banner(session)+taxSection(session);}catch(_){b='';}
   if(!b)return html;const i=html.indexOf('<div class="intake-section-heading">');
   return i>=0?html.slice(0,i)+b+html.slice(i):html;
  };
@@ -94,5 +94,26 @@ root.document?.addEventListener('click',e=>{
   try{A.setPeriod(x.proposal.start,x.proposal.end);}catch(err){A.toast(err.message||String(err));}
  }
 });
-root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd});
+/* ---------- 消費税の経理方式（F01 ①(3)） ----------
+ * 仕訳帳からの推定（ReviewTaxMethod）と、会社の設定（session.v44.facts.taxInclusive）を並べて示す。表示と記録だけで、候補の判定は変えない。
+ */
+const KIND={'explicit-inclusive':'方式の列が「税込」','explicit-exclusive':'方式の列が「税抜」','paired-tax-line':'課税の明細と同じ仕訳に仮払・仮受消費税の明細','unpaired-tax-line':'課税の明細と対応しない仮払・仮受消費税の明細','taxable-without-tax-line':'仮払・仮受消費税の明細がない課税の明細','taxable-with-unmatched-tax-line':'対応の取れない課税の明細','non-taxable':'対象外・非課税・不課税の明細','tax-amount-column':'税額の列に値がある課税の明細'};
+const METHOD={inclusive:'税込',exclusive:'税抜',mixed:'混在',unknown:'判定できない'};
+function taxSection(session){
+ const T=root.ReviewTaxMethod,rows=session?.datasets?.current||[];if(!T||!rows.length)return '';
+ let x;try{x=T.infer(rows);}catch(_){return '';}
+ const setting=session.v44?.facts?.taxInclusive,c=T.compare(x,setting);
+ const ev=x.evidence.filter(e=>e.count).map(e=>`${esc(KIND[e.kind]||e.kind)} ${count(e.count)}件`).join('、');
+ const opt=(v,l)=>`<option value="${v}"${(setting||'')===v?' selected':''}>${l}</option>`;
+ const tone=c.status==='difference'?' amber':'';
+ return `<section class="panel inbox-banner v44-tax" id="taxMethodBanner" aria-label="消費税の経理方式"><p><strong>消費税の経理方式</strong>　仕訳帳からの推定：${esc(METHOD[x.method]||x.method)}${x.pending?'（判定保留）':'（確からしさ：'+esc({high:'高',medium:'中',low:'低'}[x.confidence]||x.confidence)+'）'}</p>${x.reasons.length?`<p class="small">${esc(x.reasons.join(' '))}</p>`:''}${ev?`<p class="small">根拠：${ev}</p>`:''}${x.reasons.includes(c.message)?'':`<p class="notice small${tone}">${esc(c.message)}</p>`}<label class="small">会社の設定：<select data-tax-setting>${opt('','未設定')}${opt('inclusive','税込')}${opt('exclusive','税抜')}${opt('unknown','分からない')}</select></label></section>`;
+}
+root.document?.addEventListener('change',e=>{
+ const t=e.target;if(!t?.matches?.('[data-tax-setting]'))return;
+ const s=A.session();if(!s)return;s.v44=s.v44||{schema:1,settings:{legacyInvalidate:false},facts:{}};s.v44.facts=s.v44.facts||{};
+ if(t.value)s.v44.facts.taxInclusive=t.value;else delete s.v44.facts.taxInclusive;
+ A.save();A.render();
+});
+
+root.ReviewPeriodExtend=Object.freeze({outside,fiscalEnd,taxSection});
 })(typeof window!=='undefined'?window:globalThis);

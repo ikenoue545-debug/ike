@@ -54,7 +54,12 @@ function outside(session,closingMonth){
   afterRows:[...after.values()].reduce((a,b)=>a+b,0),beforeRows:[...before.values()].reduce((a,b)=>a+b,0)};
 }
 
-let confirming=null;   // 確認中の会社ID と 広げる先
+let confirming=null;   // 確認を始めた時点の状態（会社・会社の資料・期間・決算月・当期の仕訳帳・提案先）
+// 当期の仕訳帳の版（取込の指紋と行数）。差し替えたら別の版になる
+const journalVersion=s=>JSON.stringify((s?.imports||[]).filter(i=>i.type==='current').map(i=>[i.fingerprint||i.importSource||'',i.count||0]))+':'+(s?.datasets?.current||[]).length;
+const stateOf=(company,s,x)=>JSON.stringify([company?.id||'',x.start,x.end,company?.closingMonth??null,journalVersion(s),x.proposal?.end||'']);
+// 確認中の状態が今も同じか（違えば確認をやり直させる）
+const stillConfirming=(company,s,x)=>!!confirming&&confirming.session===s&&confirming.key===stateOf(company,s,x);
 function banner(session){
  const ws=A.workspace(),company=W.current(ws),x=outside(session,company?.closingMonth);
  if(!x)return '';
@@ -63,15 +68,16 @@ function banner(session){
  if(x.afterRows){
   parts.push(`<p>当期の仕訳帳に、対象期間（${esc(label(x.start))}〜${esc(label(x.end))}）より後の行が${count(x.afterRows)}行あります（${esc(span(x.after))}）。この行は、今の対象期間では集計していません。</p>`);
   if(x.proposal){
-   const ok=confirming&&confirming.companyId===company?.id&&confirming.end===x.proposal.end;
+   const ok=stillConfirming(company,session,x);
    parts.push(ok
-    ?`<p class="small">対象期間を変えると、v4.3 と同じく、確認済みの記録は「再確認」に戻り、集計し直します（候補の内容が同じ対応記録は v4.4b の引継ぎで完了に戻ります）。</p><button class="btn small primary" data-period-extend="confirm" data-period-end="${esc(x.proposal.end)}">${esc(label(x.proposal.end))}まで広げる（確定）</button> <button class="btn small" data-period-extend="cancel">やめる</button>`
+    ?`<p class="small">対象期間を変えると、v4.3 と同じく、確認済みの記録は「再確認」に戻り、集計し直します（対象期間が変わるため、完了記録の引継ぎもしません）。</p><button class="btn small primary" data-period-extend="confirm" data-period-end="${esc(x.proposal.end)}">${esc(label(x.proposal.end))}まで広げる（確定）</button> <button class="btn small" data-period-extend="cancel">やめる</button>`
     :`<button class="btn small" data-period-extend="ask" data-period-end="${esc(x.proposal.end)}">対象期間を${esc(label(x.proposal.end))}まで広げる</button>`);
   }
   if(x.beyond)parts.push(`<p class="small">事業年度の終わり（${esc(label(x.fiscalEnd))}${company?.closingMonth?'':'。決算月が未設定のため、開始月から12か月目とみなしました'}）より後の${count(x.beyond)}行は、翌期の取引の可能性があるため、対象期間には含めません。翌期の資料として確認してください。</p>`);
  }
  if(x.beforeRows)parts.push(`<p>当期の仕訳帳に、対象期間の開始（${esc(label(x.start))}）より前の行が${count(x.beforeRows)}行あります（${esc(span(x.before))}）。前期の資料が当期として読み込まれていないか、出力した期間を確認してください（対象期間は自動では広げません）。</p>`);
- if(x.unknown)parts.push(`<p class="small">日付が読めない行が${count(x.unknown)}行あります。この行は対象期間の判定に使っていません。</p>`);
+ // 取込のときに日付が読めなかった行は除外行として扱われ、ここには出ない（読込の画面の除外行で確認する）。ここでは取込済みの行のうち日付のないもの
+ if(x.unknown)parts.push(`<p class="small">読み込んだ行のうち、日付のない行が${count(x.unknown)}行あります。この行は対象期間の判定に使っていません。</p>`);
  return `<section class="panel inbox-banner v44-period" id="periodBanner" aria-label="対象期間の外の行">${parts.join('')}</section>`;
 }
 
@@ -87,10 +93,10 @@ root.document?.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-period-extend]');if(!b)return;e.preventDefault();
  const company=W.current(A.workspace()),kind=b.dataset.periodExtend;
  if(kind==='cancel'){confirming=null;return A.render();}
- if(kind==='ask'){confirming={companyId:company?.id,end:b.dataset.periodEnd};return A.render();}
+ if(kind==='ask'){const s=A.session(),x=outside(s,company?.closingMonth);if(!x?.proposal||x.proposal.end!==b.dataset.periodEnd)return A.render();confirming={session:s,key:stateOf(company,s,x)};return A.render();}
  if(kind==='confirm'){
-  const s=A.session(),x=outside(s,company?.closingMonth);confirming=null;
-  if(!x?.proposal||x.proposal.end!==b.dataset.periodEnd){A.render();return A.toast('資料が変わったため、対象期間の提案を出し直しました');}
+  const s=A.session(),x=outside(s,company?.closingMonth),ok=x&&stillConfirming(company,s,x);confirming=null;
+  if(!ok||!x.proposal||x.proposal.end!==b.dataset.periodEnd){A.render();return A.toast('資料・期間・決算月が変わったため、対象期間の提案を出し直しました。もう一度確認してください');}
   try{A.setPeriod(x.proposal.start,x.proposal.end);}catch(err){A.toast(err.message||String(err));}
  }
 });

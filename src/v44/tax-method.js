@@ -58,8 +58,10 @@ function infer(rows,options){
   const id=row.journalId||(row.hasId?row.id:null);
   const source=row.importSource||row.historySource||row.source||'';
   const key=id?JSON.stringify([row.date,source,row.journalIdKind||'legacy',id]):index;
-  if(!journals.has(key))journals.set(key,{taxable:[],taxLines:[]});
+  if(!journals.has(key))journals.set(key,{taxable:[],taxLines:[],ambiguous:false});
   const journal=journals.get(key);
+  // v4.3 が「同じ仕訳かどうかあいまい」と印を付けた行は、明細の組み合わせの推定に使わない
+  if(row.journalAmbiguous)journal.ambiguous=true;
   for(const side of sides){
    const sample=example(row,side);
    const account=clean(sample.account);
@@ -72,14 +74,16 @@ function infer(rows,options){
    const tax=clean(sample.tax);
    if(/^(対象外|非課税|不課税)/.test(tax))record('non-taxable',sample);
    else if(/^(課税売上|課対仕入|課税仕入|共対仕入)/.test(tax)){
-    journal.taxable.push({side,sample});
-    // 税額の列（借方税金額など）に値がある：方式の決め手にはしない（税込・税抜のどちらでも出るため）。根拠として示すだけ
-    if((row.sourceFields||[]).some(f=>new RegExp('^'+(side==='debit'?'借方':'貸方')+'税(金)?額$').test(clean(f.header))&&clean(f.value)!==''&&Number(clean(f.value).replace(/[,円]/g,''))!==0))record('tax-amount-column',sample);
+    // 税額の列（借方税金額など）に値がある：方式の決め手にはしない（税込・税抜のどちらでも出るため）。根拠として示し、「明細がない」側にも数えない
+    const column=(row.sourceFields||[]).some(f=>new RegExp('^'+(side==='debit'?'借方':'貸方')+'税(金)?額$').test(clean(f.header))&&clean(f.value)!==''&&Number(clean(f.value).replace(/[,円]/g,''))!==0);
+    journal.taxable.push({side,sample,column});
+    if(column)record('tax-amount-column',sample);
    }
   }
  }
 
- for(const {taxable,taxLines} of journals.values()){
+ for(const {taxable,taxLines,ambiguous} of journals.values()){
+  if(ambiguous){for(const line of taxLines)record('ambiguous-journal',line.sample);for(const entry of taxable)if(!taxLines.length)continue;else record('ambiguous-journal',entry.sample);if(taxLines.length)continue;}
   const paired=taxLines.filter(line=>line.sample.amount!==null
    &&[taxAccounts[line.side],taxAccounts[line.side]+'等'].includes(line.account)
    &&taxable.some(entry=>entry.side===line.side));
@@ -87,7 +91,7 @@ function infer(rows,options){
    record(paired.includes(line)?'paired-tax-line':'unpaired-tax-line',line.sample);
   }
   for(const entry of taxable){
-   if(taxLines.length===0)record('taxable-without-tax-line',entry.sample);
+   if(taxLines.length===0){if(!entry.column)record('taxable-without-tax-line',entry.sample);}
    else if(!paired.some(line=>line.side===entry.side))record('taxable-with-unmatched-tax-line',entry.sample);
   }
  }
@@ -96,7 +100,7 @@ function infer(rows,options){
  const explicitExclusive=count('explicit-exclusive');
  const paired=count('paired-tax-line');
  const withoutTaxLine=count('taxable-without-tax-line');
- const unmatched=count('unpaired-tax-line')||count('taxable-with-unmatched-tax-line');
+ const unmatched=count('unpaired-tax-line')||count('taxable-with-unmatched-tax-line')||count('ambiguous-journal');
  if(explicitInclusive&&explicitExclusive){
   const reason='方式列に税込と税抜の両方が記載されています。';
   return result('mixed','low',[reason],reason);
@@ -114,13 +118,17 @@ function infer(rows,options){
   return result('mixed','low',[reason],reason);
  }
  if(unmatched){
-  const reason='仮払・仮受消費税の明細と課税明細の対応を確認できない仕訳があります。';
+  const reason='仮払・仮受消費税の明細と課税明細の対応を確認できない仕訳があります'+(count('ambiguous-journal')?'（同じ仕訳かどうかあいまいな行を含む）':'')+'。';
   return result('unknown','low',[reason],reason);
  }
- if(paired)return result('exclusive','medium',['同じ仕訳の同じ借方または貸方に、課税明細と仮払・仮受消費税の明細があります。']);
+ if(paired)return result('exclusive','medium',['同じ仕訳の同じ借方または貸方に、課税明細と仮払・仮受消費税の明細があります。'+(count('tax-amount-column')?'税額の列だけで方式を判定できない明細もあります。':'')]);
  if(withoutTaxLine){
   // 明細がないことだけでは税込と言えない（freee の仕訳帳は税抜でも税額を列に出すことがある）
   const reason='課税の明細はありますが、方式の列も仮払・仮受消費税の明細もないため、方式は判定しません'+(count('tax-amount-column')?'（税額の列はありますが、税込・税抜のどちらでも出るため決め手になりません）':'')+'。会社の設定（消費税の経理方式）で確認してください。';
+  return result('unknown','low',[reason],reason);
+ }
+ if(count('tax-amount-column')){
+  const reason='課税の明細はありますが、方式の列も仮払・仮受消費税の明細もないため、方式は判定しません（税額の列はありますが、税込・税抜のどちらでも出るため決め手になりません）。会社の設定（消費税の経理方式）で確認してください。';
   return result('unknown','low',[reason],reason);
  }
  const reason='方式列に有効な値がなく、方式の推定に使える課税明細もありません。';

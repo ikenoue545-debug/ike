@@ -44,7 +44,15 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  check('1. 確認：確認済みの記録が再確認に戻ることを示し、確定・やめるを出す',()=>{assert.match(bn.text,/確認済みの記録は「再確認」に戻り/);assert.deepStrictEqual(bn.buttons,['confirm:2026-09','cancel:']);},bn);
  await p.click('#periodBanner [data-period-extend="cancel"]');bn=await banner();
  check('1. やめると元に戻る（期間は変わらない）',()=>{assert.deepStrictEqual(bn.buttons,['ask:2026-09']);},bn);
- await p.click('#periodBanner [data-period-extend="ask"]');await p.click('#periodBanner [data-period-extend="confirm"]');await idle();
+ // 確認の途中で当期の仕訳帳が変わったら、確認をやり直させる（古い確認のまま期間を変えない）
+ await p.click('#periodBanner [data-period-extend="ask"]');
+ await p.evaluate(()=>{const s=window.LedgerApp.getSession();s.datasets.current=s.datasets.current.slice(0,-1);window.ReviewAppBridge.render();});
+ bn=await banner();
+ check('1. 確認の途中で資料が変わると、確認をやり直させる',()=>assert.deepStrictEqual(bn.buttons,['ask:2026-09']),bn);
+ await p.click('#periodBanner [data-period-extend="ask"]');
+ const askText=(await banner()).text;
+ check('1. 確認文：対象期間が変わるため、完了記録の引継ぎもしない',()=>assert.match(askText,/完了記録の引継ぎもしません/),askText);
+ await p.click('#periodBanner [data-period-extend="confirm"]');await idle();
  await p.evaluate(()=>{if(!document.querySelector('#dropzone'))document.querySelector('[data-view="data"]')?.click();window.ReviewAppBridge.render();});
  const proj=await p.evaluate(()=>window.LedgerApp.getSession().project);bn=await banner();
  check('1. 確定すると対象期間が 2026-01〜2026-09 になり、案内が消える',()=>{assert.strictEqual(proj.start,'2026-01');assert.strictEqual(proj.end,'2026-09');assert.strictEqual(bn,null);},{proj,bn});

@@ -7718,8 +7718,10 @@ function infer(rows,options){
   const id=row.journalId||(row.hasId?row.id:null);
   const source=row.importSource||row.historySource||row.source||'';
   const key=id?JSON.stringify([row.date,source,row.journalIdKind||'legacy',id]):index;
-  if(!journals.has(key))journals.set(key,{taxable:[],taxLines:[]});
+  if(!journals.has(key))journals.set(key,{taxable:[],taxLines:[],ambiguous:false});
   const journal=journals.get(key);
+  // v4.3 が「同じ仕訳かどうかあいまい」と印を付けた行は、明細の組み合わせの推定に使わない
+  if(row.journalAmbiguous)journal.ambiguous=true;
   for(const side of sides){
    const sample=example(row,side);
    const account=clean(sample.account);
@@ -7732,14 +7734,16 @@ function infer(rows,options){
    const tax=clean(sample.tax);
    if(/^(対象外|非課税|不課税)/.test(tax))record('non-taxable',sample);
    else if(/^(課税売上|課対仕入|課税仕入|共対仕入)/.test(tax)){
-    journal.taxable.push({side,sample});
-    // 税額の列（借方税金額など）に値がある：方式の決め手にはしない（税込・税抜のどちらでも出るため）。根拠として示すだけ
-    if((row.sourceFields||[]).some(f=>new RegExp('^'+(side==='debit'?'借方':'貸方')+'税(金)?額$').test(clean(f.header))&&clean(f.value)!==''&&Number(clean(f.value).replace(/[,円]/g,''))!==0))record('tax-amount-column',sample);
+    // 税額の列（借方税金額など）に値がある：方式の決め手にはしない（税込・税抜のどちらでも出るため）。根拠として示し、「明細がない」側にも数えない
+    const column=(row.sourceFields||[]).some(f=>new RegExp('^'+(side==='debit'?'借方':'貸方')+'税(金)?額$').test(clean(f.header))&&clean(f.value)!==''&&Number(clean(f.value).replace(/[,円]/g,''))!==0);
+    journal.taxable.push({side,sample,column});
+    if(column)record('tax-amount-column',sample);
    }
   }
  }
 
- for(const {taxable,taxLines} of journals.values()){
+ for(const {taxable,taxLines,ambiguous} of journals.values()){
+  if(ambiguous){for(const line of taxLines)record('ambiguous-journal',line.sample);for(const entry of taxable)if(!taxLines.length)continue;else record('ambiguous-journal',entry.sample);if(taxLines.length)continue;}
   const paired=taxLines.filter(line=>line.sample.amount!==null
    &&[taxAccounts[line.side],taxAccounts[line.side]+'等'].includes(line.account)
    &&taxable.some(entry=>entry.side===line.side));
@@ -7747,7 +7751,7 @@ function infer(rows,options){
    record(paired.includes(line)?'paired-tax-line':'unpaired-tax-line',line.sample);
   }
   for(const entry of taxable){
-   if(taxLines.length===0)record('taxable-without-tax-line',entry.sample);
+   if(taxLines.length===0){if(!entry.column)record('taxable-without-tax-line',entry.sample);}
    else if(!paired.some(line=>line.side===entry.side))record('taxable-with-unmatched-tax-line',entry.sample);
   }
  }
@@ -7756,7 +7760,7 @@ function infer(rows,options){
  const explicitExclusive=count('explicit-exclusive');
  const paired=count('paired-tax-line');
  const withoutTaxLine=count('taxable-without-tax-line');
- const unmatched=count('unpaired-tax-line')||count('taxable-with-unmatched-tax-line');
+ const unmatched=count('unpaired-tax-line')||count('taxable-with-unmatched-tax-line')||count('ambiguous-journal');
  if(explicitInclusive&&explicitExclusive){
   const reason='方式列に税込と税抜の両方が記載されています。';
   return result('mixed','low',[reason],reason);
@@ -7774,13 +7778,17 @@ function infer(rows,options){
   return result('mixed','low',[reason],reason);
  }
  if(unmatched){
-  const reason='仮払・仮受消費税の明細と課税明細の対応を確認できない仕訳があります。';
+  const reason='仮払・仮受消費税の明細と課税明細の対応を確認できない仕訳があります'+(count('ambiguous-journal')?'（同じ仕訳かどうかあいまいな行を含む）':'')+'。';
   return result('unknown','low',[reason],reason);
  }
- if(paired)return result('exclusive','medium',['同じ仕訳の同じ借方または貸方に、課税明細と仮払・仮受消費税の明細があります。']);
+ if(paired)return result('exclusive','medium',['同じ仕訳の同じ借方または貸方に、課税明細と仮払・仮受消費税の明細があります。'+(count('tax-amount-column')?'税額の列だけで方式を判定できない明細もあります。':'')]);
  if(withoutTaxLine){
   // 明細がないことだけでは税込と言えない（freee の仕訳帳は税抜でも税額を列に出すことがある）
   const reason='課税の明細はありますが、方式の列も仮払・仮受消費税の明細もないため、方式は判定しません'+(count('tax-amount-column')?'（税額の列はありますが、税込・税抜のどちらでも出るため決め手になりません）':'')+'。会社の設定（消費税の経理方式）で確認してください。';
+  return result('unknown','low',[reason],reason);
+ }
+ if(count('tax-amount-column')){
+  const reason='課税の明細はありますが、方式の列も仮払・仮受消費税の明細もないため、方式は判定しません（税額の列はありますが、税込・税抜のどちらでも出るため決め手になりません）。会社の設定（消費税の経理方式）で確認してください。';
   return result('unknown','low',[reason],reason);
  }
  const reason='方式列に有効な値がなく、方式の推定に使える課税明細もありません。';
@@ -7862,7 +7870,12 @@ function outside(session,closingMonth){
   afterRows:[...after.values()].reduce((a,b)=>a+b,0),beforeRows:[...before.values()].reduce((a,b)=>a+b,0)};
 }
 
-let confirming=null;   // 確認中の会社ID と 広げる先
+let confirming=null;   // 確認を始めた時点の状態（会社・会社の資料・期間・決算月・当期の仕訳帳・提案先）
+// 当期の仕訳帳の版（取込の指紋と行数）。差し替えたら別の版になる
+const journalVersion=s=>JSON.stringify((s?.imports||[]).filter(i=>i.type==='current').map(i=>[i.fingerprint||i.importSource||'',i.count||0]))+':'+(s?.datasets?.current||[]).length;
+const stateOf=(company,s,x)=>JSON.stringify([company?.id||'',x.start,x.end,company?.closingMonth??null,journalVersion(s),x.proposal?.end||'']);
+// 確認中の状態が今も同じか（違えば確認をやり直させる）
+const stillConfirming=(company,s,x)=>!!confirming&&confirming.session===s&&confirming.key===stateOf(company,s,x);
 function banner(session){
  const ws=A.workspace(),company=W.current(ws),x=outside(session,company?.closingMonth);
  if(!x)return '';
@@ -7871,15 +7884,16 @@ function banner(session){
  if(x.afterRows){
   parts.push(`<p>当期の仕訳帳に、対象期間（${esc(label(x.start))}〜${esc(label(x.end))}）より後の行が${count(x.afterRows)}行あります（${esc(span(x.after))}）。この行は、今の対象期間では集計していません。</p>`);
   if(x.proposal){
-   const ok=confirming&&confirming.companyId===company?.id&&confirming.end===x.proposal.end;
+   const ok=stillConfirming(company,session,x);
    parts.push(ok
-    ?`<p class="small">対象期間を変えると、v4.3 と同じく、確認済みの記録は「再確認」に戻り、集計し直します（候補の内容が同じ対応記録は v4.4b の引継ぎで完了に戻ります）。</p><button class="btn small primary" data-period-extend="confirm" data-period-end="${esc(x.proposal.end)}">${esc(label(x.proposal.end))}まで広げる（確定）</button> <button class="btn small" data-period-extend="cancel">やめる</button>`
+    ?`<p class="small">対象期間を変えると、v4.3 と同じく、確認済みの記録は「再確認」に戻り、集計し直します（対象期間が変わるため、完了記録の引継ぎもしません）。</p><button class="btn small primary" data-period-extend="confirm" data-period-end="${esc(x.proposal.end)}">${esc(label(x.proposal.end))}まで広げる（確定）</button> <button class="btn small" data-period-extend="cancel">やめる</button>`
     :`<button class="btn small" data-period-extend="ask" data-period-end="${esc(x.proposal.end)}">対象期間を${esc(label(x.proposal.end))}まで広げる</button>`);
   }
   if(x.beyond)parts.push(`<p class="small">事業年度の終わり（${esc(label(x.fiscalEnd))}${company?.closingMonth?'':'。決算月が未設定のため、開始月から12か月目とみなしました'}）より後の${count(x.beyond)}行は、翌期の取引の可能性があるため、対象期間には含めません。翌期の資料として確認してください。</p>`);
  }
  if(x.beforeRows)parts.push(`<p>当期の仕訳帳に、対象期間の開始（${esc(label(x.start))}）より前の行が${count(x.beforeRows)}行あります（${esc(span(x.before))}）。前期の資料が当期として読み込まれていないか、出力した期間を確認してください（対象期間は自動では広げません）。</p>`);
- if(x.unknown)parts.push(`<p class="small">日付が読めない行が${count(x.unknown)}行あります。この行は対象期間の判定に使っていません。</p>`);
+ // 取込のときに日付が読めなかった行は除外行として扱われ、ここには出ない（読込の画面の除外行で確認する）。ここでは取込済みの行のうち日付のないもの
+ if(x.unknown)parts.push(`<p class="small">読み込んだ行のうち、日付のない行が${count(x.unknown)}行あります。この行は対象期間の判定に使っていません。</p>`);
  return `<section class="panel inbox-banner v44-period" id="periodBanner" aria-label="対象期間の外の行">${parts.join('')}</section>`;
 }
 
@@ -7895,10 +7909,10 @@ root.document?.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-period-extend]');if(!b)return;e.preventDefault();
  const company=W.current(A.workspace()),kind=b.dataset.periodExtend;
  if(kind==='cancel'){confirming=null;return A.render();}
- if(kind==='ask'){confirming={companyId:company?.id,end:b.dataset.periodEnd};return A.render();}
+ if(kind==='ask'){const s=A.session(),x=outside(s,company?.closingMonth);if(!x?.proposal||x.proposal.end!==b.dataset.periodEnd)return A.render();confirming={session:s,key:stateOf(company,s,x)};return A.render();}
  if(kind==='confirm'){
-  const s=A.session(),x=outside(s,company?.closingMonth);confirming=null;
-  if(!x?.proposal||x.proposal.end!==b.dataset.periodEnd){A.render();return A.toast('資料が変わったため、対象期間の提案を出し直しました');}
+  const s=A.session(),x=outside(s,company?.closingMonth),ok=x&&stillConfirming(company,s,x);confirming=null;
+  if(!ok||!x.proposal||x.proposal.end!==b.dataset.periodEnd){A.render();return A.toast('資料・期間・決算月が変わったため、対象期間の提案を出し直しました。もう一度確認してください');}
   try{A.setPeriod(x.proposal.start,x.proposal.end);}catch(err){A.toast(err.message||String(err));}
  }
 });

@@ -117,6 +117,21 @@ test('根拠の件数を保持し、例は種類ごとに5件に収める', () =
   assert.equal(evidence.examples.length, 5);
 });
 
+test('同じ仕訳かどうかあいまいな行（journalAmbiguous）は、明細の組み合わせで税抜と推定しない', () => {
+  const result = infer([purchase({ journalAmbiguous: true }), taxLine({ journalAmbiguous: true })]);
+  assert.equal(result.method, 'unknown');
+  assert.equal(result.pending, true);
+  assert.match(result.pendingReason, /あいまい/);
+});
+
+test('仮払消費税の明細がある仕訳に、税額の列だけの仕訳が加わっても「混在」にしない', () => {
+  const column = [{ column: 5, header: '借方税金額', value: '100' }];
+  const result = infer([purchase(), taxLine(), purchase({ journalId: '2', debitAmount: 1100, sourceFields: column })]);
+  assert.equal(result.method, 'exclusive');
+  assert.equal(result.pending, false);
+  assert.match(result.reasons.join(''), /税額の列だけで方式を判定できない明細/);
+});
+
 test('会社設定との一致・差あり・判定保留を返す', () => {
   const inferred = infer([purchase()], { methodColumnValues: ['税込'] });
   assert.match(compare(inferred, 'inclusive').message, /一致/);

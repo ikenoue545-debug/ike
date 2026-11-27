@@ -6,7 +6,7 @@
 const path=require('path'),fs=require('fs');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modules/playwright');
 const ROOT=path.join(__dirname,'..'),FX=path.join(__dirname,'fixtures');
-const DIST=path.join(ROOT,'dist','自計化レビュー_v4.4a_受信トレイ.html');
+const DIST=process.env.DIST||path.join(ROOT,'dist','自計化レビュー_v4.4b.html');
 const J26=fs.readFileSync(path.join(FX,'journal-2026.csv'),'utf8');
 function scaled(k){
  const lines=J26.split(/\r?\n/).filter(Boolean),head=lines[0],idx=head.split(',').findIndex(h=>/伝票番号/.test(h)),out=[head];

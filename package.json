@@ -11,6 +11,7 @@
     "test:tags": "node --test tests/tag-reports.test.js && node tests/ui-tags-import.js",
     "build:v44": "python3 build44.py",
     "test:inbox": "node tests/ui-inbox.js",
+    "test:scoped": "node tests/ui-scoped.js",
     "perf:inbox": "node tests/perf-inbox.js 25 100"
   }
 }

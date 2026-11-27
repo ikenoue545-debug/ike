@@ -199,11 +199,20 @@ function evaluate(){
  const ready=type=>(s.datasets?.[type]||[]).length>0||tray.items.some(it=>it.p&&it.p.type===type&&(it.status==='same'||included(it)));
  tray.missing=BASIC.filter(([type])=>!ready(type)).map(([,label])=>label);
 }
+// 確認済みの記録（対応記録の完了・旧版の確認メモ・チェックシート）のキー
+function completedKeys(s){
+ const keys=new Set(),tasks=s.responseWorkflow?.tasks||{};
+ for(const [id,t]of Object.entries(tasks))if(t&&t.stage==='complete')keys.add('t:'+id);
+ for(const [id,d]of Object.entries(s.decisions||{}))if(d&&d.status==='resolved'&&!keys.has('t:'+id))keys.add('d:'+id);
+ for(const [k,m]of Object.entries(s.manual||{}))if(m&&(m.status==='done'||m.status==='na'))keys.add('m:'+k);
+ return keys;
+}
+// v4.4b（S1）：集計し直して候補の内容が同じ完了記録は引き継ぐため、反映前の件数は「最大」
+const scoped=()=>!!root.ReviewScopedReview&&!root.ReviewScopedReview.summary(A.session()).legacy;
+// 「従来どおり、資料を反映するたびにすべて再確認に戻す」の切替（S1 がある場合だけ表示）
+function legacyToggle(){const S=root.ReviewScopedReview;if(!S)return '';const on=S.summary(A.session()).legacy;return `<label class="checklabel checkbox-row small"><input type="checkbox" id="inboxLegacy" ${on?'checked':''}><span>従来どおり、資料を反映するたびに確認済みの記録をすべて「再確認」に戻す（v4.3 と同じ動き）</span></label>`;}
 function completedCount(s){
- let n=0;const tasks=s.responseWorkflow?.tasks||{},done=new Set();
- for(const [id,t]of Object.entries(tasks))if(t&&t.stage==='complete'){n++;done.add(id);}
- for(const [id,d]of Object.entries(s.decisions||{}))if(d&&d.status==='resolved'&&!done.has(id))n++;
- for(const m of Object.values(s.manual||{}))if(m&&(m.status==='done'||m.status==='na'))n++;
+ let n=completedKeys(s).size;
  return n;
 }
 
@@ -244,7 +253,7 @@ function listHTML(){
  const table=items.length?`<div class="tablewrap"><table class="datatable inbox-table"><thead><tr><th><span class="sr-only">反映</span></th><th>ファイル・判定した種類</th><th>期間・件数</th><th>判定と前回との違い</th><th><span class="sr-only">外す</span></th></tr></thead><tbody>${items.map(itemRow).join('')}</tbody></table></div>`:'';
  const entities=[...new Set(applyList.filter(it=>it.needsEntityConfirm).map(it=>it.entityWarn.entity))];
  const confirm=applyList.length?`<label class="checklabel checkbox-row inbox-confirm"><input type="checkbox" id="inboxConfirm" ${tray.confirmed?'checked':''}><span><strong>反映するCSVは、すべて「${esc(c?.name||s.project.name||'')}」の資料です</strong>${entities.length?`<br><span class="small">BS・PLに書かれた事業者名「${esc(entities.join('」「'))}」も、この会社のことです（同じ事業者名なら、次回からは確認しません）。</span>`:''}${applyList.some(it=>it.p.type==='prior')?'<br><span class="small">前期の仕訳帳を含みます。同じ顧客の過去の仕訳帳であることを確認してください。</span>':''}</span></label>`:'';
- const resetNote=applyList.length&&reset?`<p class="notice amber small">反映すると、確認済みの記録 ${count(reset)}件が「再確認」に戻ります（1ファイルずつ読み込む場合と同じ動きです）。変更なしのCSVは反映しないため、記録に影響しません。反映後は、ほかの操作をする前なら反映前に戻せます。</p>`:'';
+ const resetNote=applyList.length&&reset?`<p class="notice amber small">${scoped()?`反映すると、確認済みの記録 最大${count(reset)}件が「再確認」に戻ります。対応記録のうち、集計し直しても候補の内容（根拠）が変わらないものは、完了に戻します。`:`反映すると、確認済みの記録 ${count(reset)}件が「再確認」に戻ります（1ファイルずつ読み込む場合と同じ動きです）。`}変更なしのCSVは反映しないため、記録に影響しません。反映後は、ほかの操作をする前なら反映前に戻せます。</p>${legacyToggle()}`:'';
  const canApply=applyList.length&&!conflicts&&tray.confirmed&&!tray.busy&&!tray.reading&&!tray.entityMismatch;
  return `<div class="dialoghead"><div><div class="eyebrow">受信トレイ</div><h2 id="inboxTitle">入れたCSVを確認して反映</h2></div><button class="close" data-inbox="close" aria-label="閉じる" ${tray.busy?'disabled':''}>×</button></div>
 <div class="dialogbody"><p class="inbox-scope">読込先：<strong>${esc(c?.name||'')}</strong>　対象期間：${esc(s.project.start)}〜${esc(s.project.end)}</p>${chips}${notices}${table}${confirm}${resetNote}</div>
@@ -259,7 +268,7 @@ function resultHTML(){
 <div class="dialogbody"><p><strong>反映した資料 ${r.applied.length}件</strong></p>${list(r.applied,it=>'（'+(KIND[it.kind]||'反映')+'）'+(it.diff?'<div class="small">'+(it.diff.kind==='journal'?`追加 ${count(it.diff.added)}行・削除 ${count(it.diff.removed)}行`:`金額が変わったセル ${count(it.diff.changed)}・新しいセル ${count(it.diff.added)}・なくなったセル ${count(it.diff.removed)}`)+'</div>':''))}
 ${r.same.length?`<p><strong>変更なしのため反映しなかった資料 ${r.same.length}件</strong>（確認済みの記録はそのままです）</p>${list(r.same,()=>'')}`:''}
 ${r.left.length?`<p><strong>まだ反映していない資料 ${r.left.length}件</strong></p>${list(r.left,it=>'：'+esc(leftLabel(it)))}`:''}
-${r.resetCount?`<p class="notice amber small">確認済みだった記録 ${count(r.resetCount)}件は「再確認」に戻りました。</p>`:''}
+${r.unsettled?`<p class="notice amber small">集計がまだ終わっていないため、再確認に戻る記録の件数と引き継ぐ件数は未確定です。集計が終わると、候補の内容（根拠）が変わらない対応記録は完了に戻ります。</p>`:r.resetCount?`<p class="notice amber small">確認済みだった記録 ${count(r.resetCount)}件は「再確認」に戻りました。</p>`:''}${!r.unsettled&&r.keptCount?`<p class="notice small">候補の内容（根拠）が変わらない対応記録 ${count(r.keptCount)}件は、完了のまま引き継ぎました。</p>`:''}
 ${r.missing.length?`<p class="notice amber small">まだない基本資料：${esc(r.missing.join('、'))}</p>`:''}
 ${r.kubun.length?`<p class="small">消費税区分チェック：${r.kubun.map(k=>esc(k.name)+(k.ok?'を追加':'は'+esc(k.message))).join('、')}。${r.kubun.some(k=>k.ok)?'反映前に戻しても、消費税区分チェックに追加した分は戻りません。':''}</p>`:''}
 <div class="inbox-undo"><p class="small">${can?'反映前の状態（資料と確認の記録）をこの画面に保持しています。ほかの操作をする前なら戻せます。ページを閉じる・会社を切り替えると、戻せなくなります。':'反映後に記録が変わったため、ここからは戻せません。必要ならバックアップから復元してください。'}</p></div></div>
@@ -309,7 +318,7 @@ async function apply(){
  if(!tray.confirmed)return A.toast('「この会社の資料です」を確認してください');
  tray.busy=true;tray.error='';draw();
  const before=A.session();let snapshot;try{snapshot=structuredClone(before);}catch{snapshot=JSON.parse(JSON.stringify(before));}
- const resetCount=completedCount(before),applied=[];let failed=null;
+ const beforeKeys=completedKeys(before),applied=[];let failed=null;
  try{
   for(const it of list){
    A.resetImportQueue();const p=it.p;Object.assign(p,{companyId:ws.activeId,queueRevision:A.importQueueRevision(),committing:false,skip:false,shareKubun:false});if(p.type==='prior')p.scopeAcknowledged=true;
@@ -326,9 +335,13 @@ async function apply(){
  // 1ファイルずつの取込と同じく、仕訳帳は消費税区分チェックにも渡す（すべての反映が終わってから）
  const kubun=[];
  if(A.hasKubun()){const co=W.current(A.workspace());for(const it of applied)if(['current','prior'].includes(it.p.type)){try{const r=await A.shareJournals([{name:it.file.name,buffer:await it.file.arrayBuffer()}],co,it.p.type,it.p.mode);kubun.push({name:it.name,ok:!!(r&&r.read),message:r&&r.read?'':'読めない形式のため追加なし'});}catch(err){kubun.push({name:it.name,ok:false,message:'追加できませんでした：'+(err&&err.message||err)});}}}
+ // 引継ぎ（v4.4b）は、最後の集計が終わってから確定する。件数はその後で数える。時間内に終わらなければ「未確定」
+ let unsettled=false;
+ if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}
  const s=A.session(),ready=type=>(s.datasets?.[type]||[]).length>0;
  const left=tray.items.filter(it=>!applied.includes(it)&&it.status!=='same');
- last={companyId:ws.activeId,result:{applied,same:tray.items.filter(it=>it.status==='same'),left,resetCount,missing:BASIC.filter(([type])=>!ready(type)).map(([,l])=>l),kubun}};
+ const afterKeys=completedKeys(s),resetCount=[...beforeKeys].filter(k=>!afterKeys.has(k)).length,keptCount=[...beforeKeys].filter(k=>k.startsWith('t:')&&afterKeys.has(k)).length;
+ last={companyId:ws.activeId,result:{applied,same:tray.items.filter(it=>it.status==='same'),left,resetCount,keptCount,unsettled,missing:BASIC.filter(([type])=>!ready(type)).map(([,l])=>l),kubun}};
  undo={companyId:ws.activeId,snapshot,at:new Date().toISOString(),revision:A.revision(),confirm:false};
  // 反映しなかったCSVのうち、まだ扱えるもの（要確認・外したもの）は受信トレイに残す
  tray.items=left.filter(it=>it.status==='check'||it.status==='apply');tray.busy=false;tray.confirmed=false;if(!tray.items.length)tray=null;
@@ -366,6 +379,7 @@ function onClick(e){
 function onChange(e){
  if(!tray||tray.busy)return;const t=e.target;
  if(t.id==='inboxConfirm'){tray.confirmed=t.checked;return draw();}
+ if(t.id==='inboxLegacy'&&root.ReviewScopedReview){root.ReviewScopedReview.setLegacy(A.session(),t.checked);A.save();return draw();}
  if(t.dataset.inboxInclude){const it=tray.items.find(x=>x.id===t.dataset.inboxInclude);if(it){it.excluded=!t.checked;evaluate();draw();}}
 }
 

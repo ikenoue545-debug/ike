@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v4.4 系の配布ファイルを作る。土台は base/ の v4.3（単一HTML）で、土台そのものは変えない。
 
-  python3 build44.py            # dist/自計化レビュー_v4.4a_受信トレイ.html を作る
+  python3 build44.py            # dist/自計化レビュー_v4.4b.html を作る（v4.4a の受信トレイ＋S1：完了記録の引継ぎ）
   python3 build44.py --check    # 変更を入れない組み立てが土台と同じになることを確かめる
 
 - 新しいモジュール（NEW_SCRIPTS）は、目印を含む <script> ブロックの直後に追加する。
@@ -15,12 +15,14 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from blocks import find_block  # noqa: E402
 
 BASE = ROOT / 'base' / 'jikeika-review-v4.3.html'
-OUT = ROOT / 'dist' / '自計化レビュー_v4.4a_受信トレイ.html'
-VERSION = '4.4a'
+OUT = ROOT / 'dist' / '自計化レビュー_v4.4b.html'
+VERSION = '4.4b'
 
 # (src のファイル, このブロックの直後に置く目印)
 NEW_SCRIPTS = [
     ('v44/inbox.js', 'async function commitImport('),
+    # S1：候補の内容が同じ完了記録を引き継ぐ。ReviewResponseWorkflow の本体ブロック（Worker 用の写しではない方）の直後
+    ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']
 

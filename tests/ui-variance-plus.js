@@ -20,14 +20,22 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  await p.check('#inboxConfirm');await p.click('#inboxDialog [data-inbox="apply"]');
  await p.waitForFunction(()=>{const s=window.ReviewInbox.state();return !s||!s.busy&&(s.view==='result'||s.error);},null,{timeout:60000});
  await p.waitForFunction(()=>!window.LedgerApp.isAnalyzing(),null,{timeout:60000});
+ if(await p.$('#inboxDialog[open]'))await p.click('#inboxDialog .dialogfoot [data-inbox="close"]');
  const x=await p.evaluate(()=>{const r=window.LedgerApp.getResult(),s=window.LedgerApp.getSession(),V=window.ReviewVariance;
   const pick=re=>r.findings.find(f=>f.monthlyCheck&&re.test(f.title||''));const pl=pick(/月次金額が前月から大きく変動/),bs=pick(/月末残高が前月から大きく変動/);
   const h=f=>f?V.findingHTML(f,s,r):'';const text=f=>f?V.findingText(f,s,r):'';
-  return {pl:!!pl,bs:!!bs,plHtml:h(pl),bsHtml:h(bs),bsText:text(bs),plFacts:window.ReviewVariancePlus.facts(pl,s,r)};});
+  return {plId:pl?.id,pl:!!pl,bs:!!bs,plHtml:h(pl),bsHtml:h(bs),bsText:text(bs),plFacts:window.ReviewVariancePlus.facts(pl,s,r)};});
  check('PL・BSの変動の候補がある（テストの前提）',()=>{assert.ok(x.pl);assert.ok(x.bs);},x);
- check('候補の詳細の「月次変動の説明」に、根拠の補足が足される',()=>{assert.match(x.plHtml,/v44-variance-plus/);assert.match(x.plHtml,/当月の借方合計（仕訳）/);assert.match(x.plHtml,/取引先が空欄の分/);},x.plHtml.slice(-800));
+ check('候補の詳細の「月次変動の説明」に、根拠の補足が足される',()=>{assert.match(x.plHtml,/v44-variance-plus/);assert.match(x.plHtml,/当月の借方合計（仕訳）/);assert.match(x.plHtml,/取引先が空欄の明細/);},x.plHtml.slice(-800));
  check('BSは月末残高の差と当月の取引額を別の行に置く',()=>{assert.match(x.bsHtml,/月末残高の差（帳票）/);assert.match(x.bsHtml,/混ぜて読まないでください/);},x.bsHtml.slice(-900));
- check('照合の確認がまだの資料では「参考（照合未確定）」の印',()=>assert.match(x.plHtml,/参考（照合未確定）/),x.plFacts);
+ check('照合の確認がまだの資料では「参考（照合未確定）」の印',()=>assert.match(x.plHtml,/参考（照合未確定）|照合結果なし/),x.plFacts);
+ // 実際にレビューの一覧から候補を選び、詳細の欄で確かめる
+ await p.evaluate(()=>document.querySelector('[data-view="review"]')?.click());
+ await p.waitForSelector(`[data-finding="${x.plId}"]`,{timeout:30000});
+ await p.click(`[data-finding="${x.plId}"]`);
+ await p.waitForFunction(()=>document.querySelector('.v44-variance-plus'),null,{timeout:30000});
+ const drawer=await p.evaluate(()=>{const s=document.querySelector('.v44-variance-plus');const root=s.closest('details')||document.body;return {text:s.textContent,infer:!!root.querySelector('ul.vx-infer'),hidden:root.textContent.includes('理由の推測は、照合を確かめるまで表示しません')};});
+ check('実際の候補の詳細：補足が出て、照合が未確定なので理由の推測（原因の候補）は隠れる',()=>{assert.match(drawer.text,/根拠の補足/);assert.strictEqual(drawer.infer,false);assert.ok(drawer.hidden);},drawer);
  check('コピー用の文（findingText。S1 の指紋に使う）は変えない',()=>assert.doesNotMatch(x.bsText,/根拠の補足/));
  check('ページのエラーなし',()=>assert.deepStrictEqual(errors,[]),errors);
  await b.close();

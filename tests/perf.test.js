@@ -102,9 +102,9 @@ test('資金の動き：前期PL・BSは任意と表示し、閉じた欄は開�
 
 // ブラウザでの操作：検索（日本語入力の変換中は絞り込まない）・ページ送り・開いたときの描画・印刷時の全件表示
 let chromium=null;try{({chromium}=require(process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modules/playwright'));}catch{}
-test('ブラウザ：取引先の検索・残高0の非表示・ページ送り・印刷時の全件表示',{skip:!chromium||!fs.existsSync(process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome')},async()=>{
+test('ブラウザ：取引先の検索・残高0の非表示・ページ送り・印刷時の全件表示',{skip:!chromium||!fs.existsSync(require('./chrome-path').chromePath())},async()=>{
  const session=JSON.parse(JSON.stringify(big({parties:120,rows:120})));
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  try{
   const p=await b.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto('file://'+path.join(H.ROOT,'dist','自計化レビュー_v3.9.html'));

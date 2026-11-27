@@ -15,7 +15,7 @@ function scaled(k){
 }
 (async()=>{
  const factors=process.argv.slice(2).map(Number).filter(Boolean);if(!factors.length)factors.push(25);
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  for(const k of factors){
   const text=scaled(k),rows=text.split('\n').length-1;
   const ctx=await b.newContext();const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));

@@ -27,7 +27,7 @@ function changedJournal(){
 }
 (async()=>{
  const out=process.argv[2];if(out)fs.mkdirSync(out,{recursive:true});
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const ctx=await b.newContext({viewport:{width:1360,height:940}});
  const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await p.goto('file://'+DIST);

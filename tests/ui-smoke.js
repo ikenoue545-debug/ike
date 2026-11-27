@@ -7,7 +7,7 @@ const H=require('./harness.js');
 (async()=>{
  const out=process.argv[2]||path.join(__dirname,'..','tmp-shots'),theme=process.argv[3]||'light';fs.mkdirSync(out,{recursive:true});
  const ctx=H.load();const session=JSON.parse(JSON.stringify(H.session(ctx)));
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const p=await b.newPage({viewport:{width:1440,height:960}});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await p.goto('file://'+path.join(H.ROOT,'dist','自計化レビュー_v3.9.html'));

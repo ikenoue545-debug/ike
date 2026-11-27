@@ -318,7 +318,7 @@ async function apply(){
  if(!tray.confirmed)return A.toast('「この会社の資料です」を確認してください');
  tray.busy=true;tray.error='';draw();
  const before=A.session();let snapshot;try{snapshot=structuredClone(before);}catch{snapshot=JSON.parse(JSON.stringify(before));}
- const beforeKeys=completedKeys(before),applied=[];let failed=null;root.ReviewScopedReview?.clearMoves(before);
+ const beforeKeys=completedKeys(before),applied=[];let failed=null;root.ReviewScopedReview?.clearMoves(before);root.ReviewScopedReview?.setHoldSave(true);
  try{
   for(const it of list){
    A.resetImportQueue();const p=it.p;Object.assign(p,{companyId:ws.activeId,queueRevision:A.importQueueRevision(),committing:false,skip:false,shareKubun:false});if(p.type==='prior')p.scopeAcknowledged=true;
@@ -329,6 +329,7 @@ async function apply(){
   }
  }catch(err){failed=failed||{name:'受信トレイの処理',error:err};}
  if(failed){
+  root.ReviewScopedReview?.setHoldSave(false);
   A.replaceSession(snapshot);A.syncActive();A.recompute();A.save();A.render();
   tray.busy=false;tray.error=`${failed.name} を反映できなかったため、この受信トレイからの反映をすべて取り消し、反映前の状態に戻しました。このCSVは「1ファイルずつ確認して読み込む」で内容を確認してください。`;evaluate();draw();return;
  }
@@ -337,7 +338,8 @@ async function apply(){
  if(A.hasKubun()){const co=W.current(A.workspace());for(const it of applied)if(['current','prior'].includes(it.p.type)){try{const r=await A.shareJournals([{name:it.file.name,buffer:await it.file.arrayBuffer()}],co,it.p.type,it.p.mode);kubun.push({name:it.name,ok:!!(r&&r.read),message:r&&r.read?'':'読めない形式のため追加なし'});}catch(err){kubun.push({name:it.name,ok:false,message:'追加できませんでした：'+(err&&err.message||err)});}}}
  // 引継ぎ（v4.4b）は、最後の集計が終わってから確定する。件数はその後で数える。時間内に終わらなければ「未確定」
  let unsettled=false;
- if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}
+ try{if(root.ReviewScopedReview&&applied.length){const t0=Date.now();while(root.LedgerApp?.isAnalyzing?.()&&Date.now()-t0<180000)await new Promise(r=>setTimeout(r,100));if(!root.LedgerApp?.isAnalyzing?.()){root.ReviewScopedReview.settle(A.session(),root.LedgerApp?.getResult?.());A.render();}else unsettled=true;}}
+ finally{if(root.ReviewScopedReview){root.ReviewScopedReview.setHoldSave(false);if(applied.length)A.save();}}   // 引継ぎを含めて保存してから、取り消しの基準（リビジョン）を記録する
  const s=A.session(),ready=type=>(s.datasets?.[type]||[]).length>0;
  const left=tray.items.filter(it=>!applied.includes(it)&&it.status!=='same');
  // 候補IDの付け替え（v4.4b）をたどって、反映前の記録が反映後も完了かを数える

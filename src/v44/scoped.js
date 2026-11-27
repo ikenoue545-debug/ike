@@ -51,7 +51,8 @@ const legacy=session=>!!v44(session).settings.legacyInvalidate;
 function premise(session){
  const p=session.project||{},f=session.financial||{};
  const name=String(p.name??'').normalize('NFKC').replace(/\s+/g,' ').trim();
- return 'premise:'+E.hash(JSON.stringify([name,p.type,p.start,p.end,p.large,p.variance,f.agingAsOf||'',f.accountRoles||{},session.history||{}]));
+ // ハッシュ（32ビット）は別の内容でも一致しうるため、比較は全文で行う
+ return 'premise:'+JSON.stringify([name,p.type,p.start,p.end,p.large,p.variance,f.agingAsOf||'',f.accountRoles||{},session.history||{}]);
 }
 // 候補の内容の指紋。読込の識別子・ファイル名・行番号は入れない（同じ内容のCSVを入れ直しても変わらない）
 const VOLATILE=new Set(['importSource','historySource','source','sourceName','name','line','sourceLine','row','rowIndex','index','at','importedAt','fingerprint','importErrors']);
@@ -64,7 +65,7 @@ function evidence(f,result,session){
  const seen=new WeakSet();
  // 候補そのもののID（読込の識別子から作られ、入れ直すと変わる）は入れない。対象行の中の id（仕訳番号）は内容なので入れる
  const json=JSON.stringify({...f,id:undefined},(k,v)=>{if(VOLATILE.has(k))return undefined;if(v&&typeof v==='object'){if(seen.has(v))return undefined;seen.add(v);}return v;});
- return 'evidence:'+E.hash(json)+':'+json.length+':'+E.hash(ctx)+':'+ctx.length;
+ return 'evidence:'+json+'\u0000'+ctx;   // 全文（ハッシュにしない）
 }
 
 const original={build:R.build,invalidate:R.invalidate};
@@ -78,6 +79,8 @@ const lastSeen=new WeakMap();     // session → {premise, records: Map(id → {
 const waiting=new WeakMap();      // session → {items: Map(id → {..., premise, afterInvalidate})}
 const staleResults=new WeakSet(); // 無効化した時点までの集計結果（これらでは判定しない。古い結果をメモリに留めない）
 const restored=new WeakMap();     // session → 引き継いだ件数（表示用）
+const resultTag=new WeakMap();let tagSeq=0;const tagOf=r=>{if(!r||typeof r!=='object')return 0;if(!resultTag.has(r))resultTag.set(r,++tagSeq);return resultTag.get(r);};
+let holdSave=false;               // 受信トレイの反映中は自動保存しない（反映の最後にまとめて保存し、取り消しの基準をずらさない）
 const moves=new WeakMap();        // session → Map(旧ID → 新ID)（直近の付け替え。受信トレイの件数に使う）
 let waitingFor=null;              // 待ちがある会社（1つだけ）
 
@@ -99,7 +102,7 @@ function observe(session,result,plan){
   const complete=t.stage==='complete'&&r.stage==='complete';
   records.set(t.id,{evidence:evidence(f,result,session),record:JSON.parse(JSON.stringify(r)),decision:session.decisions?.[t.id]?{...session.decisions[t.id]}:null,complete});
  }
- lastSeen.set(session,{premise:premise(session),records});
+ lastSeen.set(session,{premise:premise(session),records,tag:tagOf(result)});
 }
 
 // 新しい集計結果で、待っている記録を完了に戻す・新しいIDへ付け替える
@@ -121,17 +124,17 @@ function restore(session,result){
   if(evidence(f,result,session)!==x.evidence)continue;
   same.push([id,x]);
  }
- // (b) IDが変わった：内容の指紋が1対1で決まるものを付け替える
+ // (b) IDが変わった：更新前・更新後の「すべての候補」で指紋が1つに決まり、移動先に記録も確認メモもないものだけを付け替える
  const lost=[...w.items].filter(([id,x])=>!byId.has(id)&&x.premise===now&&untouched(id,x));
  const moved=[];
- if(lost.length){
-  const byEv=new Map();for(const [id,x]of lost){const a=byEv.get(x.evidence)||[];a.push([id,x]);byEv.set(x.evidence,a);}
-  const fresh=new Map();
-  for(const f of result.findings){if(wf.tasks?.[f.id]||w.items.has(f.id))continue;const ev=evidence(f,result,session);if(!byEv.has(ev))continue;const a=fresh.get(ev)||[];a.push(f.id);fresh.set(ev,a);}
-  // 写し（findingSnapshot）は v4.3 の build が新しい候補で作るものを使う
-  let plan0=null;try{plan0=fresh.size?original.build(session,result):null;}catch(_){plan0=null;}
+ if(lost.length&&w.oldCounts){
+  const newEv=new Map(),newCounts=new Map();
+  for(const f of result.findings){const ev=evidence(f,result,session);newEv.set(f.id,ev);newCounts.set(ev,(newCounts.get(ev)||0)+1);}
+  const target=new Map();
+  for(const [fid,ev]of newEv){if(newCounts.get(ev)!==1||w.oldCounts.get(ev)!==1)continue;if(wf.tasks?.[fid]||session.decisions?.[fid]||w.items.has(fid))continue;target.set(ev,fid);}
+  let plan0=null;try{plan0=target.size?original.build(session,result):null;}catch(_){plan0=null;}
   const snaps=new Map((plan0?.tasks||[]).filter(t=>t.kind==='finding').map(t=>[t.id,t.record?.findingSnapshot]));
-  for(const [ev,olds]of byEv){const news=fresh.get(ev)||[];if(olds.length!==1||news.length!==1)continue;const snap=snaps.get(news[0]);if(!snap||snap.id!==news[0])continue;moved.push([olds[0][0],news[0],olds[0][1],snap]);}
+  for(const [oldId,x]of lost){const newId=target.get(x.evidence);if(!newId)continue;const snap=snaps.get(newId);if(!snap||snap.id!==newId)continue;moved.push([oldId,newId,x,snap]);}
  }
  if(!same.length&&!moved.length)return 0;
  const trial={...session,responseWorkflow:{...wf,tasks:{...wf.tasks}},decisions:{...(session.decisions||{})}};
@@ -160,10 +163,12 @@ function restore(session,result){
   if(trial.decisions[newId])session.decisions[newId]=trial.decisions[newId];if(session.decisions)delete session.decisions[oldId];
   mv.set(oldId,newId);if(x.complete)n++;
  }
- // 付け替えは積み上げる（旧→新→さらに新、をたどれるように）。受信トレイが反映の前に clearMoves で空にする
- const acc=moves.get(session)||new Map();for(const [a,b]of acc)if(mv.has(b))acc.set(a,mv.get(b));for(const [a,b]of mv)if(![...acc.values()].includes(a))acc.set(a,b);else for(const [k,v]of acc)if(v===a)acc.set(k,b);
- moves.set(session,acc);
- if(n||mv.size){wf.updatedAt=at;restored.set(session,(restored.get(session)||0)+n);try{root.setTimeout?.(()=>root.ReviewAppBridge?.save?.(),0);}catch(_){}}
+ // 付け替えは「起点のID → 今のID」で積み上げる（受信トレイが反映の前に clearMoves で空にする）。
+ // 途中で旧IDが別の記録の行き先に再利用されても、各回の時点の行き先だけを更新する
+ const m=moves.get(session)||{current:new Map(),originOf:new Map()};
+ for(const [a,b]of mv){const origin=m.originOf.has(a)?m.originOf.get(a):a;m.current.set(origin,b);m.originOf.delete(a);m.originOf.set(b,origin);}
+ moves.set(session,m);
+ if(n||mv.size){wf.updatedAt=at;restored.set(session,(restored.get(session)||0)+n);if(!holdSave){try{root.setTimeout?.(()=>root.ReviewAppBridge?.save?.(),0);}catch(_){}}}
  return n;
 }
 
@@ -183,22 +188,26 @@ R.invalidate=function(session,reason,stamp){
  const items=new Map(prev?prev.items:[]);
  if(seen)for(const [id,x]of seen.records)if(!items.has(id))items.set(id,{...x,premise:seen.premise});
  const cur=currentResult();if(cur&&typeof cur==='object')staleResults.add(cur);
+ // 付け替えの一意性のため、更新前の「すべての候補」の指紋の数を数える（覚えていた集計結果と同じときだけ）
+ let oldCounts=prev?.oldCounts||null;
+ if(!oldCounts&&seen&&cur&&tagOf(cur)===seen.tag&&Array.isArray(cur.findings)){oldCounts=new Map();for(const f of cur.findings){const ev=evidence(f,cur,session);oldCounts.set(ev,(oldCounts.get(ev)||0)+1);}}
  if(items.size){
   // 無効化した直後の履歴を控える（v4.3 が古い履歴を切り詰めても、後から人が記録を変えたかを正しく判定する）
   const wf=session.responseWorkflow;for(const [id,x]of items){const r=wf?.tasks?.[id];if(!x.afterInvalidate&&r)x.afterInvalidate=JSON.stringify(r.history||[]);}
   if(waitingFor&&waitingFor!==session)dropWaiting();
-  waiting.set(session,{items});waitingFor=session;
+  waiting.set(session,{items,oldCounts});waitingFor=session;
  }
  lastSeen.delete(session);
  return out;
 };
 
-function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0,moved:moves.get(session)?.size||0};}
-function movesOf(session){return new Map(moves.get(session)||[]);}
+function summary(session){return {legacy:legacy(session),waiting:waiting.get(session)?.items.size||0,restored:restored.get(session)||0,moved:moves.get(session)?.current.size||0};}
+function setHoldSave(on){holdSave=!!on;}
+function movesOf(session){return new Map(moves.get(session)?.current||[]);}
 function clearMoves(session){moves.delete(session);}
 function setLegacy(session,on){v44(session).settings.legacyInvalidate=!!on;if(on&&waitingFor===session)dropWaiting();}
 // 受信トレイなどから、最新の集計で引継ぎを確定させる（採用中の会社・集計結果でなければ何もしない）
 function settle(session,result){return restore(session,result||currentResult());}
 
-root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves});
+root.ReviewScopedReview=Object.freeze({validateV44,premise,evidence,summary,setLegacy,settle,moves:movesOf,clearMoves,setHoldSave});
 })(typeof window!=='undefined'?window:globalThis);

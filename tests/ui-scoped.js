@@ -110,6 +110,10 @@ const check=(label,fn,info)=>{try{fn();results.push(['OK',label]);}catch(e){resu
  check('3. 反映前の説明は「最大」の件数と引継ぎ',()=>assert.match(shown.note,/最大\d+件が「再確認」に戻ります。対応記録のうち、集計し直しても候補の内容（根拠）が変わらないものは、完了に戻します/),shown.note.slice(0,300));
  check('3. 反映後の結果に、引き継いだ件数が出る',()=>assert.match(shown.res,new RegExp(`候補の内容（根拠）が変わらない対応記録 ${kept3.length}件は、完了のまま引き継ぎました`)),shown.res.slice(0,500));
  check('3. 引き継いだ記録の履歴に、無効化と引継ぎの理由が残る',()=>kept3.forEach(id=>{assert.strictEqual(st.history[id].event,'saved');assert.match(st.history[id].summary,/前回の完了を引き継ぎ/);}));
+ // 引継ぎの保存で取り消しの基準がずれず、しばらく待っても「反映前に戻す」が使える（Codex の指摘）
+ await p.waitForTimeout(1500);await p.evaluate(()=>{if(!document.querySelector('#dropzone'))document.querySelector('[data-view="data"]')?.click();});await render();
+ const undoOk=await p.evaluate(()=>!!document.querySelector('#inboxBanner [data-inbox-open="result"]'));
+ check('3. 引き継いだ後も、しばらく「反映前に戻す」が使える',()=>assert.ok(undoOk));
  check('3. 旧版の確認メモも解決のまま',()=>kept3.forEach(id=>assert.strictEqual(st.decisions[id]?.status,'resolved')));
 
  // 4. BS の候補の科目・月の金額を変える → その候補は再確認。仕訳帳だけの候補は完了のまま

@@ -4,3 +4,12 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/
+# freee から取得したデータ・資格情報（リポジトリに入れない）
+credentials.json
+.credentials.tmp
+*.token
+.env
+.env.*
+.tmp-*.csv
+freee-out/
+freee取得/

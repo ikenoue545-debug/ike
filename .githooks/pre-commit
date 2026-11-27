@@ -1,0 +1,3 @@
+#!/bin/sh
+# コミットの前に、秘密情報・関与先のデータが入っていないかを確かめる（scripts/check-secrets.py）
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check-secrets.py"

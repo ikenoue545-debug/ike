@@ -1,6 +1,6 @@
 {
   "name": "jikeika-review",
-  "version": "3.9.0",
+  "version": "4.4.2",
   "private": true,
   "description": "自計化レビュー：freeeのタグ別（取引先・品目・部門）月次BS・PLの取り込みと分析、対応の順番",
   "scripts": {

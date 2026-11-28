@@ -224,10 +224,14 @@ def choose_test_company(c: Client) -> dict:
     synced = [w for w in (d or {}).get("walletables") or [] if w.get("last_synced_at") or w.get("sync_status") not in (None, "", "unsynced", "disabled")]
     if st != 200:
         raise Stop("口座の一覧を確かめられませんでした")
-    if synced:
+    sync_info = [{"type": w.get("type"), "sync_status": w.get("sync_status"), "last_synced_at": w.get("last_synced_at")} for w in synced]
+    # freee が用意する「開発用テスト事業所」には、見本の同期口座が入っていることがある。名前が開発用テスト事業所のときだけ続ける
+    if synced and not re.fullmatch(r"開発用テスト事業所.*", name):
         raise Stop(f"この事業所には銀行・カードと同期している口座が {len(synced)} つあります。実データのある事業所かもしれないため止めました")
+    if synced:
+        FF.say(f"同期している口座が {len(synced)} つありますが、「開発用テスト事業所」なので続けます（その口座には触れません）")
     c.company_id = target["id"]
-    return {"id": target["id"], "name": name, "deals_before": total, "walletables_before": len((d or {}).get("walletables") or [])}
+    return {"id": target["id"], "name": name, "deals_before": total, "walletables_before": len((d or {}).get("walletables") or []), "synced_walletables": sync_info}
 
 
 def run(c: Client, R: dict) -> dict:

@@ -400,7 +400,7 @@ def cleanup(c: Client) -> dict:
         res = {}
         for i in sorted(ids):
             res[str(i)] = call(c.delete, path.format(i), company_id=cid)
-            if res[str(i)] not in (200, 204):
+            if res[str(i)] not in (200, 204, 404):   # 404 はもう無い（reset で freee が消した取引など）
                 left.setdefault(kind, []).append(i)
         out[kind] = res
     out["leftovers"] = left

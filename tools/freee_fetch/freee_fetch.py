@@ -214,6 +214,103 @@ def _config_dir() -> pathlib.Path:
     return pathlib.Path(base).resolve() / APP
 
 
+# ---------------------------------------------------------------- Windows のファイル権限（icacls）
+# 権限の文字列（SDDL）で、SID の代わりに使われる略号のうち、ここで出うるもの。知らない略号があれば止める
+SDDL_ALIASES = {"WD": "S-1-1-0", "AN": "S-1-5-7", "AU": "S-1-5-11", "IU": "S-1-5-4", "NU": "S-1-5-2", "SU": "S-1-5-6",
+                "SY": "S-1-5-18", "LS": "S-1-5-19", "NS": "S-1-5-20", "BA": "S-1-5-32-544", "BU": "S-1-5-32-545",
+                "BG": "S-1-5-32-546", "PU": "S-1-5-32-547", "CO": "S-1-3-0", "CG": "S-1-3-1", "OW": "S-1-3-4",
+                "RD": "S-1-5-32-555", "RU": "S-1-5-32-554", "WR": "S-1-5-33", "AC": "S-1-15-2-1"}
+_SID = re.compile(r"^S-1-\d+(-\d+)+$")
+_WIN_FAIL = "資格情報のファイルの権限を絞れなかったため、保存しませんでした（keyring を入れると OS の資格情報ストアに保存できます）"
+
+
+def _system32() -> pathlib.Path:
+    """Windows のシステムフォルダ（C:\\Windows\\System32 など）。環境変数ではなく OS に聞く。"""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        n = ctypes.windll.kernel32.GetSystemDirectoryW(buf, 260)
+    except Exception:
+        n = 0
+    if not n or n >= 260:
+        raise Stop(_WIN_FAIL)
+    return pathlib.Path(buf.value)
+
+
+def _win_tool(name: str) -> str:
+    # 名前だけで呼ぶと、Windows は実行したフォルダを先に探す（同じ名前の別のプログラムが動きうる）。必ず場所を指定する
+    exe = _system32() / name
+    if not exe.is_file():
+        raise Stop(_WIN_FAIL)
+    return str(exe)
+
+
+def _win_run(args: list) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True)
+
+
+def _current_sid() -> str:
+    """いまの利用者の SID（S-1-5-21-…）。名前（環境変数 USERNAME）は書き換えられ、同名の別の利用者とも区別できないため使わない。"""
+    r = _win_run([_win_tool("whoami.exe"), "/user", "/fo", "csv", "/nh"])
+    if r.returncode != 0:
+        raise Stop(_WIN_FAIL)
+    # 出力は "事業所\\名前","S-1-5-21-…"（文字コードは端末の設定による。SID は ASCII なので最後の列だけを読む）
+    out = r.stdout.decode("ascii", "ignore").strip().splitlines()
+    sid = out[-1].rsplit(",", 1)[-1].strip().strip('"') if out else ""
+    if not _SID.fullmatch(sid):
+        raise Stop(_WIN_FAIL)
+    return sid
+
+
+def _acl_sids(path: pathlib.Path, icacls: str) -> list[str]:
+    """ファイルの権限（DACL）に出てくる SID の一覧。icacls /save で SDDL を書き出して読む（表示の言語に左右されない）。"""
+    save = path.parent / f".acl-{secrets.token_hex(6)}.txt"
+    try:
+        r = _win_run([icacls, str(path), "/save", str(save)])
+        if r.returncode != 0 or not save.exists():
+            raise Stop(_WIN_FAIL)
+        text = save.read_bytes().decode("utf-16", "strict")
+    except (OSError, UnicodeDecodeError):
+        raise Stop(_WIN_FAIL)
+    finally:
+        try:
+            save.unlink()
+        except OSError:
+            pass
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        raise Stop(_WIN_FAIL)
+    m = re.search(r"D:([A-Z]*)((?:\([^)]*\))*)", lines[1])
+    if not m:
+        raise Stop(_WIN_FAIL)
+    if "P" not in m.group(1):
+        raise Stop(_WIN_FAIL)   # 継承が外れていない
+    sids = []
+    for ace in re.findall(r"\(([^)]*)\)", m.group(2)):
+        f = ace.split(";")
+        if len(f) < 6:
+            raise Stop(_WIN_FAIL)
+        sid = SDDL_ALIASES.get(f[5], f[5])
+        if not _SID.fullmatch(sid):
+            raise Stop(_WIN_FAIL)   # 知らない略号
+        sids.append(sid)
+    return sids
+
+
+def _win_restrict_to_me(path: pathlib.Path) -> None:
+    icacls = _win_tool("icacls.exe")
+    me = _current_sid()
+    r = _win_run([icacls, str(path), "/inheritance:r", "/grant:r", f"*{me}:F"])
+    if r.returncode != 0:
+        raise Stop(_WIN_FAIL)
+    # /grant:r は自分の分を置き換えるだけで、ほかの利用者に明示的に付いた許可・拒否は残る。1つずつ外す
+    for sid in sorted({s for s in _acl_sids(path, icacls) if s != me}):
+        if _win_run([icacls, str(path), "/remove", f"*{sid}"]).returncode != 0:
+            raise Stop(_WIN_FAIL)
+    if set(_acl_sids(path, icacls)) != {me}:
+        raise Stop(_WIN_FAIL)   # 読み戻して、自分だけになっていなければ止める
+
+
 # OS の資格情報ストアとして認めるもの（平文で保存するものや、作者の分からないものは使わない）
 NATIVE_KEYRINGS = {"keyring.backends.Windows.WinVaultKeyring", "keyring.backends.macOS.Keyring",
                    "keyring.backends.SecretService.Keyring", "keyring.backends.libsecret.Keyring",
@@ -260,13 +357,14 @@ class Store:
             os.chmod(self.dir, 0o700)
 
     def _protect_windows(self, path: pathlib.Path) -> None:
-        # Windows：継承を外し、自分だけに読み書きを許す。できなければ止める（ファイルを消す）
-        user = os.environ.get("USERNAME") or getpass.getuser()
-        r = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"], capture_output=True)
-        if r.returncode != 0:
+        # Windows：継承を外し、自分（利用者の SID）だけに読み書きを許す。ほかの利用者に明示的に付いた許可・拒否も外し、
+        # 最後に権限を読み戻して、自分以外の項目が残っていないことを確かめる。できなければ止める（一時ファイルは消す）
+        try:
+            _win_restrict_to_me(path)
+        except Stop:
             if path.name.startswith(".cred-"):
                 path.unlink(missing_ok=True)
-            raise Stop("資格情報のファイルの権限を絞れなかったため、保存しませんでした（keyring を入れると OS の資格情報ストアに保存できます）")
+            raise
 
     def load(self) -> dict:
         if self.kr:

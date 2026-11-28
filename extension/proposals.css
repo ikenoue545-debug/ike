@@ -37,4 +37,4 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.checked td{background:#f2fbf7}
 .desc{font-family:"BIZ UDGothic","MS Gothic",Consolas,monospace;font-size:13px;word-break:break-all;max-width:260px}
 .muted{color:var(--muted)}
-.evbox{margin-top:6px}.thumb{max-width:150px;max-height:120px;border-radius:6px;border:1px solid var(--line);display:block;margin-bottom:4px;background:#fff}
+.verify{display:block;margin-top:6px;font-size:12px;color:#5b3fb0;font-weight:600}.evbox{margin-top:6px}.thumb{max-width:150px;max-height:120px;border-radius:6px;border:1px solid var(--line);display:block;margin-bottom:4px;background:#fff}

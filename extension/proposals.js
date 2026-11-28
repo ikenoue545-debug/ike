@@ -73,15 +73,14 @@ async function driveOpen(path){
 }
 async function readDriveFolder(){
  const d=ev.drive;if(!d?.files.length)return;
- ev.err='';ev.busy='ドライブから取り出しています';render();
+ ev.err='';ev.skippedNames=[];ev.busy='ドライブから取り出しています';render();
  try{
-  const found=[];
-  for(let i=0;i<d.files.length;i+=8){
-   ev.busy=`ドライブから取り出しています（${Math.min(i+8,d.files.length)}/${d.files.length}）`;render();
-   const j=await bridge('/v1/folder/files',{path:d.path,names:d.files.slice(i,i+8).map(f=>f.name)});
-   for(const f of j.files){const ext=f.ext==='jpg'?'jpeg':f.ext;found.push({name:f.name,mime:EC.DOC_EXT[ext]||EC.DOC_EXT[f.ext],bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0)),from:d.path});}
+  const list=d.files.slice(0,200);if(d.files.length>200)ev.skippedNames.push(`このフォルダは${d.files.length}件あるため、はじめの200件だけ読みました`);
+  for(let i=0;i<list.length;i+=8){
+   ev.busy=`ドライブから取り出して読んでいます（${Math.min(i+8,list.length)}/${list.length}）`;render();
+   const j=await bridge('/v1/folder/files',{path:d.path,names:list.slice(i,i+8).map(f=>f.name)});
+   await extractFound(j.files.map(f=>({name:f.name,mime:EC.DOC_EXT[f.ext],bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0)),from:d.path})));
   }
-  await extractFound(found);
  }catch(e){ev.err=e.message;}
  ev.busy='';await persist();render();
 }
@@ -150,7 +149,7 @@ function rowEl(r){
    :E('td',{className:'num'},(r.side==='income'?'入 ':'出 ')+yen(r.amount)),
   E('td',{},E('span',{className:'lv '+r.level,textContent:PM.LEVEL[r.level]})),
   E('td',{},...fields.map(f=>E('div',{},E('span',{className:'muted',textContent:PM.LABEL[f]+' '}),selectFor(r,f)))),
-  E('td',{},why,evidenceCell(r)),
+  E('td',{},why,evidenceCell(r),r.kind==='B'?E('label',{className:'verify'},E('input',{type:'checkbox',checked:!!r.verified,onchange:async e=>{PM.setBVerified(r,e.target.checked);await persist();render();}}),' 証憑の画像を見て、日付・金額・取引先を確かめた'):null),
   E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')+(wst&&registered().has(r.id)?'・freee に登録済み':'')}),
    E('div',{className:'row'},r.status!=='checked'?act('確認','checked'):null,r.status!=='hold'?act('保留','hold'):null,r.status!=='open'?act('戻す','open'):null)));
 }

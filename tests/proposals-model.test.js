@@ -105,9 +105,10 @@ test('立替経費（B）：明細に合わなかった証憑から行を作る�
  assert.strictEqual(PM.nameOf(M,'tax_code',b.fields.tax_code),'課対仕入10%');assert.ok(b.notes.some(n=>/登録番号/.test(n)));
  assert.ok(!PM.bulkCheckable(rows,M).includes(b),'まとめて確認には入らない');
  assert.throws(()=>PM.setBValue(b,'amount','-5'),/1円以上/);assert.throws(()=>PM.setBValue(b,'date','11/18'),/形/);
- PM.setBValue(b,'amount','4,500');assert.strictEqual(b.amount,4500);
+ PM.setBValue(b,'amount','4,500');assert.strictEqual(b.amount,4500);assert.throws(()=>PM.setBValue(b,'date','2026-02-30'),/ある日付/);
+ assert.throws(()=>PM.setStatus(b,'checked',M,'架空 確認者'),/確かめた印/);PM.setBVerified(b,true);
  PM.setStatus(b,'checked',M,'架空 確認者');
  const st=PM.saved(rows),c=setup();PM.restore(c.rows,st,c.M);
- const b2=c.rows.find(r=>r.kind==='B');assert.ok(b2);assert.strictEqual(b2.amount,4500);assert.strictEqual(b2.status,'checked');assert.strictEqual(b2.evidence.name,'立替_タクシー.jpg');
+ const b2=c.rows.find(r=>r.kind==='B');assert.ok(b2);assert.strictEqual(b2.amount,4500);assert.strictEqual(b2.status,'checked');assert.strictEqual(b2.evidence.name,'立替_タクシー.jpg');assert.strictEqual(b2.verified,true);
  const nb=PM.buildB({hash:'c'.repeat(64),name:'x.pdf',facts:{total:null}},M,{});assert.match(PM.cannotCheck(nb,M),/日付/);
 });

@@ -94,7 +94,7 @@ test('立替経費（B）：相手科目を選ぶまで送らない。同じ金�
  const mk=(total,date,name)=>{const bytes=Buffer.from('%PDF '+name);return {bytes,doc:{hash:createHash('sha256').update(bytes).digest('hex'),name,mime:'application/pdf',facts:{date,total,counterparty:'架空交通',suggested_account:'会議費',tax_lines:[{rate:10,amount:total}]}}};};
  const a=mk(4400,'2026-11-10','立替A.pdf'),twin=mk(680,'2026-11-21','立替B.pdf');   // 680円・11/21 はカードの未処理の明細と同じ
  const ba=PM.buildB(a.doc,M,{}),bb=PM.buildB(twin.doc,M,{});rows.push(ba,bb);
- PM.setStatus(ba,'checked',M,'架空 確認者');PM.setStatus(bb,'checked',M,'架空 確認者');local.proposalEdits={1:PM.saved(rows)};
+ PM.setBVerified(ba,true);PM.setBVerified(bb,true);PM.setStatus(ba,'checked',M,'架空 確認者');PM.setStatus(bb,'checked',M,'架空 確認者');local.proposalEdits={1:PM.saved(rows)};
  await send({type:'write/setToken',token:TOKEN,confirmId:'1'});
  const files={[ba.id]:{b64:a.bytes.toString('base64')},[bb.id]:{b64:twin.bytes.toString('base64')}};
  let r=await send({type:'write/register',confirmId:'1',txnIds:[ba.id,bb.id],files});

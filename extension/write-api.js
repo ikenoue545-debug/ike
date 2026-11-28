@@ -38,6 +38,8 @@ export function checkBody(method,path,{body,form,cid}){
  if(path==='/api/1/deals'){
   if(!/^v46-/.test(body.ref_number||''))throw new Stop('管理番号のない取引は作りません');
   if((body.payments||[]).some(x=>x.from_walletable_type!=='private_account_item'))throw new Stop('口座の決済を付けた取引は作りません（明細と二重になるため）');
+  const total=(body.details||[]).reduce((s,l)=>s+l.amount,0);
+  if((body.payments||[]).some(x=>!Number.isSafeInteger(x.from_walletable_id)||x.amount!==total||x.date!==body.issue_date)||(body.payments||[]).length>1)throw new Stop('立替の決済（相手科目・金額・日付）が取引と合わないため止めました');
  }
 }
 async function call(method,path,{token,query,body,form,allowed,owned,cid}){
@@ -61,9 +63,13 @@ async function getTxn(token,cid,id,allowed){
 }
 /** 通信が切れたとき：発生日の取引を読み、管理番号が同じものを探す（POST /deals は冪等ではないため） */
 async function findByRef(token,cid,date,ref,allowed){
- const r=await call('GET','/api/1/deals',{token,query:{company_id:cid,start_issue_date:date,end_issue_date:date,limit:100},allowed});
- if(r.status!==200)return undefined;
- return (r.data?.deals||[]).find(d=>d.ref_number===ref&&d.company_id===cid)||null;
+ for(let page=0;page<10;page++){   // 同じ日に取引が多くても探せるよう、100件ずつ1,000件まで
+  const r=await call('GET','/api/1/deals',{token,query:{company_id:cid,start_issue_date:date,end_issue_date:date,limit:100,offset:page*100},allowed});
+  if(r.status!==200)return undefined;
+  const list=r.data?.deals||[],hit=list.find(d=>d.ref_number===ref&&d.company_id===cid);
+  if(hit)return hit;if(list.length<100)return null;
+ }
+ return undefined;
 }
 const same=(t,p)=>t.date===p.date&&t.amount===p.amount&&t.entry_side===p.side&&t.walletable_type===p.walletable_type&&t.walletable_id===p.walletable_id;
 
@@ -106,7 +112,7 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
 /* C：証憑 → 未決済の取引（receipt_ids）→ reconcile。reconcile が失敗したら、作った取引だけ消す（証憑はファイルボックスに残す） */
 /** 証憑を上げて、証憑付きの取引を作る（C・B 共通）。作れた取引の ID を返す。だめなら res に理由を書いて null */
 async function receiptAndDeal({token,cid,it,res,line,allowed,payments}){
- const f=it.fields,form=new FormData();form.append('company_id',String(cid));form.append('description',`v4.6 登録案（${res.ref}）`.slice(0,255));
+ const f=it.fields,form=new FormData();form.append('company_id',String(cid));form.append('description',`v4.6 登録案（${res.ref}${it.receiptHash?'・証憑 '+it.receiptHash.slice(0,16):''}）`.slice(0,255));   // ファイルボックスで、同じ証憑を探せるように
  form.append('receipt',new Blob([it.receipt.bytes],{type:it.receipt.mime}),it.receipt.name);
  const up=await call('POST','/api/1/receipts',{token,form,allowed,cid});
  const rid=up.data?.receipt?.id;
@@ -148,7 +154,7 @@ async function registerB({token,cid,it,res,allowed}){
  const st=it.settle||{};
  const payments=st.type==='private'&&st.account_item_id?[{amount:it.amount,from_walletable_type:'private_account_item',from_walletable_id:st.account_item_id,date:it.date}]:undefined;
  const did=await receiptAndDeal({token,cid,it,res,line,allowed,payments});if(!did)return;
- res.state='done';res.snapshot={account_item_id:f.account_item_id,tax_code:f.tax_code,amount:it.amount,partner_id:f.partner_id||null,receiptIds:[res.receiptId]};
+ res.state='done';res.snapshot={account_item_id:f.account_item_id,tax_code:f.tax_code,amount:it.amount,partner_id:f.partner_id||null,receiptIds:[res.receiptId],payments:(payments||[]).map(x=>`${x.from_walletable_id}:${x.amount}`)};
 }
 
 // 登録したときと同じか：管理番号・行が1つ・科目・税区分・金額・取引先・証憑なし・支払いが明細の1件だけ
@@ -159,6 +165,7 @@ function changed(deal,r){
  if((deal.partner_id||null)!==(s.partner_id||null))return true;
  const ids=(deal.receipts||[]).map(x=>Number(x.id)).sort().join(','),want=(s.receiptIds||[]).map(Number).sort().join(',');
  if(ids!==want||(deal.payments||[]).length>1)return true;
+ if(s.payments&&s.payments.join(',')!==(deal.payments||[]).map(x=>`${x.from_walletable_id}:${x.amount}`).join(','))return true;
  return false;
 }
 /** 取り消す：A は reset（create_deal で作った取引は freee が消す）、C・B は取引を DELETE（C の明細は未処理に戻る。証憑は残す）。人が修正した取引は消さない */

@@ -265,6 +265,16 @@ def load_root(new: str | None = None) -> Path | None:
     return None
 
 
+def linked(p: Path) -> bool:
+    """シンボリックリンク・ジャンクション（Windows）・別の場所を指すものか。実体のパスが「親の実体＋名前」と違えば、リンクとみなす。"""
+    try:
+        if p.is_symlink() or (hasattr(p, 'is_junction') and p.is_junction()):
+            return True
+        return os.path.normcase(os.path.realpath(p)) != os.path.normcase(os.path.join(os.path.realpath(p.parent), p.name))
+    except OSError:
+        return True
+
+
 def inside(root: Path, rel: str) -> Path:
     """root の中の rel を返す。外へ出る道（..・絶対パス・ドライブ名・リンク・ジャンクション）は断る。"""
     rel = (rel or '').replace('\\', '/').strip('/')
@@ -274,7 +284,7 @@ def inside(root: Path, rel: str) -> Path:
     cur = root
     for part in ([x for x in rel.split('/') if x] if rel else []):
         cur = cur / part
-        if cur.is_symlink() or (hasattr(cur, 'is_junction') and cur.is_junction()):
+        if linked(cur):
             raise ValueError('リンク・ジャンクションの先は読みません')
     real, rroot = target.resolve(strict=True), root.resolve(strict=True)
     if real != rroot and rroot not in real.parents:
@@ -288,7 +298,7 @@ def list_folder(root: Path, rel: str) -> dict:
         raise ValueError('フォルダではありません')
     dirs, files = [], []
     for e in sorted(d.iterdir(), key=lambda x: x.name):
-        if e.name.startswith(('.', '~$')) or e.name.lower() in ('desktop.ini', 'thumbs.db') or e.is_symlink():
+        if e.name.startswith(('.', '~$')) or e.name.lower() in ('desktop.ini', 'thumbs.db') or linked(e):
             continue
         if e.is_dir():
             dirs.append(e.name)

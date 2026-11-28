@@ -51,10 +51,13 @@ function buildB(doc,M,data){
   description:[f.counterparty,f.items_summary].filter(Boolean).join('　')||doc.name,level:'tatekae',reasons:['明細と消し込めない立替経費（証憑から作った行）'],notes,rule:null,
   evidence:{hash:doc.hash,name:String(doc.name||'').slice(0,120),mime:String(doc.mime||'')},suggested:{...fields},fields:{...fields},spread:[],edited:false,status:'open',by:null,at:null};
 }
+const realDate=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s;};
+/** 立替経費：証憑の画像を見て、日付・金額・取引先を確かめた印（付けないと確認済みにできない） */
+function setBVerified(row,on){if(row.kind!=='B')throw Error('立替経費の行だけです');row.verified=!!on;if(!on&&row.status==='checked'){row.status='open';row.by=null;row.at=null;}return row;}
 /** 立替経費の日付・金額を修正する（証憑を見て人が入れる） */
 function setBValue(row,key,value){
  if(row.kind!=='B')throw Error('日付・金額を修正できるのは立替経費の行だけです');
- if(key==='date'){if(value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('日付は 2026-11-18 の形で入れてください');row.date=value||null;}
+ if(key==='date'){if(value&&!realDate(value))throw Error('日付は 2026-11-18 の形で、ある日付を入れてください');row.date=value||null;}
  else if(key==='amount'){const n=Number(String(value??'').replace(/[,円\s]/g,''));if(value!==''&&!(Number.isSafeInteger(n)&&n>0))throw Error('金額は1円以上の整数で入れてください');row.amount=value===''?null:n;}
  else throw Error('修正できない項目です');
  row.edited=true;if(row.status==='checked'){row.status='open';row.by=null;row.at=null;}
@@ -74,9 +77,10 @@ function setField(row,field,value,M){
 /** 確認済みにできない理由（できるなら null） */
 function cannotCheck(row,M){
  if(row.kind==='B'){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(row.date||''))return '日付が決まっていません（証憑を見て入れてください）';
+  if(!realDate(row.date))return '日付が決まっていません（証憑を見て入れてください）';
   if(!(Number.isSafeInteger(row.amount)&&row.amount>0))return '金額が決まっていません（証憑を見て入れてください）';
   if(!row.evidence)return '立替経費は証憑がないと登録できません';
+  if(!row.verified)return '証憑の画像を見て、日付・金額・取引先を確かめた印を付けてください';
  }
  for(const k of ['account_item_id','tax_code'])if(row.fields[k]==null)return `${LABEL[k]}が決まっていません`;
  for(const k of FIELDS)if(row.fields[k]!=null&&!M[k].some(x=>x.id===row.fields[k]))return `${LABEL[k]}がマスタにありません`;
@@ -105,14 +109,14 @@ function summary(rows){
  return s;
 }
 // 保存する形（人の直しと状態だけ）。明細の中身は入れない
-const saved=rows=>Object.fromEntries(rows.filter(r=>r.edited||r.status!=='open'||r.evidence).map(r=>[r.key,{fields:r.fields,status:r.status,by:r.by,at:r.at,...(r.evidence?{evidence:r.evidence}:{}),...(r.kind==='B'?{b:{date:r.date,amount:r.amount,description:r.description,notes:r.notes,suggested:r.suggested}}:{})}]));
+const saved=rows=>Object.fromEntries(rows.filter(r=>r.edited||r.status!=='open'||r.evidence).map(r=>[r.key,{fields:r.fields,status:r.status,by:r.by,at:r.at,...(r.evidence?{evidence:r.evidence}:{}),...(r.kind==='B'?{b:{date:r.date,amount:r.amount,description:r.description,notes:r.notes,suggested:r.suggested,verified:!!r.verified}}:{})}]));
 /** 前に保存した直しを重ねる。明細の組（ID・日付・金額・摘要）が同じで、値が今のマスタにあるものだけ。当てられなかった件数を返す */
 function restore(rows,store,M){
  let skipped=0;const by=new Map(rows.map(r=>[r.key,r]));
  // 立替の行は保存から作り直す
  for(const [k,v] of Object.entries(store||{}))if(k.startsWith('B|')&&v.b&&v.evidence&&!by.has(k)){
   const r={id:'B-'+v.evidence.hash.slice(0,16),kind:'B',key:k,date:v.b.date,amount:v.b.amount,side:'expense',wallet:'立替（明細なし）',description:String(v.b.description||''),level:'tatekae',
-   reasons:['明細と消し込めない立替経費（証憑から作った行）'],notes:[...(v.b.notes||[])],rule:null,evidence:null,suggested:{...(v.b.suggested||{})},fields:Object.fromEntries(FIELDS.map(f=>[f,null])),spread:[],edited:true,status:'open',by:null,at:null};
+   reasons:['明細と消し込めない立替経費（証憑から作った行）'],notes:[...(v.b.notes||[])],rule:null,evidence:null,suggested:{...(v.b.suggested||{})},fields:Object.fromEntries(FIELDS.map(f=>[f,null])),spread:[],edited:true,status:'open',by:null,at:null,verified:!!v.b.verified};
   rows.push(r);by.set(k,r);
  }
  for(const [k,v] of Object.entries(store||{})){
@@ -131,5 +135,5 @@ function toCSV(rows,M){
   ...FIELDS.map(f=>nameOf(M,f,r.fields[f])),r.evidence?.name||'',[...r.reasons,...r.notes].join(' ／ '),r.by||'',r.at||''].map(q).join(','));
  return '﻿'+out.join('\r\n')+'\r\n';
 }
-return {FIELDS,LABEL,LEVEL,STATUS,masterLists,build,buildB,setBValue,setField,setEvidence,setStatus,cannotCheck,bulkCheckable,bulkCheck,summary,saved,restore,toCSV,nameOf};
+return {FIELDS,LABEL,LEVEL,STATUS,masterLists,build,buildB,setBValue,setBVerified,setField,setEvidence,setStatus,cannotCheck,bulkCheckable,bulkCheck,summary,saved,restore,toCSV,nameOf};
 });

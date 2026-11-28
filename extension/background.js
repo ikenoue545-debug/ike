@@ -222,6 +222,7 @@ async function writeMessage(msg){
       const twin=openTxns.find(t=>t.amount===r.amount&&t.entry_side==='expense'&&Math.abs(day(t.date)-day(r.date))<=7);
       if(twin){held.push({txnId:r.id,reason:`同じ金額（${r.amount}円）・近い日付（${twin.date}）の未処理の明細があります。立替ではなく、明細と消し込む方ではありませんか`});continue;}
       if(!settle||(settle.type==='private'&&!M.account_item_id.some(x=>x.id===settle.account_item_id))){held.push({txnId:r.id,reason:'立替の相手科目（事業主借・役員借入金など）を、画面で選んでください'});continue;}
+      if(!r.verified){held.push({txnId:r.id,reason:'証憑を見て確かめた印がありません'});continue;}
       it={kind:'B',txnId:r.id,date:r.date,amount:r.amount,side:'expense',fields:r.fields,settle};
      }else{
       const t=byId.get(r.id);it={txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};
@@ -233,7 +234,7 @@ async function writeMessage(msg){
       if(bytes.length>30*1024*1024){held.push({txnId:r.id,reason:'証憑が30MBを超えています'});continue;}
       const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
       if(hash!==r.evidence.hash){held.push({txnId:r.id,reason:'証憑のファイルが、確認したときのものと違います'});continue;}
-      it.receipt={name:r.evidence.name||'receipt',mime:/^(application\/pdf|image\/(png|jpeg|webp|gif))$/.test(r.evidence.mime)?r.evidence.mime:'application/octet-stream',bytes};
+      it.receiptHash=hash;it.receipt={name:r.evidence.name||'receipt',mime:/^(application\/pdf|image\/(png|jpeg|webp|gif))$/.test(r.evidence.mime)?r.evidence.mime:'application/octet-stream',bytes};
      }
      items.push(it);
     }

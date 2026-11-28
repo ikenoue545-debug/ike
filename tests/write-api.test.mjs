@@ -154,7 +154,8 @@ test('送る中身の検査：事業所が違う・管理番号がない・口�
  assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:2,ref_number:'v46-a-1'},cid:1}),/事業所/);
  assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'x'},cid:1}),/管理番号/);
  assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'v46-a-1',payments:[{from_walletable_type:'bank_account'}]},cid:1}),/二重/);
- W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'v46-a-1',payments:[{from_walletable_type:'private_account_item'}]},cid:1});
+ const ok={company_id:1,ref_number:'v46-a-1',issue_date:'2026-11-18',details:[{amount:4400}],payments:[{from_walletable_type:'private_account_item',from_walletable_id:9,amount:4400,date:'2026-11-18'}]};W.checkBody('POST','/api/1/deals',{body:ok,cid:1});
+ for(const bad of [{amount:4000},{date:'2026-11-19'},{from_walletable_id:'9'}])assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{...ok,payments:[{...ok.payments[0],...bad}]},cid:1}),/合わない/);
 });
 
 test('C：取引を作る途中で通信が切れたら、管理番号で探して見つかった取引で続ける（送り直さない）',async()=>{

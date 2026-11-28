@@ -199,14 +199,16 @@ def choose_test_company(c: Client) -> dict:
     FF.say("このログインで見られる事業所：")
     for x in comps:
         FF.say(f"  ID {x['id']}：{FF.plain(x.get('display_name') or x.get('name') or '')}")
-    raw = input("開発用テスト事業所の ID を入力してください: ").strip()
-    target = next((x for x in comps if str(x["id"]) == raw), None)
-    if not target:
-        raise Stop("その ID の事業所は一覧にありません")
+    if len(comps) == 1:
+        target = comps[0]
+    else:
+        raw = input("開発用テスト事業所の ID（数字）を入力して Enter: ").strip()
+        target = next((x for x in comps if str(x["id"]) == raw), None)
+        if not target:
+            raise Stop("その ID の事業所は一覧にありません")
     name = FF.plain(target.get("display_name") or target.get("name") or "")
-    if input(f"確認のため、事業所名「{name}」をそのまま入力してください: ").strip() != name:
-        raise Stop("事業所名が一致しないため止めました")
-    if input("実データのない「開発用テスト事業所」なら、「テスト事業所です」と入力してください: ").strip() != "テスト事業所です":
+    FF.say(f"使う事業所：ID {target['id']}「{name}」")
+    if input("これが実データのない「開発用テスト事業所」なら、半角で y を入力して Enter: ").strip().lower() != "y":
         raise Stop("開発用テスト事業所であることを確かめられなかったため止めました")
     st, d = c.get("/api/1/deals", company_id=target["id"], limit=1)
     total = ((d or {}).get("meta") or {}).get("total_count")
@@ -399,6 +401,26 @@ def cleanup(c: Client) -> dict:
     return out
 
 
+def token_from_clipboard() -> str:
+    """貼り付けの操作をなくす：freee の画面の「クリップボードにコピー」を押してもらい、クリップボードから読む（画面には出さない・保存しない）。"""
+    import subprocess
+    FF.say("freee の開発者ページで、アクセストークンの下の「クリップボードにコピー」を押してください。")
+    input("押したら、ここで Enter キーを押してください（ほかは何も入力しなくて大丈夫です）: ")
+    try:
+        if sys.platform == "win32":
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True, text=True, timeout=20)
+            text = r.stdout
+        else:
+            raise OSError
+    except (OSError, subprocess.SubprocessError):
+        return FF.secret_input("クリップボードを読めませんでした。アクセストークンを貼り付けて Enter: ").strip()
+    tok = (text or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{20,4096}", tok):
+        raise Stop("クリップボードにアクセストークンが入っていないようです。freee の画面の「クリップボードにコピー」を押してから、もう一度実行してください")
+    FF.say("アクセストークンを読み取りました（表示・保存はしません）")
+    return tok
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="v4.6 段階0：freee の開発用テスト事業所で、登録・消込・取り消しの動きを確かめる")
     ap.add_argument("--out", required=True, help="結果（JSON）を書くフォルダ")
@@ -411,8 +433,7 @@ def main(argv=None) -> int:
     report = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "tool": "v4.6 stage0"}
     try:
         if a.token:
-            FF.say("freee の開発者ページに出た「アクセストークン」を貼り付けてください（画面に表示せず、保存もしません。有効期限は約6時間）")
-            c.token = FF.secret_input("アクセストークン: ").strip()
+            c.token = token_from_clipboard()
             if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{20,4096}", c.token):
                 raise Stop("アクセストークンの形が違います")
         else:

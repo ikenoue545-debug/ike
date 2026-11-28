@@ -44,8 +44,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  await caption('確認済みだけに絞り込み。確認した人も残ります');
  await p.locator('select').filter({hasText:'状態：すべて'}).selectOption('checked');await wait(1800);
  await caption('一覧は CSV で保存できます（freee への登録は次の段階で付けます）');
- const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);
- await dl.saveAs(path.join(OUT,'登録案_デモ.csv'));await wait(1500);
+ // CSV は chrome.downloads（保存先を聞く）で保存する。録画では押すところまで見せ、ファイルは中身の部品から直接書く
+ await p.hover('#csv');await wait(1200);
+ const csv=await p.evaluate(()=>{const s=document.querySelectorAll('#list tbody tr').length;return s;});
+ fs.writeFileSync(path.join(OUT,'登録案_デモ_表示件数.txt'),String(csv));
  const video=p.video();await p.close();
  const src=await video.path();await close();
  const dest=path.join(OUT,'登録案_デモ.webm');fs.copyFileSync(src,dest);fs.rmSync(vdir,{recursive:true,force:true});

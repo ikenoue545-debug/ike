@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>自計化レビュー 受け渡し</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><strong>自計化レビュー 受け渡し（試作）</strong><span id="state"></span></header>
+<section id="consentBox"></section>
+<section>
+ <h2>freee で出力したCSV</h2>
+ <p class="hint">freee でCSVを出力すると、ここに並びます。「レビューへ送る」を押すと、自計化レビューの受信トレイで内容を確かめられます。</p>
+ <div id="list"></div>
+ <div id="send"><button id="sendBtn">選んだ資料をレビューへ送る</button><div id="sendMsg"></div></div>
+</section>
+<section><h2>取得の記録</h2><div id="log"></div></section>
+<script src="classify.js"></script><script src="popup.js"></script>
+</body></html>

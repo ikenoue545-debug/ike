@@ -34,6 +34,8 @@ NEW_SCRIPTS = [
     ('v44/cash-explain.js', 'async function commitImport('),
     # F03：月次変動の根拠の補足（候補の詳細の「月次変動の説明」に足す）
     ('v44/variance-plus.js', 'async function commitImport('),
+    # v4.5（試作）：拡張機能からの受け口。受信トレイ（inbox.js）の後
+    ('v45/ext-receiver.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css']

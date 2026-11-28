@@ -73,11 +73,13 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
  await check('拡張機能に、freee のドメイン以外への通信先・画面の自動操作がない（コードの検索）',async()=>{
   const fs=require('fs'),path=require('path'),dir=path.join(__dirname,'..','extension');
   const src=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
-  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])],[]);   // コードに URL を書かない（通信先はダウンロードのURLだけ）
+  // コードに書いてよい URL は、freee の公式 API・ログインの2つだけ（ほかはダウンロードの URL を読み直すだけ）
+  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])].sort(),['https://accounts.secure.freee.co.jp','https://api.freee.co.jp']);
   assert.ok(!/\.click\(\)|dispatchEvent\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src));
   const m=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
   assert.deepStrictEqual(m.host_permissions,['https://*.freee.co.jp/*']);
-  assert.deepStrictEqual(m.permissions.sort(),['downloads','storage','unlimitedStorage']);
+  assert.deepStrictEqual(m.permissions.sort(),['downloads','identity','storage','unlimitedStorage']);
+  assert.ok(!/['"](PUT|PATCH|DELETE)['"]/.test(src),'書き込みの方法がコードにない');assert.strictEqual((src.match(/'POST'/g)||[]).length,2,'POST はトークン発行と、その確認の2か所だけ');
  });
  await close();
  for(const [x,l] of results)console.log(x,l);

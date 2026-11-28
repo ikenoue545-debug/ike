@@ -3,6 +3,7 @@
    - 取り込むのは、freee のドメインからの、仕訳帳・月次推移のCSVだけ。了承の記録がなければ何もしない。
    - 通信は、そのCSVをもう一度読む1回だけ（freee のドメインのみ）。外部への送信はしない。 */
 import './classify.js';
+import * as FA from './api.js';
 const C=globalThis.JikeikaClassify;
 const MAX_BYTES=12*1024*1024,KEEP=30,KEEP_DAYS=7;
 const hostPatterns=()=>(chrome.runtime.getManifest().host_permissions||[]).map(p=>{const m=p.match(/^(https?):\/\/(\*\.)?([^/*]+)\/\*$/);return m&&{scheme:m[1],any:!!m[2],host:m[3]};}).filter(Boolean);
@@ -69,8 +70,63 @@ chrome.runtime.onMessage.addListener((msg,sender,send)=>{
    const items=(await get('items',[])).map(x=>ob.items.includes(x.id)?{...x,text:undefined,status:'sent',sentAt:new Date().toISOString()}:x);
    await setItems(items);await chrome.storage.local.remove('outbox');return send({ok:true});
   }
+  if(typeof msg?.type==='string'&&msg.type.startsWith('api/'))return send(await apiMessage(msg));
   if(msg?.type==='items/refresh'){await setItems(await get('items',[]));return send({ok:true});}
   send({ok:false});
  })();
  return true;
 });
+
+/* ---------- freee の公式 API から直接読む ---------- */
+const DIMS=['partner','item','section'];
+let job=null;
+async function setJob(j){job=j;await chrome.storage.local.set({apiJob:j});}
+async function apiMessage(msg){
+ try{
+  if(msg.type==='api/status'){const c=await get('apiClient',null),t=await get('apiToken',null);return {ok:true,client:!!c,clientId:c?.client_id||'',loggedIn:!!t?.refresh,redirect:FA.redirectUri(),job:await get('apiJob',null)};}
+  if(msg.type==='api/saveClient'){
+   const id=String(msg.client_id||'').trim(),sec=String(msg.client_secret||'').trim();
+   if(!/^[\x21-\x7e]{4,200}$/.test(id)||!/^[\x21-\x7e]{4,400}$/.test(sec))return {ok:false,reason:'Client ID と Client Secret を確かめてください'};
+   await chrome.storage.local.set({apiClient:{client_id:id,client_secret:sec}});return {ok:true};
+  }
+  if(msg.type==='api/forget'){await chrome.storage.local.remove(['apiClient','apiToken','apiJob','apiCompany']);return {ok:true};}
+  if(!await get('consent',null))return {ok:false,reason:'先に顧問先の了承を記録してください'};
+  if(msg.type==='api/login'){await FA.login();return {ok:true};}
+  if(msg.type==='api/logout'){await chrome.storage.local.remove(['apiToken','apiCompany']);return {ok:true};}
+  if(msg.type==='api/companies'){
+   // このログインで見られる事業所（＝このアプリが今つながっている事業所）。名前とIDだけ
+   const list=await FA.companies();
+   if(list.length!==1)return {ok:true,companies:list};
+   const d=await FA.companyDetail(list[0].id);let fy=null;try{fy=FA.fiscalRange(d,msg.year||null);}catch(e){if(!(e instanceof FA.Stop))throw e;}
+   await chrome.storage.local.set({apiCompany:d});
+   return {ok:true,companies:list,company:{id:d.id,name:d.name},fiscal:fy?{start:fy.target.start_date,end:fy.target.end_date,months:fy.months.length,prior:!!fy.prior}:null,years:[...new Set(d.fiscal_years.map(f=>+f.start_date.slice(0,4)))].sort()};
+  }
+  if(msg.type==='api/start'){
+   if(job?.state==='running')return {ok:false,reason:'取得の途中です'};
+   const d=await get('apiCompany',null);
+   if(!d)return {ok:false,reason:'先に事業所を確かめてください'};
+   if(String(msg.confirmId).trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、取得しませんでした'};
+   const tags=(msg.tags||DIMS).filter(t=>DIMS.includes(t));if(!tags.length)return {ok:false,reason:'タグを1つ以上選んでください'};
+   runJob(d,msg.year?+msg.year:null,tags,msg.prior!==false);
+   return {ok:true};
+  }
+  return {ok:false,reason:'不明な操作です'};
+ }catch(e){return {ok:false,reason:e instanceof FA.Stop||e instanceof globalThis.JikeikaConvert.ConvertError?e.message:'想定外のエラー（'+(e?.name||'Error')+'）'};}
+}
+async function runJob(company,year,tags,prior){
+ const started=new Date().toISOString();
+ await setJob({state:'running',company:company.name,companyId:company.id,step:'準備',calls:0,at:started});
+ const progress=async step=>{await setJob({...job,step,calls:FA.calls});};
+ try{
+  const r=await FA.fetchAll({company,year,tags,prior},progress);
+  const at=new Date().toISOString(),ids=[];
+  const items=(await get('items',[])).filter(x=>!(x.status==='new'&&x.source==='api'&&x.company===company.name));   // 同じ事業所の前回の取得（未送信）は置き換える
+  for(const f of r.files){const id=crypto.randomUUID();ids.push(id);items.unshift({id,name:f.name,at,status:'new',source:'api',sha256:await C.sha256(f.text),bytes:f.text.length,text:f.text,kind:f.kind,label:f.label,company:company.name,period:f.period,rows:f.rows});}
+  await setItems(items);
+  await chrome.storage.local.set({outbox:{id:crypto.randomUUID().replace(/-/g,''),company:company.name,items:ids,at}});
+  await setJob({state:'done',company:company.name,companyId:company.id,step:'完了',calls:r.calls,summary:r.summary,files:r.files.length,at});
+ }catch(e){
+  const reason=e instanceof FA.Stop||e instanceof globalThis.JikeikaConvert.ConvertError?e.message:'想定外のエラー（'+(e?.name||'Error')+'）';
+  await setJob({state:'error',company:company.name,companyId:company.id,step:job?.step||'',calls:FA.calls,reason,at:new Date().toISOString()});
+ }
+}

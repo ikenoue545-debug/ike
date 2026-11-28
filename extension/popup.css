@@ -11,3 +11,9 @@ button{border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:#ee
 #sendBtn:disabled{background:#9db7ea}
 .err{color:#b00020;margin-top:6px;white-space:pre-wrap}.ok{color:#1a7f37;margin-top:6px;white-space:pre-wrap}
 input[type=text]{width:100%;box-sizing:border-box}
+#api label{display:block;margin:4px 0}
+#api .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+#api .box{background:#f6f8fc;border-radius:6px;padding:8px;margin:6px 0}
+#api code{font-size:11px;word-break:break-all;background:#eef;padding:1px 4px}
+.primary{background:#2d6cdf;color:#fff;font-weight:700}
+.warn{background:#fff7e0;border-radius:6px;padding:8px;margin:6px 0;font-size:12px}

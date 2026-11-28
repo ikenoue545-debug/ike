@@ -202,7 +202,11 @@ def choose_test_company(c: Client) -> dict:
     if len(comps) == 1:
         target = comps[0]
     else:
-        raw = input("開発用テスト事業所の ID（数字）を入力して Enter: ").strip()
+        import unicodedata
+        tests = [x for x in comps if re.search(r"テスト|開発|test", str(x.get("display_name") or x.get("name") or ""), re.I)]
+        if tests:
+            FF.say("名前に「テスト」「開発」が入っている事業所：" + "、".join(f"ID {x['id']}「{FF.plain(x.get('display_name') or x.get('name') or '')}」" for x in tests))
+        raw = unicodedata.normalize("NFKC", input("開発用テスト事業所の ID（数字）を入力して Enter: ")).strip().removeprefix("ID").strip()
         target = next((x for x in comps if str(x["id"]) == raw), None)
         if not target:
             raise Stop("その ID の事業所は一覧にありません")

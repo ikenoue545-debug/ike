@@ -16,6 +16,7 @@ const errBox=t=>t?E('div',{className:'err',id:'err'},t):null;
 const back=(to='home')=>E('button',{className:'back',textContent:'← もどる',onclick:()=>go(to)});
 function go(r){route=r;flash='';render();}
 
+let lastKey='';
 async function render(){
  const my=++seq;
  const consent=await get('consent',null),st=await call({type:'api/status'}),items=await get('items',[]),outbox=await get('outbox',null);
@@ -23,6 +24,9 @@ async function render(){
  const fresh=items.filter(x=>x.status==='new'&&x.source!=='api');
  $('#state').className='pill'+(consent?' on':'');$('#stateText').textContent=consent?'動作中':'停止中';
  const v=$('#view');v.replaceChildren();
+ // 画面が切り替わるときだけ、中身を下からふわっと出す（進み具合の更新では動かさない）
+ const job0=st.job,key=!consent?'consent':job0?.state==='running'?'running':['settings','direct','csv'].includes(route)?route:outbox?'ready':'home';
+ if(key!==lastKey){v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');lastKey=key;}
  $('#foot').replaceChildren(E('span',{},'読み取りのみ・外部送信なし'),E('span',{},'v'+chrome.runtime.getManifest().version));
  if(!consent)return viewConsent(v);
  const job=st.job;
@@ -95,14 +99,15 @@ async function viewDirect(v,st,my){
   E('div',{className:'row'},E('button',{className:'btn ghost',textContent:'事業所を読み直す',onclick:()=>{company=null;render();}}),E('button',{className:'btn ghost',id:'apiLogout',textContent:'別の事業所にする',onclick:async()=>{await call({type:'api/logout'});company=null;render();}})));
 }
 
+let lastP=0; // 前の描画の進み具合。新しい値まで、リングをなめらかに伸ばす
 function ring(p){
  const r=64,c=2*Math.PI*r,off=c*(1-p);
- return `<svg width="150" height="150" viewBox="0 0 150 150"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#72e4c0"/><stop offset="1" stop-color="#6be4ef"/></linearGradient></defs><circle cx="75" cy="75" r="${r}" fill="none" stroke="rgba(147,163,189,.18)" stroke-width="10"/><circle cx="75" cy="75" r="${r}" fill="none" stroke="url(#g)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" style="filter:drop-shadow(0 0 6px rgba(107,228,239,.7));transition:stroke-dashoffset .4s"/></svg>`;
+ return `<svg width="150" height="150" viewBox="0 0 150 150"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#72e4c0"/><stop offset="1" stop-color="#6be4ef"/></linearGradient></defs><circle cx="75" cy="75" r="${r}" fill="none" stroke="rgba(147,163,189,.18)" stroke-width="10"/><circle cx="75" cy="75" r="${r}" fill="none" stroke="url(#g)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" style="filter:drop-shadow(0 0 6px rgba(107,228,239,.7));transition:stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)"/></svg>`;
 }
 function viewRunning(v,job){
  steps(4);
  const p=job.total?Math.min(.99,job.calls/job.total):0;
- const box=E('div',{className:'ring'});box.innerHTML=ring(p);box.append(E('div',{className:'t'},E('div',{},E('b',{},Math.round(p*100)+'%'),E('small',{},`読み取り ${job.calls}回`))));
+ const box=E('div',{className:'ring'});box.innerHTML=ring(lastP);const arc=box.querySelectorAll('circle')[1],C=2*Math.PI*64;requestAnimationFrame(()=>requestAnimationFrame(()=>{arc.style.strokeDashoffset=C*(1-p);}));lastP=p;box.append(E('div',{className:'t'},E('div',{},E('b',{},Math.round(p*100)+'%'),E('small',{},`読み取り ${job.calls}回`))));
  v.append(E('div',{className:'card',id:'apiJob'},E('div',{className:'eyebrow'},'Step 4 · 読み取り中'),E('h1',{},job.company),box,E('div',{className:'step-now'},job.step),
   E('p',{className:'center',style:'margin-top:10px'},'この画面を閉じても、読み取りは続きます。')));
 }

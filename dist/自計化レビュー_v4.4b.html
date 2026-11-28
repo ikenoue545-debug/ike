@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="記帳チェックシートに沿って、端末内で仕訳の確認候補を抽出する自計化レビュー。">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src http://127.0.0.1:47615; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>あしたの会計事務所｜自計化レビュー</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='5' fill='%23ffffff'/%3E%3Cpath d='M20 4 31 8 37 19 33 31 21 37 9 33 3 22 7 10Z' stroke='%23ff9900' stroke-width='2' fill='none'/%3E%3Cpath d='M17 7 30 11 33 22 29 33 17 34 8 27 7 16Z' stroke='%23e8c22e' stroke-width='1' fill='none'/%3E%3C/svg%3E">
 <style>:root{--navy:#101f32;--navy2:#1c314c;--ink:#18283c;--muted:#657184;--line:#e0e5ec;--paper:#f4f6fa;--white:#fff;--gold:#bd9a61;--green:#177263;--red:#ac4552;--amber:#976422;--font:Inter,"Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif}
@@ -1316,6 +1316,161 @@ html[data-theme] .firmmasthead{min-height:76px;padding-top:12px;padding-bottom:1
 .v44-variance-plus th{text-align:left;font-weight:600;padding:3px 8px 3px 0;white-space:nowrap;vertical-align:top}
 .v44-variance-plus td{padding:3px 0;overflow-wrap:anywhere}
 @media (max-width:520px){.v44-variance-plus th{white-space:normal}}
+
+/* v4.5（試作）証憑照合。アプリのテーマの色（--ink・--muted・--line・--paper・--white・--gold・--green・--red・--amber）に合わせる。
+   動きは「一度だけ、短く、下から浮かぶ」。動きを減らす設定の人には動かさない。 */
+.ev-launch{position:fixed;right:22px;bottom:22px;z-index:40;display:flex;align-items:center;gap:10px;padding:12px 20px 12px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);
+ background:color-mix(in srgb,var(--white) 82%,transparent);backdrop-filter:blur(14px);color:var(--ink);font:600 14px/1 inherit;letter-spacing:.04em;cursor:pointer;
+ box-shadow:0 10px 30px -10px color-mix(in srgb,var(--gold) 60%,transparent),0 2px 6px #0000001a;transition:transform .24s cubic-bezier(.22,1,.36,1),box-shadow .24s}
+.ev-launch:hover{transform:translateY(-2px);box-shadow:0 16px 36px -10px color-mix(in srgb,var(--gold) 75%,transparent),0 2px 6px #0000001a}
+.ev-launch i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff8,transparent 45%),linear-gradient(135deg,var(--gold),var(--green));box-shadow:0 0 14px color-mix(in srgb,var(--gold) 70%,transparent);position:relative}
+.ev-launch i::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:1px solid color-mix(in srgb,var(--gold) 60%,transparent);animation:ev-pulse 2.4s ease-out infinite}
+
+.ev{width:min(1120px,calc(100% - 28px));max-height:calc(100vh - 28px);padding:0;border:1px solid var(--line);border-radius:22px;background:var(--paper);color:var(--ink);overflow:hidden;
+ box-shadow:0 40px 90px -30px #000a}
+.ev[open]{animation:ev-pop .34s cubic-bezier(.22,1,.36,1)}
+.ev::backdrop{background:color-mix(in srgb,#020814 55%,transparent);backdrop-filter:blur(6px)}
+.ev-shell{display:flex;flex-direction:column;max-height:calc(100vh - 30px);
+ background:radial-gradient(900px 300px at 85% -10%,color-mix(in srgb,var(--gold) 14%,transparent),transparent 70%),radial-gradient(700px 260px at -10% 110%,color-mix(in srgb,var(--green) 10%,transparent),transparent 70%)}
+.ev-head{display:flex;align-items:center;gap:14px;padding:20px 26px 6px}
+.ev-mark{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 25%,transparent),color-mix(in srgb,var(--green) 18%,transparent));border:1px solid color-mix(in srgb,var(--gold) 40%,transparent)}
+.ev-mark svg{width:26px;height:26px;fill:none;stroke:var(--gold);stroke-width:1.8;stroke-linecap:round}
+.ev-title{flex:1;min-width:0}
+.ev-eyebrow{font-size:11px;letter-spacing:.18em;color:var(--gold);font-weight:700}
+.ev-title h2{margin:2px 0 0;font-size:21px;letter-spacing:.02em}
+.ev-x{border:0;background:transparent;color:var(--muted);font-size:26px;line-height:1;cursor:pointer;width:38px;height:38px;border-radius:12px;transition:background .2s,color .2s}
+.ev-x:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.ev-conn{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 12px/1 inherit;cursor:pointer}
+.ev-conn i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.ev-conn.ev-on i{background:var(--green);box-shadow:0 0 10px var(--green)}
+.ev-conn.ev-on{border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+.ev-conn.ev-busy i{background:var(--amber);animation:ev-blink 1s infinite}
+.ev-conn.ev-off i{background:var(--red)}
+
+.ev-steps{display:flex;gap:6px;list-style:none;margin:10px 26px 0;padding:0}
+.ev-steps li{flex:1;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:10px 0 12px;border-bottom:2px solid var(--line);transition:color .3s,border-color .3s}
+.ev-steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;border:1px solid var(--line);transition:all .3s}
+.ev-steps li.now{color:var(--ink);border-color:var(--gold);font-weight:700}
+.ev-steps li.now span{background:var(--gold);border-color:var(--gold);color:var(--paper);box-shadow:0 0 14px color-mix(in srgb,var(--gold) 60%,transparent)}
+.ev-steps li.done{color:var(--ink);border-color:color-mix(in srgb,var(--gold) 45%,transparent)}
+.ev-steps li.done span{color:var(--gold);border-color:var(--gold)}
+
+.ev-body{flex:1;overflow:auto;padding:20px 26px 26px;display:flex;flex-direction:column;gap:16px}
+.ev-in{animation:ev-rise .5s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 45ms)}
+.ev-still .ev-in{animation:none}
+.ev-card{border:1px solid var(--line);border-radius:18px;padding:24px;background:color-mix(in srgb,var(--white) 70%,transparent)}
+.ev-card h3{margin:6px 0 14px;font-size:22px}
+.ev-k{display:block;font-size:11px;color:var(--muted);letter-spacing:.06em;margin-bottom:3px}
+.ev-fine{font-size:12px;color:var(--muted);margin:0;line-height:1.7}
+.ev-err{margin:0;padding:12px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 9%,transparent);color:var(--ink);font-size:13px}
+.ev-how{margin:0 0 18px;padding-left:22px;line-height:2;font-size:14px}
+.ev-how code{font-size:12px;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.ev-row{display:flex;gap:10px;margin-bottom:12px}
+.ev-input{flex:1;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:14px/1.2 ui-monospace,monospace;transition:border-color .2s,box-shadow .2s}
+.ev-input:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 18%,transparent)}
+
+.ev-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:11px 18px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--white) 80%,transparent);color:var(--ink);font:600 14px/1.2 inherit;cursor:pointer;
+ transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s,background .2s,opacity .2s}
+.ev-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px -10px #0006}
+.ev-btn:active:not(:disabled){transform:translateY(0) scale(.98)}
+.ev-btn:disabled{opacity:.4;cursor:not-allowed}
+.ev-btn.primary{border:0;color:#04121a;background:linear-gradient(135deg,var(--gold),var(--green));box-shadow:0 10px 26px -12px color-mix(in srgb,var(--gold) 80%,transparent)}
+.ev-btn.big{width:100%;padding:16px;font-size:16px}
+.ev-btn small{font-weight:500;font-size:12px;opacity:.75}
+.ev-btn.ghost{background:transparent}
+.ev-link{margin-left:auto;border:0;background:none;color:var(--muted);font:12px inherit;cursor:pointer;text-decoration:underline}
+
+.ev-ledger{display:grid;grid-template-columns:1fr 1fr;gap:1px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--line)}
+.ev-ledger>div{background:var(--paper);padding:14px 18px}
+.ev-ledger b{font-size:15px}
+.ev-warnline b{color:var(--amber)}
+.ev-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:38px 20px;border-radius:20px;border:1.5px dashed color-mix(in srgb,var(--gold) 50%,var(--line));cursor:pointer;text-align:center;
+ background:color-mix(in srgb,var(--gold) 4%,transparent);transition:background .25s,border-color .25s,transform .25s cubic-bezier(.22,1,.36,1)}
+.ev-drop:hover,.ev-drop.over{background:color-mix(in srgb,var(--gold) 10%,transparent);border-color:var(--gold)}
+.ev-drop.over{transform:scale(1.01)}
+.ev-drop.has{padding:18px}
+.ev-drop b{font-size:18px}
+.ev-drop span{font-size:12px;color:var(--muted)}
+.ev-drop.has .ev-drop-ic{display:none}
+.ev-drop-ic svg{width:44px;height:44px;fill:none;stroke:var(--gold);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;animation:ev-bob 2.6s ease-in-out infinite}
+.ev-files header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.ev-chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.ev-skip{font-size:12px;color:var(--muted)}
+.ev-skip summary{cursor:pointer}
+.ev-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.ev-thumb{margin:0;animation:ev-rise .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 25ms)}
+.ev-thumb img,.ev-thumb .ev-pdf{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#fff;display:block}
+.ev-thumb figcaption{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.ev-pdf{display:grid!important;place-items:center;font:800 15px/1 inherit;letter-spacing:.1em;color:var(--red);background:linear-gradient(160deg,#fff,#f3f1ee)!important}
+.ev-more{display:grid;place-items:center;border-radius:10px;border:1px dashed var(--line);color:var(--muted);aspect-ratio:3/4}
+.ev-go{display:flex;flex-direction:column;gap:10px}
+.ev-consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;padding:14px 16px;border-radius:14px;border:1px solid var(--line);transition:border-color .2s,background .2s}
+.ev-consent:has(input:checked){border-color:color-mix(in srgb,var(--green) 55%,transparent);background:color-mix(in srgb,var(--green) 7%,transparent)}
+.ev-consent input{width:18px;height:18px;margin-top:2px;accent-color:var(--green)}
+
+.ev-reading{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px}
+.ev-scan{position:relative;width:96px;height:122px;margin-bottom:10px}
+.ev-scan-doc{position:absolute;inset:0;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--white) 90%,transparent);padding:20px 16px;display:flex;flex-direction:column;gap:10px}
+.ev-scan-doc i{height:6px;border-radius:3px;background:color-mix(in srgb,var(--muted) 35%,transparent)}
+.ev-scan-doc i:nth-child(2){width:70%}.ev-scan-doc i:nth-child(4){width:50%}
+.ev-scan-beam{position:absolute;left:-10px;right:-10px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);box-shadow:0 0 18px var(--gold);animation:ev-beam 1.8s ease-in-out infinite}
+.ev-big{font-size:20px;color:var(--muted)}
+.ev-big b{font-size:56px;color:var(--ink);font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ev-bar{width:min(420px,100%);height:8px;border-radius:8px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+.ev-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--gold),var(--green));transition:width .6s cubic-bezier(.22,1,.36,1)}
+.ev-now{font-size:13px;color:var(--muted);margin:6px 0;min-height:1.4em}
+
+.ev-summary{display:flex;align-items:center;gap:22px;padding:22px 24px;border-radius:20px;border:1px solid var(--line);background:color-mix(in srgb,var(--white) 70%,transparent)}
+.ev-summary h3{margin:4px 0 6px;font-size:24px}
+.ev-summary p{margin:0;color:var(--muted);font-size:13px}
+.ev-ring{--c:var(--green);flex:none;width:104px;height:104px;border-radius:50%;display:grid;place-items:center;align-content:center;
+ background:radial-gradient(closest-side,var(--paper) 80%,transparent 81%),conic-gradient(var(--c) calc(var(--p)*1%),color-mix(in srgb,var(--ink) 10%,transparent) 0);animation:ev-pop .6s cubic-bezier(.22,1,.36,1)}
+.ev-ring b{font-size:30px;line-height:1}.ev-ring small{font-size:14px;color:var(--muted)}.ev-ring span{font-size:11px;color:var(--muted)}
+.ev-ring.ev-warn{--c:var(--amber)}.ev-ring.ev-bad{--c:var(--red)}
+.ev-badt{color:var(--red)}.ev-warnt{color:var(--amber)}.ev-okt{color:var(--green)}
+.ev-tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.ev-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;font:inherit;text-align:left;
+ transition:border-color .2s,background .2s,transform .2s cubic-bezier(.22,1,.36,1)}
+.ev-tile b{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.ev-tile span{font-size:12px;color:var(--muted)}
+.ev-tile:hover:not(:disabled){transform:translateY(-2px)}
+.ev-tile:disabled{opacity:.35;cursor:default}
+.ev-tile.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent);box-shadow:inset 0 -2px 0 var(--gold)}
+.ev-t-ok b{color:var(--green)}.ev-t-check b,.ev-t-unreadable b{color:var(--amber)}.ev-t-amount b,.ev-t-missing b,.ev-t-nodoc b{color:var(--red)}
+.ev-list{display:flex;flex-direction:column;gap:10px}
+.ev-item{display:flex;gap:16px;padding:14px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--white) 65%,transparent);border-left:4px solid var(--c,var(--line));transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s}
+.ev-item:hover{transform:translateY(-1px);box-shadow:0 12px 26px -18px #000a}
+.ev-s-ok{--c:var(--green)}.ev-s-check,.ev-s-unreadable{--c:var(--amber)}.ev-s-amount,.ev-s-missing,.ev-s-nodoc{--c:var(--red)}
+.ev-item-thumb{flex:none;width:74px}
+.ev-item-thumb img,.ev-item-thumb .ev-pdf{width:74px;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:#fff;transition:transform .25s}
+.ev-item-thumb:hover img{transform:scale(1.04)}
+.ev-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ev-item-top{display:flex;align-items:center;gap:10px}
+.ev-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:999px;font-size:12px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.ev-badge i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;background:var(--c);color:var(--paper)}
+.ev-b-ok{--c:var(--green)}.ev-b-check,.ev-b-unreadable{--c:var(--amber)}.ev-b-amount,.ev-b-missing{--c:var(--red)}
+.ev-file{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-pair-grid{display:grid;grid-template-columns:1fr 28px 1fr;align-items:center;gap:8px}
+.ev-side b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.ev-side>span:last-child{font-size:13px;color:var(--muted)}
+.ev-none{color:var(--red)}
+.ev-reg{font-style:normal;font-size:11px;margin-left:8px;padding:1px 6px;border-radius:6px;border:1px solid var(--line)}
+.ev-arrow{text-align:center;color:var(--c);font-weight:700;font-size:18px}
+.ev-find{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.ev-find li{font-size:13px;line-height:1.6;padding-left:18px;position:relative}
+.ev-find li::before{content:'';position:absolute;left:4px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.ev-f-bad::before{background:var(--red)!important}.ev-f-warn::before{background:var(--amber)!important}
+.ev-f-info{color:var(--muted)}
+.ev-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+
+@keyframes ev-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes ev-pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes ev-pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+@keyframes ev-blink{50%{opacity:.3}}
+@keyframes ev-bob{50%{transform:translateY(-4px)}}
+@keyframes ev-beam{0%{top:6%}50%{top:92%}100%{top:6%}}
+@media (prefers-reduced-motion:reduce){.ev *,.ev,.ev-launch,.ev-launch *{animation:none!important;transition:none!important}}
+@media (max-width:760px){.ev-tiles{grid-template-columns:repeat(4,1fr)}.ev-pair-grid{grid-template-columns:1fr}.ev-arrow{display:none}.ev-summary{flex-direction:column;align-items:flex-start}.ev-ledger{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -7811,6 +7966,442 @@ render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});
 })();
 </script>
 <script>
+/* v4.5（試作）証憑照合の中身：ZIP の読み取りと、証憑（Claude が読んだ事実）と仕訳の突き合わせ。画面は evidence-ui.js。
+ *
+ * - ZIP はブラウザの中だけで開く（外部のライブラリなし。DecompressionStream の deflate-raw）。暗号化・ZIP64 は断る。
+ *   日本語のファイル名は、UTF-8 の印がなければ Shift_JIS（Windows の「送る→圧縮」）として読む。
+ * - 突き合わせはアプリの中で行い、Claude には仕訳帳を渡さない。Claude が読んだ値は「読み取り」であって確定ではないので、
+ *   判定は「一致」「要確認」「金額違い」「帳簿に見当たらない」と、仕訳の側の「証憑が見当たらない」に分け、断定しない文にする。
+ * - 仕訳は「伝票（仕訳番号）」単位にまとめる（複合仕訳・税率ごとの行を1つの取引として見る）。
+ */
+(function(root,factory){const X=factory();if(typeof module==='object'&&module.exports)module.exports=X;else root.ReviewEvidenceCore=X;})(typeof self!=='undefined'?self:this,function(){
+'use strict';
+
+// ---------- ZIP ----------
+const LIMIT={files:500,fileBytes:30*1024*1024,totalBytes:300*1024*1024};
+const DOC_EXT={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif'};
+const SKIP=/(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$|desktop\.ini$|\._)/i;
+const extOf=name=>(String(name).toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
+
+function decodeName(bytes,utf8){
+ if(utf8)return new TextDecoder('utf-8').decode(bytes);
+ // 7bit だけなら ASCII。そうでなければ UTF-8 として正しければ UTF-8、ダメなら Shift_JIS
+ if(bytes.every(b=>b<0x80))return new TextDecoder('ascii').decode(bytes);
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(e){}
+ try{return new TextDecoder('shift_jis').decode(bytes);}catch(e){return new TextDecoder('latin1').decode(bytes);}
+}
+
+async function inflateRaw(data,max){
+ const ds=new DecompressionStream('deflate-raw');
+ const reader=new Blob([data]).stream().pipeThrough(ds).getReader();
+ const parts=[];let n=0;
+ for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>max){await reader.cancel();throw Error('展開すると大きすぎるファイルがあります（1ファイル30MBまで）');}parts.push(value);}
+ const out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length;}return out;
+}
+
+// ZIP の中身を [{name, ext, mime, bytes}] にする。証憑として読めない形式は skipped に入れる
+async function readZip(buffer){
+ const u8=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer),dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
+ let eocd=-1;for(let i=u8.length-22;i>=Math.max(0,u8.length-22-65535);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+ if(eocd<0)throw Error('ZIP ファイルとして読めませんでした');
+ const count=dv.getUint16(eocd+10,true),cdSize=dv.getUint32(eocd+12,true),cdOff=dv.getUint32(eocd+16,true);
+ if(count===0xffff||cdOff===0xffffffff)throw Error('ZIP64 形式には対応していません。フォルダを分けて圧縮してください');
+ if(count>LIMIT.files)throw Error(`ZIP の中のファイルが多すぎます（${LIMIT.files}件まで）`);
+ if(cdOff+cdSize>u8.length)throw Error('ZIP ファイルが壊れています');
+ const files=[],skipped=[];let p=cdOff,total=0;
+ for(let k=0;k<count;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)throw Error('ZIP ファイルが壊れています');
+  const flag=dv.getUint16(p+8,true),method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),usize=dv.getUint32(p+24,true);
+  const nlen=dv.getUint16(p+28,true),xlen=dv.getUint16(p+30,true),clen=dv.getUint16(p+32,true),lho=dv.getUint32(p+42,true);
+  const name=decodeName(u8.subarray(p+46,p+46+nlen),!!(flag&0x800)).replace(/\\/g,'/');
+  p+=46+nlen+xlen+clen;
+  if(name.endsWith('/')||SKIP.test(name))continue;
+  const base=name.split('/').pop(),ext=extOf(base);
+  if(flag&1){skipped.push({name,reason:'パスワード付き'});continue;}
+  if(!DOC_EXT[ext]){skipped.push({name,reason:'証憑として読めない形式'});continue;}
+  if(usize>LIMIT.fileBytes){skipped.push({name,reason:'30MBを超える'});continue;}
+  if(dv.getUint32(lho,true)!==0x04034b50)throw Error('ZIP ファイルが壊れています');
+  const start=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true),raw=u8.subarray(start,start+csize);
+  let bytes;
+  if(method===0)bytes=raw.slice();
+  else if(method===8)bytes=await inflateRaw(raw,LIMIT.fileBytes);
+  else{skipped.push({name,reason:'対応していない圧縮方式'});continue;}
+  total+=bytes.length;if(total>LIMIT.totalBytes)throw Error('ZIP の中身が合計300MBを超えています。分けて読み込んでください');
+  files.push({name,base,ext,mime:DOC_EXT[ext],bytes});
+ }
+ files.sort((a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true}));
+ return {files,skipped};
+}
+
+// ---------- 仕訳を取引（伝票）単位に ----------
+const norm=s=>String(s??'').normalize('NFKC').replace(/\s/g,'');
+const SETTLE=/^(現金|小口現金|.*預金|.*口座|未払金|未払費用|買掛金|売掛金|未収入金|未収金|.*カード|立替金|事業主貸|事業主借|仮払金|仮受金|前払金|前受金|役員借入金|短期借入金)$/;
+const NO_VOUCHER=/^(減価償却費|給料手当|役員報酬|賞与|法定福利費|貸倒|雑損失|雑収入|受取利息|支払利息|租税公課|事業主貸|事業主借|元入金|繰越)/;
+const dateOf=v=>{const m=String(v??'').normalize('NFKC').match(/(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:null;};
+const dayNum=d=>d?Math.round(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5):NaN;
+const num=v=>{if(typeof v==='number')return v;const n=Number(String(v??'').replace(/[,円\s]/g,''));return Number.isFinite(n)?n:0;};
+function rateOf(tax){const t=norm(tax);if(!t)return null;if(/対象外|不課税|非課税|免税/.test(t))return 0;if(/8%|8％|軽/.test(t))return 8;if(/10%|10％/.test(t))return 10;return null;}
+// 税区分の「仕入の控除の割合」：80%・50%（経過措置）なら登録番号のない請求書の扱い、なければ通常（適格請求書が前提）
+const partial=tax=>/控80|控除80|80%控除|控50|控除50|50%控除|経過/.test(norm(tax));
+
+function entries(rows){
+ const map=new Map();
+ for(const r of rows||[]){
+  const key=String(r.journalId??r.id??r.exportNo??'')||('row:'+map.size);
+  if(!map.has(key))map.set(key,{id:key,rows:[]});map.get(key).rows.push(r);
+ }
+ const out=[];
+ for(const e of map.values()){
+  const date=dateOf(e.rows[0].date);if(!date)continue;
+  const debitTotal=e.rows.reduce((s,r)=>s+(r.debit?num(r.debitAmount):0),0),creditTotal=e.rows.reduce((s,r)=>s+(r.credit?num(r.creditAmount):0),0);
+  const debitMain=e.rows.filter(r=>r.debit&&!SETTLE.test(norm(r.debit))),creditMain=e.rows.filter(r=>r.credit&&!SETTLE.test(norm(r.credit)));
+  // 費用・資産の取得（借方が決済科目以外）か、売上（貸方が決済科目以外）か
+  const side=debitMain.length?'debit':creditMain.length?'credit':null;
+  const main=side==='debit'?debitMain:side==='credit'?creditMain:[];
+  const accounts=[...new Set(main.map(r=>norm(r[side])))];
+  const party=e.rows.map(r=>r.debitParty||r.creditParty||r.party).find(Boolean)||'';
+  const byRate=new Map();let anyPartial=false;
+  for(const r of main){const tax=side==='debit'?r.debitTax:r.creditTax,rate=rateOf(tax);if(partial(tax))anyPartial=true;if(rate!==null)byRate.set(rate,(byRate.get(rate)||0)+num(side==='debit'?r.debitAmount:r.creditAmount));}
+  out.push({id:e.id,date,day:dayNum(date),total:Math.max(debitTotal,creditTotal),side,accounts,party,description:e.rows.map(r=>r.description).find(Boolean)||'',
+   taxes:[...new Set(main.map(r=>side==='debit'?r.debitTax:r.creditTax).filter(Boolean))],byRate,partial:anyPartial,rows:e.rows,
+   needsVoucher:side==='debit'&&accounts.length>0&&!accounts.every(a=>NO_VOUCHER.test(a))});
+ }
+ return out;
+}
+
+// ---------- 名前の近さ ----------
+const CORP=/株式会社|\(株\)|㈱|有限会社|\(有\)|㈲|合同会社|一般社団法人|一般財団法人|合資会社|合名会社|G\.?K\.?|K\.?K\.?|Inc\.?|Co\.?,?Ltd\.?|Ltd\.?|LLC|Corporation|Corp\.?|御中|様|殿/gi;
+const nameKey=s=>norm(s).replace(CORP,'').replace(/[・･.,、。\-ー―()（）「」]/g,'').toLowerCase();
+function similar(a,b){
+ const x=nameKey(a),y=nameKey(b);if(!x||!y)return null;
+ if(x===y||x.includes(y)||y.includes(x))return true;
+ // 2文字ずつの重なり（表記ゆれ・支店名の有無）
+ const grams=s=>{const g=new Set();for(let i=0;i<s.length-1;i++)g.add(s.slice(i,i+2));return g;};
+ const gx=grams(x),gy=grams(y);if(!gx.size||!gy.size)return false;let hit=0;for(const g of gx)if(gy.has(g))hit++;
+ return hit/Math.min(gx.size,gy.size)>=0.6;
+}
+
+// ---------- 突き合わせ ----------
+const yen=v=>Math.round(v).toLocaleString('ja-JP')+'円';
+const WINDOW=45,NEAR_DAYS=7;
+
+/**
+ * docs: [{id, name, facts:{kind,date,total,counterparty,registration_no,tax_lines,suggested_account,confidence,notes,...}}]
+ * rows: 当期の仕訳帳の行（ReviewEngine の行）
+ * 返り値: {items:[{doc, entry, status, findings:[{level, text}]}], unmatched:[entry...], range}
+ *   status: ok（一致）/ check（要確認）/ amount（金額違い）/ missing（帳簿に見当たらない）/ unreadable（読めない）
+ */
+function match(docs,rows,opt={}){
+ const threshold=opt.threshold??30000;
+ const all=entries(rows);
+ const items=docs.map(d=>({doc:d,entry:null,status:null,findings:[]}));
+ // 1) 金額が同じで日付が近い組み合わせを、近い順に1対1で決める
+ const pairs=[];
+ items.forEach((it,i)=>{const f=it.doc.facts||{};if(!usable(f))return;const dd=dayNum(f.date);
+  for(const e of all){if(e.total!==f.total)continue;const gap=Number.isFinite(dd)?Math.abs(e.day-dd):WINDOW;if(gap>WINDOW)continue;
+   const sim=similar(f.counterparty,e.party||e.description);pairs.push({i,e,score:gap*10+(sim===true?0:sim===false?60:20)+(e.needsVoucher||e.side==='credit'?0:5)});}});
+ pairs.sort((a,b)=>a.score-b.score||a.e.day-b.e.day||String(a.e.id).localeCompare(String(b.e.id)));
+ const used=new Set();
+ for(const p of pairs){if(items[p.i].entry||used.has(p.e.id))continue;items[p.i].entry=p.e;used.add(p.e.id);}
+ // 2) 決まった組の中身を見る。決まらなかった証憑は、取引先と日付の近い仕訳を「金額違い」の候補にする
+ for(const it of items){
+  const f=it.doc.facts||{};
+  if(!usable(f)){it.status='unreadable';it.findings.push({level:'warn',text:f.kind==='other'?'証憑ではない資料のようです（Claude の読み取り）':'日付か金額が読み取れませんでした。現物を目で確認してください'});continue;}
+  if(it.entry){inspect(it,f);continue;}
+  const dd=dayNum(f.date);
+  const near=all.filter(e=>!used.has(e.id)&&Number.isFinite(dd)&&Math.abs(e.day-dd)<=NEAR_DAYS&&similar(f.counterparty,e.party||e.description)===true)
+   .sort((a,b)=>Math.abs(a.day-dd)-Math.abs(b.day-dd)||Math.abs(a.total-f.total)-Math.abs(b.total-f.total))[0];
+  if(near){it.entry=near;used.add(near.id);it.status='amount';
+   it.findings.push({level:'bad',text:`金額が違います：証憑 ${yen(f.total)}・帳簿 ${yen(near.total)}（差 ${yen(Math.abs(f.total-near.total))}）`});
+   inspect(it,f,true);continue;}
+  it.status='missing';it.findings.push({level:'bad',text:`この証憑（${f.date||'日付不明'}・${yen(f.total)}）に合う仕訳が見当たりません。記帳漏れか、日付・金額の入力違いの可能性があります`});
+ }
+ // 3) 証憑の期間の中で、証憑が見当たらない仕訳（決済科目以外の費用・資産で、金額が基準以上）
+ const days=items.map(it=>dayNum(it.doc.facts?.date)).filter(Number.isFinite);
+ const range=days.length?{from:Math.min(...days),to:Math.max(...days)}:null;
+ const unmatched=range?all.filter(e=>!used.has(e.id)&&e.needsVoucher&&e.total>=threshold&&e.day>=range.from&&e.day<=range.to).sort((a,b)=>a.day-b.day):[];
+ return {items,unmatched,range:range&&{from:fromDay(range.from),to:fromDay(range.to)},threshold};
+}
+const usable=f=>f&&f.kind!=='unreadable'&&f.kind!=='other'&&Number.isFinite(f.total)&&f.total!==0;
+const fromDay=n=>new Date(n*864e5).toISOString().slice(0,10);
+
+function inspect(it,f,amountKnown){
+ const e=it.entry,out=it.findings;let warn=amountKnown;
+ const gap=Number.isFinite(dayNum(f.date))?e.day-dayNum(f.date):null;
+ if(gap===null)out.push({level:'info',text:'証憑の日付が読み取れませんでした'});
+ else if(Math.abs(gap)>NEAR_DAYS){warn=true;out.push({level:'warn',text:`日付が${Math.abs(gap)}日ずれています（証憑 ${f.date}・帳簿 ${e.date}）`});}
+ else if(gap!==0)out.push({level:'info',text:`日付が${Math.abs(gap)}日ずれています（支払日と取引日の違いなら問題ありません）`});
+ const sim=similar(f.counterparty,e.party||e.description);
+ if(sim===false){warn=true;out.push({level:'warn',text:`取引先が違うようです：証憑「${f.counterparty}」・帳簿「${e.party||e.description||'（なし）'}」`});}
+ else if(sim===null&&f.counterparty&&!e.party)out.push({level:'info',text:`帳簿に取引先がありません（証憑は「${f.counterparty}」）`});
+ // 税率：証憑にある税率が帳簿にない、または税率ごとの金額が違う
+ const lines=(f.tax_lines||[]).filter(t=>t.rate===8||t.rate===10);
+ if(lines.length&&e.byRate.size){
+  for(const t of lines){const have=e.byRate.get(t.rate);
+   if(have===undefined){warn=true;out.push({level:'warn',text:`証憑に${t.rate}%の対象（${yen(t.amount)}）がありますが、帳簿の税区分に${t.rate}%がありません`});}
+   else if(lines.length>1&&have!==t.amount){warn=true;out.push({level:'warn',text:`${t.rate}%の金額が違います：証憑 ${yen(t.amount)}・帳簿 ${yen(have)}`});}}
+  for(const [rate,amt] of e.byRate){if(rate&&!lines.some(t=>t.rate===rate)&&amt){warn=true;out.push({level:'warn',text:`帳簿は${rate}%（${yen(amt)}）ですが、証憑に${rate}%の記載が見当たりません`});}}
+ }
+ // インボイス：仕入で、登録番号がないのに控除の割合が通常（80%・50%の区分でない）
+ if(e.side==='debit'&&e.byRate.size&&[...e.byRate.keys()].some(r=>r>0)){
+  if(!f.registration_no&&!e.partial){warn=true;out.push({level:'warn',text:'証憑に登録番号（T＋13桁）が見当たりません。適格請求書でなければ、税区分（80%控除など）の見直しが必要です'+(f.total<30000?'（3万円未満の公共交通機関などの特例に当たるかも確認）':'')});}
+  else if(f.registration_no&&e.partial)out.push({level:'info',text:`証憑に登録番号（${f.registration_no}）があります。帳簿は80%・50%控除の区分です`});
+ }
+ // 科目：Claude の見立てと帳簿が違うとき（判断の違いがありえるので「参考」）
+ if(f.suggested_account&&e.accounts.length&&!e.accounts.some(a=>norm(a)===norm(f.suggested_account)))
+  out.push({level:'info',text:`内容から見た科目の参考：Claude は「${f.suggested_account}」と見ました（帳簿は「${e.accounts.join('・')}」）${f.items_summary?`／内容：${f.items_summary}`:''}`});
+ if(f.confidence==='low')out.push({level:'info',text:'読み取りが不確かです（かすれ・手書きなど）。現物を目で確認してください'});
+ if(f.notes)out.push({level:'info',text:'Claude のメモ：'+f.notes});
+ if(!amountKnown)it.status=warn?'check':'ok';
+}
+
+// 結果をCSVにする（Excel で開けるよう BOM 付き）
+function toCSV(result){
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const L={ok:'一致',check:'要確認',amount:'金額違い',missing:'帳簿に見当たらない',unreadable:'読めない'};
+ const head=['判定','ファイル','証憑の日付','証憑の金額','証憑の取引先','登録番号','仕訳番号','帳簿の日付','帳簿の金額','帳簿の科目','帳簿の取引先','気づいた点'];
+ const lines=[head.map(q).join(',')];
+ for(const it of result.items){const f=it.doc.facts||{},e=it.entry;
+  lines.push([L[it.status],it.doc.name,f.date,f.total,f.counterparty,f.registration_no,e?.id,e?.date,e?.total,e?.accounts.join('・'),e?.party,it.findings.map(x=>x.text).join(' ／ ')].map(q).join(','));}
+ for(const e of result.unmatched)lines.push(['証憑が見当たらない','','','','','',e.id,e.date,e.total,e.accounts.join('・'),e.party,e.description].map(q).join(','));
+ return '﻿'+lines.join('\r\n')+'\r\n';
+}
+
+return {readZip,entries,match,similar,rateOf,toCSV,dateOf,DOC_EXT,LIMIT};
+});
+</script>
+<script>
+/* v4.5（試作）証憑照合の画面。中身は evidence-core.js（ReviewEvidenceCore）。
+ *
+ * 流れ：Claude とつなぐ（ペアリングコードを1回だけ）→ ZIP（または PDF・画像）を入れる → 了承を確認 → Claude で読み取り → 結果。
+ * - Claude は、この PC で動く中継役（tools/claude_bridge/bridge.py）経由で、利用者本人がログインした Claude Code を使う。
+ * - Claude に渡すのは証憑だけ。仕訳帳は渡さず、突き合わせはこの画面の中で行う。
+ * - 証憑と読み取り結果はメモリの中だけに置き、保存しない（ページを閉じれば消える）。同じファイルは同じ画面の間は読み直さない。
+ */
+(function(root){
+'use strict';
+const C=root.ReviewEvidenceCore,A=()=>root.ReviewAppBridge;if(!C||root.ReviewEvidence)return;
+const doc=root.document,KEY='jikeika-claude-bridge-v1',BATCH=4,BATCH_BYTES=24*1024*1024;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=v=>Number.isFinite(v)?Math.round(v).toLocaleString('ja-JP')+'円':'—';
+const md=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:'日付不明';
+const LABEL={ok:'一致',check:'要確認',amount:'金額違い',missing:'帳簿になし',unreadable:'読めない'};
+const ICON={ok:'✓',check:'!',amount:'≠',missing:'?',unreadable:'…'};
+
+const S={stage:'pair',conn:{state:'idle'},files:[],skipped:[],cache:new Map(),progress:null,result:null,filter:'all',consent:false,error:'',abort:null,urls:[]};
+const cfg=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return {};}};
+const setCfg=v=>localStorage.setItem(KEY,JSON.stringify({...cfg(),...v}));
+// 通信先はアプリの CSP（connect-src）で、この1か所だけに絞っている
+const base=()=>'http://127.0.0.1:47615';
+
+async function bridge(path,body,signal){
+ const c=cfg();if(!c.code)throw Error('ペアリングコードが入っていません');
+ let r;
+ try{r=await fetch(base()+path,{method:body?'POST':'GET',headers:{'X-Bridge-Code':c.code,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal,cache:'no-store'});}
+ catch(e){if(e.name==='AbortError')throw e;throw Error('中継役につながりません。事務所の PC で「Claude照合を起動」を開いているか確かめてください');}
+ const j=await r.json().catch(()=>({ok:false,reason:'中継役の答えが読めません'}));
+ if(!r.ok||!j.ok)throw Error(j.reason||('中継役のエラー（'+r.status+'）'));
+ return j;
+}
+async function connect(){
+ S.conn={state:'checking'};paint();
+ try{const s=await bridge('/v1/status');S.conn=s.claude?{state:'on',version:s.version}:{state:'error',reason:'この PC に Claude Code（claude コマンド）が見つかりません'};}
+ catch(e){S.conn={state:'error',reason:e.message};}
+ if(S.conn.state==='on'&&S.stage==='pair')S.stage='drop';
+ paint();
+}
+
+// ---------- ファイル ----------
+const hex=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function addFiles(list){
+ S.error='';const found=[],skipped=[];
+ try{
+  for(const f of list){
+   const ext=(f.name.toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
+   if(ext==='zip'){const z=await C.readZip(await f.arrayBuffer());found.push(...z.files.map(x=>({...x,from:f.name})));skipped.push(...z.skipped);}
+   else if(C.DOC_EXT[ext]){if(f.size>C.LIMIT.fileBytes){skipped.push({name:f.name,reason:'30MBを超える'});continue;}found.push({name:f.name,base:f.name,ext,mime:C.DOC_EXT[ext],bytes:new Uint8Array(await f.arrayBuffer())});}
+   else skipped.push({name:f.name,reason:'証憑として読めない形式'});
+  }
+ }catch(e){S.error=e.message;}
+ const have=new Set(S.files.map(f=>f.hash));
+ for(const f of found){f.hash=await hex(f.bytes);if(have.has(f.hash)){skipped.push({name:f.name,reason:'同じ内容のファイルがすでにあります'});continue;}have.add(f.hash);
+  f.id='e'+f.hash.slice(0,16);f.url=URL.createObjectURL(new Blob([f.bytes],{type:f.mime}));S.urls.push(f.url);S.files.push(f);}
+ S.skipped.push(...skipped);S.result=null;paint();
+}
+function clearFiles(){for(const u of S.urls)URL.revokeObjectURL(u);S.urls=[];S.files=[];S.skipped=[];S.result=null;S.consent=false;S.stage=S.conn.state==='on'?'drop':'pair';}
+const b64=bytes=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>ng(r.error);r.readAsDataURL(new Blob([bytes]));});
+
+// ---------- 読み取り ----------
+async function run(){
+ const todo=S.files.filter(f=>!S.cache.has(f.hash));
+ S.stage='reading';S.error='';S.progress={done:S.files.length-todo.length,total:S.files.length,now:[]};S.abort=new AbortController();paint();
+ try{
+  while(todo.length){
+   const batch=[];let size=0;
+   while(todo.length&&batch.length<BATCH&&(batch.length===0||size+todo[0].bytes.length<=BATCH_BYTES)){const f=todo.shift();batch.push(f);size+=f.bytes.length;}
+   S.progress.now=batch.map(f=>f.base);paint();
+   const docs=await Promise.all(batch.map(async f=>({id:f.id,ext:f.ext==='jpeg'?'jpg':f.ext,data:await b64(f.bytes)})));
+   // 1回の読み取りの間も止まって見えないよう、目安の速さ（1件15秒）で、その回の9割まで少しずつ進める
+   const t0=Date.now(),tick=setInterval(()=>{S.progress.soft=Math.min(batch.length*.9,(Date.now()-t0)/15000);paint();},400);
+   let r;try{r=await bridge('/v1/extract',{documents:docs},S.abort.signal);}finally{clearInterval(tick);S.progress.soft=0;}
+   const by=new Map(r.documents.map(d=>[d.id,d]));
+   for(const f of batch)S.cache.set(f.hash,by.get(f.id)||{kind:'unreadable',notes:'答えがありませんでした'});
+   S.progress.done+=batch.length;paint();
+  }
+  finish();
+ }catch(e){S.stage='drop';S.error=e.name==='AbortError'?'読み取りを止めました。読み取り済みの分は、もう一度始めると使います':e.message;paint();}
+ finally{S.abort=null;}
+}
+function finish(){
+ const rows=A()?.session()?.datasets?.current||[];
+ S.result=C.match(S.files.map(f=>({id:f.id,name:f.name,file:f,facts:S.cache.get(f.hash)})),rows,{threshold:cfg().threshold||30000});
+ S.stage='result';S.filter='all';paint();
+}
+
+// ---------- 画面 ----------
+function journalInfo(){
+ const s=A()?.session(),rows=s?.datasets?.current||[];
+ return {company:s?.project?.name||'',rows:rows.length,entries:rows.length?new Set(rows.map(r=>r.journalId??r.id)).size:0};
+}
+function connPill(){
+ const c=S.conn,map={on:['on','Claude と接続中'],checking:['busy','確認中…'],error:['off','未接続'],idle:['off','未接続']};const [cls,t]=map[c.state];
+ return `<button type="button" class="ev-conn ev-${cls}" data-ev="conn" title="${esc(c.reason||'')}"><i></i>${t}</button>`;
+}
+function steps(){
+ const at={pair:0,drop:1,reading:2,result:3}[S.stage];
+ return `<ol class="ev-steps">${['つなぐ','資料を入れる','読み取り','結果'].map((t,i)=>`<li class="${i<at?'done':i===at?'now':''}"><span>${i<at?'✓':i+1}</span>${t}</li>`).join('')}</ol>`;
+}
+function viewPair(){
+ const c=S.conn;
+ return `<section class="ev-card ev-pair ev-in">
+  <div class="ev-eyebrow">はじめに 1 回だけ</div><h3>この PC の Claude とつなぐ</h3>
+  <ol class="ev-how"><li><b>Claude Code</b> をこの PC に入れ、自分の Claude のプランでログイン（<code>claude</code> → <code>/login</code>）</li>
+   <li>フォルダ <code>tools/claude_bridge</code> の <b>「Claude照合を起動」</b>を開く</li><li>表示された<b>ペアリングコード</b>を下に貼る</li></ol>
+  <div class="ev-row"><input id="evCode" class="ev-input" placeholder="ペアリングコード" autocomplete="off" spellcheck="false" value="${esc(cfg().code||'')}"><button class="ev-btn primary" id="evPair" data-ev="pair">つなぐ</button></div>
+  ${c.state==='error'?`<p class="ev-err" role="alert">${esc(c.reason)}</p>`:''}
+  <p class="ev-fine">API キーは使いません（追加の料金なし。プランの利用枠を使います）。コードはこのブラウザだけに保存します。</p>
+ </section>`;
+}
+function viewDrop(){
+ const j=journalInfo(),n=S.files.length,todo=S.files.filter(f=>!S.cache.has(f.hash)).length;
+ const kinds={};for(const f of S.files){const k=f.ext==='pdf'?'PDF':'画像';kinds[k]=(kinds[k]||0)+1;}
+ return `<section class="ev-ledger ev-in"><div><span class="ev-k">照合する帳簿</span><b>${j.company?esc(j.company):'会社が選ばれていません'}</b></div>
+  <div class="${j.rows?'':'ev-warnline'}"><span class="ev-k">当期の仕訳帳</span><b>${j.rows?`${j.entries.toLocaleString()} 取引`:'まだ読み込まれていません'}</b></div></section>
+ <label class="ev-drop ${n?'has':''} ev-in" id="evDrop" style="--i:1"><input type="file" id="evInput" accept=".zip,.pdf,.png,.jpg,.jpeg,.webp,.gif" multiple hidden>
+  <div class="ev-drop-ic" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M10 30v8h28v-8M24 8v22M15 19l9-9 9 9"/></svg></div>
+  <b>${n?'ほかの資料も足す':'ZIP をここにドロップ'}</b><span>または クリックして選ぶ（PDF・写真もそのまま入れられます）</span></label>
+ ${n?`<section class="ev-files ev-in" style="--i:2"><header><b>${n} 件</b>${Object.entries(kinds).map(([k,v])=>`<span class="ev-chip">${k} ${v}</span>`).join('')}${S.skipped.length?`<details class="ev-skip"><summary>読まないファイル ${S.skipped.length} 件</summary><ul>${S.skipped.map(s=>`<li>${esc(s.name)}：${esc(s.reason)}</li>`).join('')}</ul></details>`:''}<button class="ev-link" data-ev="clear">全部外す</button></header>
+  <div class="ev-thumbs">${S.files.slice(0,40).map((f,i)=>thumb(f,i)).join('')}${n>40?`<div class="ev-more">＋${n-40}</div>`:''}</div></section>
+ <section class="ev-go ev-in" style="--i:3">
+  <label class="ev-consent"><input type="checkbox" id="evConsent" ${S.consent?'checked':''}><span>この顧問先の資料を、Claude（この PC の Claude Code・自分のプラン）で読むことを確認しました</span></label>
+  <p class="ev-fine">Claude に渡すのは証憑だけです。仕訳帳は渡さず、突き合わせはこの画面の中で行います。読み取った内容は保存しません。</p>
+  <button class="ev-btn primary big" id="evStart" data-ev="start" ${S.consent&&S.conn.state==='on'?'':'disabled'}>Claude で読み取って照合する<small>${todo?`${todo} 件を読み取り`:'読み取り済み・すぐ照合'}</small></button>
+ </section>`:''}
+ ${S.error?`<p class="ev-err" role="alert">${esc(S.error)}</p>`:''}`;
+}
+function thumb(f,i){
+ return `<figure class="ev-thumb" style="--i:${Math.min(i,20)}">${f.ext==='pdf'?`<div class="ev-pdf">PDF</div>`:`<img src="${f.url}" alt="" loading="lazy">`}<figcaption title="${esc(f.name)}">${esc(f.base)}</figcaption></figure>`;
+}
+const pctOf=p=>p.total?Math.min(99,Math.floor((p.done+(p.soft||0))/p.total*100)):0;
+function viewReading(){
+ const p=S.progress,pct=pctOf(p);
+ return `<section class="ev-card ev-reading ev-in"><div class="ev-scan" aria-hidden="true"><div class="ev-scan-doc"><i></i><i></i><i></i><i></i></div><div class="ev-scan-beam"></div></div>
+  <div class="ev-eyebrow">Claude が読み取り中</div><div class="ev-big"><b id="evPct">${pct}</b>%</div>
+  <div class="ev-bar"><i style="width:${pct}%"></i></div><p class="ev-now">${p.done} / ${p.total} 件　${p.now.map(esc).join('・')}</p>
+  <p class="ev-fine">1 件あたり十数秒が目安です。この画面を閉じても、ページを開いている間は続きます。</p>
+  <button class="ev-btn ghost" data-ev="cancel">止める</button></section>`;
+}
+function viewResult(){
+ const r=S.result,count={ok:0,check:0,amount:0,missing:0,unreadable:0};for(const it of r.items)count[it.status]++;
+ const rows=A()?.session()?.datasets?.current||[];
+ const tiles=[['all','すべて',r.items.length],['ok',LABEL.ok,count.ok],['check',LABEL.check,count.check],['amount',LABEL.amount,count.amount],['missing',LABEL.missing,count.missing],['unreadable',LABEL.unreadable,count.unreadable],['nodoc','証憑なし',r.unmatched.length]];
+ const show=S.filter==='all'?r.items:r.items.filter(it=>it.status===S.filter);
+ const order={amount:0,missing:1,check:2,unreadable:3,ok:4};
+ return `<section class="ev-summary ev-in">${headline(count,r)}</section>
+ ${rows.length?'':`<p class="ev-err">当期の仕訳帳が読み込まれていないため、すべて「帳簿になし」になっています。資料ページで仕訳帳を読み込んでから「もう一度照合」を押してください。</p>`}
+ <nav class="ev-tiles ev-in" style="--i:1">${tiles.map(([k,t,v])=>`<button class="ev-tile ev-t-${k} ${S.filter===k?'on':''}" data-ev-filter="${k}" ${v||k==='all'?'':'disabled'}><b>${v}</b><span>${t}</span></button>`).join('')}</nav>
+ ${S.filter==='nodoc'?nodoc(r):`<div class="ev-list">${show.slice().sort((a,b)=>order[a.status]-order[b.status]).map((it,i)=>card(it,i)).join('')||'<p class="ev-fine">該当なし</p>'}</div>`}
+ <footer class="ev-actions ev-in" style="--i:3"><button class="ev-btn" data-ev="csv">結果を CSV で保存</button><button class="ev-btn" data-ev="rematch">もう一度照合</button><button class="ev-btn ghost" data-ev="again">別の資料で始める</button></footer>`;
+}
+function headline(c,r){
+ const bad=c.amount+c.missing,warn=c.check+c.unreadable;
+ const tone=bad?'bad':warn||r.unmatched.length?'warn':'ok';
+ const t=bad?`${bad} 件は帳簿と合っていません`:warn?`${warn} 件に確認が必要です`:r.unmatched.length?'証憑はすべて帳簿と合っています':'すべての証憑が帳簿と合っています';
+ const sub=`証憑 ${r.items.length} 件のうち ${c.ok} 件が一致${r.range?`（${r.range.from} 〜 ${r.range.to}）`:''}${r.unmatched.length?`。この期間で証憑のない ${r.threshold.toLocaleString()} 円以上の仕訳が ${r.unmatched.length} 件`:''}`;
+ const pct=r.items.length?Math.round(c.ok/r.items.length*100):0;
+ return `<div class="ev-ring ev-${tone}" style="--p:${pct}"><b>${pct}<small>%</small></b><span>一致</span></div><div><div class="ev-eyebrow">照合の結果</div><h3 class="ev-${tone}t">${t}</h3><p>${esc(sub)}</p></div>`;
+}
+function card(it,i){
+ const f=it.doc.facts||{},e=it.entry,file=it.doc.file;
+ return `<article class="ev-item ev-s-${it.status} ev-in" style="--i:${Math.min(i,12)}">
+  <a class="ev-item-thumb" href="${file.url}" target="_blank" rel="noopener" title="原本を開く">${file.ext==='pdf'?'<div class="ev-pdf">PDF</div>':`<img src="${file.url}" alt="">`}</a>
+  <div class="ev-item-main"><div class="ev-item-top"><span class="ev-badge ev-b-${it.status}"><i>${ICON[it.status]}</i>${LABEL[it.status]}</span><span class="ev-file" title="${esc(it.doc.name)}">${esc(file.base)}</span></div>
+   <div class="ev-pair-grid"><div class="ev-side"><span class="ev-k">証憑（Claude の読み取り）</span><b>${md(f.date)}　${yen(f.total)}</b><span>${esc(f.counterparty||'取引先不明')}${f.registration_no?`<em class="ev-reg">${esc(f.registration_no)}</em>`:''}</span></div>
+    <div class="ev-arrow" aria-hidden="true">${it.status==='ok'?'＝':it.status==='missing'?'×':'→'}</div>
+    <div class="ev-side">${e?`<span class="ev-k">帳簿（仕訳 ${esc(e.id)}）</span><b>${md(e.date)}　${yen(e.total)}</b><span>${esc(e.accounts.join('・')||'—')}　${esc(e.party||e.description||'')}</span>`:'<span class="ev-k">帳簿</span><b class="ev-none">見当たりません</b>'}</div></div>
+   ${it.findings.length?`<ul class="ev-find">${it.findings.map(x=>`<li class="ev-f-${x.level}">${esc(x.text)}</li>`).join('')}</ul>`:''}</div></article>`;
+}
+function nodoc(r){
+ return `<div class="ev-list"><p class="ev-fine">証憑の日付の範囲（${r.range?`${r.range.from} 〜 ${r.range.to}`:'—'}）で、${r.threshold.toLocaleString()} 円以上の費用・資産の仕訳のうち、今回の資料に見当たらないものです。別の資料にあるか確認してください。</p>
+ ${r.unmatched.map((e,i)=>`<article class="ev-item ev-s-nodoc ev-in" style="--i:${Math.min(i,12)}"><div class="ev-item-main"><div class="ev-item-top"><span class="ev-badge ev-b-missing"><i>?</i>証憑なし</span><span class="ev-file">仕訳 ${esc(e.id)}</span></div>
+  <div class="ev-side"><b>${md(e.date)}　${yen(e.total)}</b><span>${esc(e.accounts.join('・'))}　${esc(e.party||'')}　${esc(e.description||'')}</span></div></div></article>`).join('')}</div>`;
+}
+
+let dlg;
+function paint(){
+ if(!dlg)return;
+ const body=S.stage==='pair'?viewPair():S.stage==='reading'?viewReading():S.stage==='result'?viewResult():viewDrop();
+ const head=dlg.querySelector('.ev-head-r');head.innerHTML=connPill();
+ dlg.querySelector('.ev-stepbar').innerHTML=steps();
+ const main=dlg.querySelector('.ev-body'),key=S.stage+'|'+S.filter;
+ // 同じ段階の中の更新（進み具合など）は、動きを付け直さない
+ if(main.dataset.key===key&&S.stage==='reading'){const p=S.progress,pct=pctOf(p);main.querySelector('#evPct').textContent=pct;main.querySelector('.ev-bar i').style.width=pct+'%';main.querySelector('.ev-now').textContent=`${p.done} / ${p.total} 件　${p.now.join('・')}`;return;}
+ main.classList.toggle('ev-still',main.dataset.key===key);main.dataset.key=key;main.innerHTML=body;
+}
+function onClick(e){
+ const f=e.target.closest('[data-ev-filter]');if(f){S.filter=f.dataset.evFilter;return paint();}
+ const b=e.target.closest('[data-ev]');if(!b)return;const a=b.dataset.ev;
+ if(a==='close')return dlg.close();
+ if(a==='conn'){S.stage=S.stage==='reading'?S.stage:'pair';return paint();}
+ if(a==='pair'){const v=dlg.querySelector('#evCode').value.trim();setCfg({code:v});return connect();}
+ if(a==='clear'){clearFiles();return paint();}
+ if(a==='start')return run();
+ if(a==='cancel'){S.abort?.abort();return;}
+ if(a==='rematch')return finish();
+ if(a==='again'){clearFiles();return paint();}
+ if(a==='csv'){const url=URL.createObjectURL(new Blob([C.toCSV(S.result)],{type:'text/csv'}));const x=doc.createElement('a');x.href=url;x.download=`証憑照合_${(journalInfo().company||'').replace(/[\\/:*?"<>|]/g,'')}_${new Date().toISOString().slice(0,10)}.csv`;x.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+}
+function ensure(){
+ if(dlg)return dlg;
+ doc.body.insertAdjacentHTML('beforeend',`<dialog id="evidenceDialog" class="ev" aria-labelledby="evTitle"><div class="ev-shell">
+  <header class="ev-head"><div class="ev-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="7" y="4" width="18" height="24" rx="3"/><path d="M11 11h10M11 16h10M11 21h6"/><circle cx="23" cy="23" r="5.5"/><path d="m27 27 3 3"/></svg></div>
+   <div class="ev-title"><div class="ev-eyebrow">証憑照合 · CLAUDE</div><h2 id="evTitle">現物資料と帳簿を突き合わせる</h2></div><div class="ev-head-r"></div><button class="ev-x" data-ev="close" aria-label="閉じる">×</button></header>
+  <div class="ev-stepbar"></div><main class="ev-body"></main></div></dialog>`);
+ dlg=doc.getElementById('evidenceDialog');
+ dlg.addEventListener('click',e=>{if(e.target===dlg)return dlg.close();onClick(e);});
+ dlg.addEventListener('change',e=>{if(e.target.id==='evInput'){const l=[...e.target.files];e.target.value='';if(l.length)addFiles(l);return;}if(e.target.id==='evConsent'){S.consent=e.target.checked;const s=dlg.querySelector('#evStart');if(s)s.disabled=!(S.consent&&S.conn.state==='on');}});
+ dlg.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='evCode'){e.preventDefault();dlg.querySelector('#evPair').click();}});
+ const over=e=>{if(!e.target.closest?.('#evDrop'))return;e.preventDefault();e.target.closest('#evDrop').classList.add('over');};
+ dlg.addEventListener('dragover',over);dlg.addEventListener('dragenter',over);
+ dlg.addEventListener('dragleave',e=>{e.target.closest?.('#evDrop')?.classList.remove('over');});
+ dlg.addEventListener('drop',e=>{const z=e.target.closest?.('#evDrop');if(!z)return;e.preventDefault();z.classList.remove('over');const l=[...e.dataTransfer.files];if(l.length)addFiles(l);});
+ return dlg;
+}
+function open(){
+ ensure();if(!dlg.open)dlg.showModal();
+ if(S.stage!=='reading'&&S.stage!=='result')S.stage=S.conn.state==='on'?'drop':'pair';
+ paint();if(cfg().code&&S.conn.state!=='on')connect();
+}
+function launcher(){
+ if(doc.getElementById('evLaunch'))return;
+ doc.body.insertAdjacentHTML('beforeend','<button type="button" id="evLaunch" class="ev-launch" title="現物資料（ZIP）と帳簿を Claude で突き合わせる"><i aria-hidden="true"></i><span>証憑照合</span></button>');
+ doc.getElementById('evLaunch').addEventListener('click',open);
+}
+if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',launcher);else launcher();
+root.ReviewEvidence={open,state:()=>S,connect,addFiles};
+})(window);
+</script>
+<script>
 /* v4.5（試作）拡張機能からの受け口：freee で利用者が出力したCSVを、拡張機能がこのページへ渡す。
    - 受け取るのは、同じページの中の拡張機能（コンテンツスクリプト）からの window.postMessage だけ（e.source===window）。
    - 中身は受信トレイ（ReviewInbox.receive）に「ファイルとして渡すだけ」。種類・期間・前回との違いの判定と反映は、すべて受信トレイが行う。
@@ -7889,9 +8480,9 @@ async function onMessage(e){
  }catch(err){reply(d.id,false,'受け取りに失敗しました（'+String(err?.name||'Error')+'）');}
  finally{busy=false;}
 }
-root.addEventListener('message',e=>{onMessage(e);});
+root.addEventListener('message',e=>{if(e.source===root&&e.data?.type==='jikeika-ext/hello')return ready();onMessage(e);});
 // 拡張機能に、このページが受け取れることを知らせる（拡張機能がない環境では何も起きない）
-const ready=()=>root.postMessage({type:'jikeika-ext/ready',version:VERSION},'*');
+function ready(){root.postMessage({type:'jikeika-ext/ready',version:VERSION},'*');}
 if(doc.readyState==='complete')ready();else root.addEventListener('load',ready,{once:true});
 root.ReviewExtReceiver=Object.freeze({version:VERSION,ready,forget:()=>{try{root.localStorage.removeItem(MAP_KEY);}catch{}}});
 })(window);

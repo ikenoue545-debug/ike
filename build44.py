@@ -36,9 +36,12 @@ NEW_SCRIPTS = [
     ('v44/variance-plus.js', 'async function commitImport('),
     # v4.5（試作）：拡張機能からの受け口。受信トレイ（inbox.js）の後
     ('v45/ext-receiver.js', 'async function commitImport('),
+    # v4.5（試作）：証憑照合（画面 → 中身の順に入れると、中身が先に読み込まれる）
+    ('v45/evidence-ui.js', 'async function commitImport('),
+    ('v45/evidence-core.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
-STYLES = ['v44/inbox.css']
+STYLES = ['v44/inbox.css', 'v45/evidence.css']
 # Worker（大きな資料の集計）でも同じ候補を出すモジュール。Worker 用の文字列の最後に足す
 WORKER_SCRIPTS = ['v44/clearing.js']
 WORKER_MARKER = 'window.ReviewAnalysisRuntime.configureWorkerSource("'
@@ -70,6 +73,8 @@ PATCHES = [
      "forceType=null;routeFiles([...e.dataTransfer.files]);"),
     ('file input → inbox', "$('#fileInput').addEventListener('change',e=>queueFiles([...e.target.files]));",
      "$('#fileInput').addEventListener('change',e=>routeFiles([...e.target.files]));"),
+    # v4.5（試作）証憑照合：通信先は、この PC の中継役（127.0.0.1:47615）だけを足す。ほかへの通信は今までどおり禁止
+    ('CSP: claude bridge', "connect-src 'none';", "connect-src http://127.0.0.1:47615;"),
     ('bridge', "render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});",
      BRIDGE + "render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});"),
 ]

@@ -10,7 +10,7 @@ globalThis.chrome={
  identity:{getRedirectURL:p=>`https://${ID}.chromiumapp.org/${p}`},
  downloads:{onChanged:{addListener:noop},search:async()=>[]},
  action:{setBadgeText:async()=>{}},
- storage:{local:{get:async k=>Array.isArray(k)?Object.fromEntries(k.map(x=>[x,store[x]])):({[k]:store[k]}),set:async o=>Object.assign(store,o),remove:async k=>{for(const x of [].concat(k))delete store[x];}},onChanged:{addListener:noop}},
+ storage:{session:{get:async k=>({}),set:async()=>{},remove:async()=>{}},local:{get:async k=>Array.isArray(k)?Object.fromEntries(k.map(x=>[x,store[x]])):({[k]:store[k]}),set:async o=>Object.assign(store,o),remove:async k=>{for(const x of [].concat(k))delete store[x];}},onChanged:{addListener:noop}},
 };
 globalThis.fetch=async()=>{throw Error('通信しないはず');};
 await import('../extension/background.js');

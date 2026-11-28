@@ -13,6 +13,9 @@
 export const API='https://api.freee.co.jp';
 const MIN_INTERVAL=1000;
 export class Stop extends Error{}
+// 段階2は開発用テスト事業所だけ（freee が開発者ページで作る事業所の名前）。本物の関与先は freee サポートの確認（設計 E0）の後
+export const TEST_COMPANY_NAME='開発用テスト事業所';
+export const isTestCompany=c=>!!c&&String(c.display_name||c.name||'').trim()===TEST_COMPANY_NAME;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let last=0;
 
@@ -83,6 +86,7 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
  if(!token)throw new Stop('書き込み用のトークンがありません');
  const c=await call('GET',`/api/1/companies/${cid}`,{token,allowed});
  if(c.status!==200||c.data?.company?.id!==cid)throw new Stop('このトークンでは、指定した事業所を確かめられませんでした（事業所が違うか、権限がありません）');
+ if(!isTestCompany(c.data.company))throw new Stop(`段階2では「${TEST_COMPANY_NAME}」にだけ登録できます`);
  let n=0;
  for(const it of plan.items)if(!it.fields?.account_item_id||it.fields.tax_code==null||!(it.amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||''))throw new Stop('勘定科目・税区分・金額・日付が決まっていない案があるため止めました');
  for(const it of plan.items){
@@ -103,6 +107,10 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
    // 結果が分からない：明細を読み直す。消込済みなら登録できたとみなす（取引 ID は分からない）。送り直さない
    const again=await getTxn(token,cid,it.txnId,allowed);
    res.state=again?.status===2?'unknown':'failed';res.reason=again?.status===2?'通信が切れましたが、明細は消込済みになっています（取引 ID は freee の画面で確かめてください）':'通信が切れました（もう一度は送っていません）';
+   if(again?.status===2){   // 管理番号（ref は取引の ref_number に入る：段階0）で、この登録の取引を探す。見つかれば「登録した」と決める
+    const hit=await findByRef(token,cid,t.date,res.ref,allowed);
+    if(hit){res.state='done';res.dealIds=[Number(hit.id)];res.snapshot={account_item_id:f.account_item_id,tax_code:f.tax_code,amount:it.amount,partner_id:f.partner_id||null};res.reason='通信が切れましたが、管理番号で照合して登録を確かめました';}
+   }
   }else{res.state='failed';res.reason=`freee が受け付けませんでした（HTTP ${r.status}）${errText(r.data)?'：'+errText(r.data):''}`;}
   await onStep(results);
  }

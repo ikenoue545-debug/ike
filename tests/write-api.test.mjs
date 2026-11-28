@@ -17,13 +17,13 @@ globalThis.fetch=async(url,init={})=>{
  if(init.headers.Authorization!=='Bearer good-token-'+'x'.repeat(20))return json({},401);
  if(cut&&cut(m,p))throw new TypeError('network');
  let x;
- if(m==='GET'&&(x=p.match(/^\/api\/1\/companies\/(\d+)$/)))return +x[1]===CID?json({company:{id:CID,display_name:'架空事業所'}}):json({},404);
+ if(m==='GET'&&(x=p.match(/^\/api\/1\/companies\/(\d+)$/)))return +x[1]===CID?json({company:{id:CID,display_name:'開発用テスト事業所'}}):json({},404);
  if(m==='GET'&&(x=p.match(/^\/api\/1\/wallet_txns\/(\d+)$/))){const t=F.txns.get(+x[1]);return t?json({wallet_txn:t}):json({},404);}
  if(m==='GET'&&(x=p.match(/^\/api\/1\/deals\/(\d+)$/))){const d=F.deals.get(+x[1]);return d?json({deal:d}):json({},404);}
  if(m==='POST'&&(x=p.match(/^\/api\/1\/wallet_txns\/(\d+)\/create_deal$/))){
   const t=F.txns.get(+x[1]);if(!t)return json({},404);if(t.status!==1)return json({errors:[{messages:['既に消込済みです']}]},409);
   const sum=body.deal_lines.reduce((s,l)=>s+l.amount,0);if(sum!==t.amount)return json({errors:[{messages:['金額が一致しません']}]},400);
-  const id=F.next++;F.deals.set(id,{id,company_id:CID,ref_number:body.ref,details:body.deal_lines.map(l=>({...l})),partner_id:body.partner_id??null,txn:t.id});t.status=2;t.due_amount=0;
+  const id=F.next++;F.deals.set(id,{id,company_id:CID,issue_date:t.date,ref_number:body.ref,details:body.deal_lines.map(l=>({...l})),partner_id:body.partner_id??null,txn:t.id});t.status=2;t.due_amount=0;
   return json({deal_ids:[id]});}
  if(m==='POST'&&p==='/api/1/receipts'){if(failOn==='receipts')return json({errors:[{messages:['ファイルが大きすぎます']}]},400);const f=form.get('receipt');const id=F.next++;F.receipts.set(id,{id,name:f.name,size:f.size,company:+form.get('company_id')});return json({receipt:{id}},201);}
  if(m==='GET'&&p==='/api/1/deals'){const dt=u.searchParams.get('start_issue_date');return json({deals:[...F.deals.values()].filter(d=>d.issue_date===dt)});}
@@ -43,7 +43,7 @@ const TOKEN='good-token-'+'x'.repeat(20);
 function plan(descs){
  const D=FB.build(),d={walletables:D.walletables,walletTxns:D.txns,deals:D.deals,accountItems:D.account_items,taxes:D.taxes,partners:D.partners,items:D.items,sections:D.sections,userMatchers:D.user_matchers};
  const rows=PM.build(PC.propose(d),d,d.walletables),byId=new Map(D.txns.map(t=>[t.id,t]));
- return {company:{id:CID,name:'架空事業所'},by:'架空 確認者',items:rows.filter(r=>descs.includes(r.description)).map(r=>{const t=byId.get(r.id);return {txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};})};
+ return {company:{id:CID,name:'開発用テスト事業所'},by:'架空 確認者',items:rows.filter(r=>descs.includes(r.description)).map(r=>{const t=byId.get(r.id);return {txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};})};
 }
 
 test('登録：create_deal だけで1件ずつ。明細は消込済みに、取引には ref（作業ID）と案の科目・税区分・取引先',async()=>{
@@ -186,4 +186,24 @@ test('B（立替経費）：証憑を上げて、立替の相手科目で決済�
  assert.equal(d2.payments.length,0);assert.equal(d2.status,'unsettled');assert.equal(d1.receipts.length,1);
  assert.ok(!log.some(x=>/reconcile|create_deal|wallet_txns/.test(x)),'明細には触れない');
  const u=await W.undo({token:TOKEN,company:p.company,results:r.results});assert.deepEqual(u.map(x=>x.state),['undone','undone']);assert.equal(F.deals.size,0);
+});
+
+test('通信が切れても、管理番号（ref）の取引がちょうど1件あれば「登録した」と決める（送り直さない）。その取引は取り消せる',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']),t0=p.items[0];
+ // freee 側では登録できたが、応答が届かなかった（取引には ref が入っている）
+ cut=(m,pa)=>{if(m==='POST'&&pa.endsWith('/create_deal')){const t=F.txns.get(t0.txnId);t.status=2;t.due_amount=0;
+  F.deals.set(77,{id:77,company_id:CID,issue_date:t.date,ref_number:'v46-run6-1',details:[{account_item_id:t0.fields.account_item_id,tax_code:t0.fields.tax_code,amount:t0.amount}],partner_id:t0.fields.partner_id??null,txn:t.id});cut=null;return true;}return false;};
+ const r=await W.register({token:TOKEN,plan:p,runId:'run6'});
+ assert.equal(r.results[0].state,'done');assert.deepEqual(r.results[0].dealIds,[77]);assert.match(r.results[0].reason,/管理番号で照合/);
+ assert.equal(log.filter(x=>x.includes('create_deal')).length,1,'送り直していない');
+ const u=await W.undo({token:TOKEN,company:{id:CID},results:r.results});
+ assert.equal(u[0].state,'undone');assert.equal(F.txns.get(t0.txnId).status,1);assert.equal(F.deals.size,0);
+});
+
+test('段階2は「開発用テスト事業所」にだけ登録する（名前が違う事業所には1件も送らない）',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);
+ const real=globalThis.fetch;
+ globalThis.fetch=async(url,init={})=>new URL(url).pathname===`/api/1/companies/${CID}`?(log.push('GET companies'),json({company:{id:CID,display_name:'架空商事株式会社'}})):real(url,init);
+ try{await assert.rejects(W.register({token:TOKEN,plan:p,runId:'run7'}),/開発用テスト事業所」にだけ/);}finally{globalThis.fetch=real;}
+ assert.equal(log.filter(x=>x.startsWith('POST')).length,0);
 });

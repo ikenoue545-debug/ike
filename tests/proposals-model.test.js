@@ -92,7 +92,7 @@ test('画面：freee から来た文字列を HTML として入れない（inner
  assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon/.test(src));
  const fetches=[...src.matchAll(/fetch\(([^,)]+)/g)].map(m=>m[1]);assert.deepStrictEqual(fetches,['BRIDGE+path'],'画面が通信するのは、この PC の中継役（127.0.0.1:47615）だけ。freee は本体');
  assert.match(src,/const BRIDGE='http:\/\/127\.0\.0\.1:47615';/);
- const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/settle','write/status','write/undo']);
+ const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/settle','write/status','write/testConnect','write/undo']);
  const bg=fs.readFileSync(path.join(ROOT,'extension/background.js'),'utf8');
  assert.ok(/api\/proposals/.test(bg)&&/事業所IDが一致しない/.test(bg));
 });

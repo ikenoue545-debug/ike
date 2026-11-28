@@ -34,6 +34,17 @@ function viewStart(v,job){
   job?.state==='running'?E('p',{id:'progress'},`読み取り中：${job.step}（API ${job.calls}回）`):null,
   job?.state==='error'?errBox(job.reason):null,errBox(flash)));
 }
+// 開発用テスト事業所で試す（段階2）：開発者ページのトークンを貼ってつなぐ。ポップアップでのログイン（読み取り用のアプリ）は要らない
+function viewTestConnect(v){
+ const tok=E('input',{id:'tToken',type:'password',placeholder:'アクセストークンを貼り付け',size:30,autocomplete:'off'}),cid=E('input',{id:'tCompany',placeholder:'事業所ID',size:10});
+ v.append(E('div',{className:'card test',id:'testConnect'},E('h1',{},'開発用テスト事業所で試す'),
+  E('p',{},'freee の開発者ページ「開発用テスト事業所ID・アクセストークン」で「クリップボードにコピー」を押し、下に貼ってください（Ctrl＋V）。トークンはブラウザを閉じると消え、ほかには保存しません。開発用テスト事業所にだけつながります。'),
+  E('div',{className:'row'},tok,cid,E('button',{className:'btn',id:'tConnect',textContent:'テスト事業所につなぐ',onclick:async e=>{
+   e.target.disabled=true;const r=await chrome.runtime.sendMessage({type:'write/testConnect',token:tok.value,confirmId:cid.value});tok.value='';
+   wflash=r?.ok?`「${r.company.name}」（事業所ID ${r.company.id}）につなぎました。上の欄に同じ事業所IDを入れて「読み取って案を作る」を押してください`:r?.reason||'つなげませんでした';
+   await loadWrite();render();}})),
+  wflash?E('p',{className:/^「/.test(wflash)?'st checked':'err',id:'tMsg',textContent:wflash}):null));
+}
 
 function selectFor(r,f){
  const s=E('select',{'aria-label':PM.LABEL[f]});
@@ -230,7 +241,7 @@ async function loadWrite(){wst=await chrome.runtime.sendMessage({type:'write/sta
 
 async function render(){
  const v=$('#view'),job=await get('proposalJob',null),y=window.scrollY;v.replaceChildren();
- if(!set)viewStart(v,job);else viewList(v,job);
+ if(!set){viewStart(v,job);viewTestConnect(v);}else viewList(v,job);
  window.scrollTo(0,y);
 }
 chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet){await load();render();}else if(ch.proposalJob)render();});

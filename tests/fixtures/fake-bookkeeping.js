@@ -63,4 +63,26 @@ function respond(path,q){
  const m=path.match(/^\/api\/1\/taxes\/companies\/(\d+)$/);if(m)return +m[1]===CID?ok({taxes:D.taxes}):{status:404,body:{}};
  return null;
 }
-module.exports={respond,build,CID};
+/** v4.6 段階2のテスト用：書き込み（段階0で確かめた動きをまねる）。create_deal で明細は消込済み・取引ができる／reset で明細は未処理に戻り取引は消える。
+ *  状態は respond と同じ DATA に持つ（一覧の読み取りにも反映される）。対象外なら null */
+function write(method,path,q,body){
+ const D=DATA||(DATA=build());let m;
+ const cid=method==='GET'?+q.get('company_id'):body?.company_id;
+ if(method==='GET'&&(m=path.match(/^\/api\/1\/wallet_txns\/(\d+)$/))){if(cid!==CID)return {status:400,body:{}};const t=D.txns.find(x=>x.id===+m[1]);return t?{status:200,body:{wallet_txn:t}}:{status:404,body:{}};}
+ if(method==='GET'&&(m=path.match(/^\/api\/1\/deals\/(\d+)$/))){if(cid!==CID)return {status:400,body:{}};const d=D.deals.find(x=>x.id===+m[1]);return d?{status:200,body:{deal:d}}:{status:404,body:{}};}
+ if(method==='POST'&&(m=path.match(/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset)$/))){
+  if(cid!==CID)return {status:400,body:{errors:[{messages:['事業所IDが違います']}]}};
+  const t=D.txns.find(x=>x.id===+m[1]);if(!t)return {status:404,body:{}};
+  if(m[2]==='reset'){D.deals=D.deals.filter(d=>d.fromTxn!==t.id);t.status=1;t.due_amount=t.amount;return {status:200,body:null};}
+  if(t.status!==1)return {status:400,body:{errors:[{messages:['明細は既に消込済みです']}]}};
+  const sum=body.deal_lines.reduce((a,l)=>a+l.amount,0);if(sum!==t.amount)return {status:400,body:{errors:[{messages:['金額が明細と一致しません']}]}};
+  const id=Math.max(0,...D.deals.map(d=>d.id))+1,l=body.deal_lines[0];
+  D.deals.push({id,company_id:CID,issue_date:t.date,amount:t.amount,due_amount:0,type:t.entry_side,partner_id:body.partner_id??null,ref_number:body.ref,status:'settled',deal_origin_name:'自動で経理',fromTxn:t.id,
+   details:body.deal_lines.map((x,i)=>({id:id*10+i,account_item_id:x.account_item_id,tax_code:x.tax_code,amount:x.amount,item_id:x.item_id??null,section_id:x.section_id??null,partner_id:body.partner_id??null,entry_side:'debit'})),
+   payments:[{id:id*10+9,date:t.date,from_walletable_type:t.walletable_type,from_walletable_id:t.walletable_id,amount:t.amount}],receipts:[]});
+  t.status=2;t.due_amount=0;return {status:200,body:{deal_ids:[id]}};
+ }
+ return null;
+}
+const state=()=>DATA||(DATA=build());
+module.exports={respond,write,state,build,CID};

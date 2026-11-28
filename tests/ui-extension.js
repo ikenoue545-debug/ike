@@ -79,7 +79,12 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
   const m=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
   assert.deepStrictEqual(m.host_permissions,['https://*.freee.co.jp/*']);
   assert.deepStrictEqual(m.permissions.sort(),['downloads','identity','storage','unlimitedStorage']);
-  assert.ok(!/['"](PUT|PATCH|DELETE)['"]/.test(src),'書き込みの方法がコードにない');assert.strictEqual((src.match(/'POST'/g)||[]).length,2,'POST はトークン発行と、その確認の2か所だけ');
+  assert.ok(!/['"](PUT|PATCH|DELETE)['"]/.test(src),'PUT・PATCH・DELETE はコードにない');
+  // POST：読み取り側（write-api.js 以外）はトークン発行と、その確認の2か所だけ。v4.6 段階2の write-api.js は create_deal と reset の2つの窓口だけを許す
+  const read=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)&&f!=='write-api.js').map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
+  assert.strictEqual((read.match(/'POST'/g)||[]).length,2,'読み取り側の POST はトークン発行と、その確認の2か所だけ');
+  const w=fs.readFileSync(path.join(dir,'write-api.js'),'utf8');
+  assert.ok(w.includes(String.raw`/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset)$/`)&&(w.match(/method==='POST'/g)||[]).length===1,'write-api.js の POST は create_deal と reset だけ');
  });
  await close();
  for(const [x,l] of results)console.log(x,l);

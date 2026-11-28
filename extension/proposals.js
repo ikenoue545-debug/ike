@@ -68,7 +68,7 @@ function viewList(v,job){
   skipped?E('p',{className:'err',textContent:`前に保存した直しのうち ${skipped}件は、明細が変わったかマスタにないため当てませんでした`}):null,
   E('div',{className:'row'},who,
    E('button',{className:'btn',id:'bulk',textContent:`「高」で直していない ${bulk}件をまとめて確認`,disabled:!bulk,onclick:async()=>{PM.bulkCheck(rows,M,reviewer||null);await persist();render();}}),
-   E('button',{id:'csv',textContent:'CSVで保存',onclick:()=>{const a=E('a',{href:URL.createObjectURL(new Blob([PM.toCSV(rows,M)],{type:'text/csv'})),download:`登録案_${set.company.id}_${set.to}.csv`});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}}),
+   E('button',{id:'csv',textContent:'CSVで保存',onclick:async()=>{const url=URL.createObjectURL(new Blob([PM.toCSV(rows,M)],{type:'text/csv'}));try{await chrome.downloads.download({url,filename:`登録案_${set.company.id}_${set.to}.csv`,saveAs:true});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}}),
    E('button',{id:'remake',textContent:'読み取り直す',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
    E('button',{id:'drop',textContent:'取得結果を消す',title:'この PC に置いた明細の写しを消します（直しは ID と状態だけなので残ります）',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
    sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める']]),

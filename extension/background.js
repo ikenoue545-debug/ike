@@ -4,6 +4,7 @@
    - 通信は、そのCSVをもう一度読む1回だけ（freee のドメインのみ）。外部への送信はしない。 */
 import './classify.js';
 import * as FA from './api.js';
+import './proposal-core.js';   // v4.6 段階1：登録案の中身（src/v46/proposal-core.js と同じ。テストで同じことを確かめる）
 const C=globalThis.JikeikaClassify;
 const MAX_BYTES=12*1024*1024,KEEP=30,KEEP_DAYS=7;
 const hostPatterns=()=>(chrome.runtime.getManifest().host_permissions||[]).map(p=>{const m=p.match(/^(https?):\/\/(\*\.)?([^/*]+)\/\*$/);return m&&{scheme:m[1],any:!!m[2],host:m[3]};}).filter(Boolean);
@@ -23,6 +24,7 @@ async function setItems(items){
 async function record(entry){const items=await get('items',[]);items.unshift(entry);return setItems(items);}
 const base=p=>String(p||'').split(/[\\/]/).pop();
 
+export const fromExtensionPage=sender=>typeof sender?.url==='string'&&sender.url.startsWith(chrome.runtime.getURL(''))&&sender.id===chrome.runtime.id;
 export async function ingest(it){
  if(!it||it.state!=='complete'||it.error)return {ok:false,reason:'not-complete'};
  const url=it.finalUrl||it.url;
@@ -70,7 +72,9 @@ chrome.runtime.onMessage.addListener((msg,sender,send)=>{
    const items=(await get('items',[])).map(x=>ob.items.includes(x.id)?{...x,text:undefined,status:'sent',sentAt:new Date().toISOString()}:x);
    await setItems(items);await chrome.storage.local.remove('outbox');return send({ok:true});
   }
-  if(typeof msg?.type==='string'&&msg.type.startsWith('api/'))return send(await apiMessage(msg));
+  // freee の API を動かす操作は、拡張機能のページ（ポップアップ・登録案の画面）からだけ受け付ける。
+  // file:// のページで動く content-app.js も同じ拡張機能の ID で送れるため、送り元のURLで分ける
+  if(typeof msg?.type==='string'&&msg.type.startsWith('api/'))return send(fromExtensionPage(sender)?await apiMessage(msg):{ok:false,reason:'この操作は拡張機能の画面からだけできます'});
   if(msg?.type==='items/refresh'){await setItems(await get('items',[]));return send({ok:true});}
   send({ok:false});
  })();
@@ -89,10 +93,10 @@ async function apiMessage(msg){
    if(!/^[\x21-\x7e]{4,200}$/.test(id)||!/^[\x21-\x7e]{4,400}$/.test(sec))return {ok:false,reason:'Client ID と Client Secret を確かめてください'};
    await chrome.storage.local.set({apiClient:{client_id:id,client_secret:sec}});return {ok:true};
   }
-  if(msg.type==='api/forget'){await chrome.storage.local.remove(['apiClient','apiToken','apiJob','apiCompany']);return {ok:true};}
+  if(msg.type==='api/forget'){await chrome.storage.local.remove(['apiClient','apiToken','apiJob','apiCompany',...PROPOSAL_KEYS,'proposalEdits']);return {ok:true};}
   if(!await get('consent',null))return {ok:false,reason:'先に顧問先の了承を記録してください'};
   if(msg.type==='api/login'){await FA.login();return {ok:true};}
-  if(msg.type==='api/logout'){await chrome.storage.local.remove(['apiToken','apiCompany']);return {ok:true};}
+  if(msg.type==='api/logout'){await chrome.storage.local.remove(['apiToken','apiCompany',...PROPOSAL_KEYS]);return {ok:true};}
   if(msg.type==='api/companies'){
    // このログインで見られる事業所（＝このアプリが今つながっている事業所）。名前とIDだけ
    const list=await FA.companies();
@@ -108,6 +112,15 @@ async function apiMessage(msg){
    if(String(msg.confirmId).trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、取得しませんでした'};
    const tags=(msg.tags||DIMS).filter(t=>DIMS.includes(t));if(!tags.length)return {ok:false,reason:'タグを1つ以上選んでください'};
    runJob(d,msg.year?+msg.year:null,tags,msg.prior!==false);
+   return {ok:true};
+  }
+  if(msg.type==='api/proposals'){   // v4.6 段階1：未処理の明細の登録案を作る（読み取りだけ。freee には書かない）
+   const pj=await get('proposalJob',null);
+   if(job?.state==='running'||pj?.state==='running')return {ok:false,reason:'取得の途中です'};
+   const d=await get('apiCompany',null);
+   if(!d)return {ok:false,reason:'先にポップアップで事業所を確かめてください'};
+   if(String(msg.confirmId??'').trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、読み取りませんでした'};
+   runProposals(d);
    return {ok:true};
   }
   return {ok:false,reason:'不明な操作です'};
@@ -129,5 +142,26 @@ async function runJob(company,year,tags,prior){
  }catch(e){
   const reason=e instanceof FA.Stop||e instanceof globalThis.JikeikaConvert.ConvertError?e.message:'想定外のエラー（'+(e?.name||'Error')+'）';
   await setJob({state:'error',company:company.name,companyId:company.id,step:job?.step||'',calls:FA.calls,reason,at:new Date().toISOString()});
+ }
+}
+
+/* ---------- v4.6 段階1：登録案（freee には書かない） ---------- */
+// 登録案の取得結果（明細の摘要・取引先名を含む）は、ログアウト・連携の削除で消し、7日たったら消す。直し（proposalEdits）は ID と状態だけ
+const PROPOSAL_KEYS=['proposalSet','proposalJob'],PROPOSAL_DAYS=7;
+async function expireProposals(){const p=await get('proposalSet',null);if(p&&!(Date.parse(p.at)>=Date.now()-PROPOSAL_DAYS*864e5))await chrome.storage.local.remove(PROPOSAL_KEYS);}
+expireProposals();
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+async function runProposals(company){
+ const PC=globalThis.ReviewProposalCore,now=new Date(),to=ymd(now),from=ymd(new Date(now.getFullYear()-2,now.getMonth(),1));
+ const setP=async j=>chrome.storage.local.set({proposalJob:j});
+ await setP({state:'running',companyId:company.id,step:'準備',calls:0,at:now.toISOString()});
+ try{
+  const d=await FA.fetchBookkeeping({company,from,to},async step=>setP({state:'running',companyId:company.id,step,calls:FA.calls,at:now.toISOString()}));
+  const proposals=PC.propose(d),link=PC.linkHistory(d.walletTxns,d.deals).stats;
+  const masters={accountItems:d.accountItems,taxes:d.taxes,partners:d.partners,items:d.items,sections:d.sections,walletables:d.walletables};
+  await chrome.storage.local.set({proposalSet:{company:{id:company.id,name:company.name},from,to,at:new Date().toISOString(),calls:d.calls,link,proposals,masters}});
+  await setP({state:'done',companyId:company.id,step:'完了',calls:d.calls,count:proposals.length,at:new Date().toISOString()});
+ }catch(e){
+  await setP({state:'error',companyId:company.id,reason:e instanceof FA.Stop?e.message:'想定外のエラー（'+(e?.name||'Error')+'）',at:new Date().toISOString()});
  }
 }

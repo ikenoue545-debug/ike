@@ -53,7 +53,8 @@ function viewHome(v,st,fresh){
  v.append(E('div',{className:'card'},E('div',{className:'eyebrow'},'Ready'),E('h1',{},'どの方法で資料を集めますか？'),E('p',{},'集めた資料は、自計化レビューの受信トレイにそのまま届きます。')),
   E('div',{className:'tiles'},
    E('button',{className:'tile',id:'goDirect',onclick:()=>go('direct')},E('span',{className:'ic'},'⚡'),E('span',{},E('b',{},'freee から直接読む'),E('small',{},'CSVの出力なし。ボタン1つで仕訳帳・月次BS・PL')),E('span',{className:'tag'},'おすすめ')),
-   E('button',{className:'tile',id:'goCsv',onclick:()=>go('csv')},E('span',{className:'ic'},'⇩'),E('span',{},E('b',{},'出力したCSVを送る'),E('small',{},'freee で出力したCSVを自動で拾っています')),E('span',{className:fresh.length?'tag':'tag warn'},fresh.length?`${fresh.length}件`:'0件'))),
+   E('button',{className:'tile',id:'goCsv',onclick:()=>go('csv')},E('span',{className:'ic'},'⇩'),E('span',{},E('b',{},'出力したCSVを送る'),E('small',{},'freee で出力したCSVを自動で拾っています')),E('span',{className:fresh.length?'tag':'tag warn'},fresh.length?`${fresh.length}件`:'0件')),
+   E('button',{className:'tile',id:'goProposals',onclick:()=>chrome.tabs.create({url:chrome.runtime.getURL('proposals.html')})},E('span',{className:'ic'},'✎'),E('span',{},E('b',{},'登録案を見て直す（試作）'),E('small',{},'未処理の明細の科目・税区分の案。freee には書きません')),E('span',{className:'tag'},'v4.6'))),
   ...(flash?[errBox(flash)]:[]));
  $('#state').onclick=()=>go('settings');
 }

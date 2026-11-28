@@ -11,7 +11,7 @@ const results=[];const check=async(label,fn)=>{try{await fn();results.push(['OK'
  const vdir=OUT&&fs.mkdtempSync(path.join(os.tmpdir(),'jikeika-video-'));
  const {ctx,sw,extId,close}=await H.open({fastApi:true,...(OUT?{recordVideo:{dir:vdir,size:{width:1280,height:720}}}:{})});
  await sw.evaluate(()=>chrome.storage.local.set({consent:{at:new Date().toISOString(),by:'デモ'}}));
- const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>{errors.push(e.message);if(process.env.STACK)console.error(e.stack);});
  let dialogs=0;p.on('dialog',d=>{dialogs++;d.accept();});
  const caption=async t=>{if(!OUT)return;await p.evaluate(t=>{let c=document.getElementById('demo-cap');if(!c){c=document.createElement('div');c.id='demo-cap';c.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:rgba(5,12,24,.94);color:#fff;border:1px solid #ffcf8a;border-radius:12px;padding:10px 18px;font:600 16px "Noto Sans JP","Yu Gothic",sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:90%;text-align:center';document.body.appendChild(c);}c.textContent=t;},t);await wait(3200);};
  const D=FB.state(),txn=d=>D.txns.find(t=>t.description===d&&t.date>='2026-11-01');

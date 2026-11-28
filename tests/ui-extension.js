@@ -74,17 +74,22 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
   const fs=require('fs'),path=require('path'),dir=path.join(__dirname,'..','extension');
   const src=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
   // コードに書いてよい URL は、freee の公式 API・ログインの2つだけ（ほかはダウンロードの URL を読み直すだけ）
-  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])].sort(),['https://accounts.secure.freee.co.jp','https://api.freee.co.jp']);
+  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])].sort(),['http://127.0.0.1:47615','https://accounts.secure.freee.co.jp','https://api.freee.co.jp']);   // 127.0.0.1:47615 は、この PC の中継役（証憑を Claude で読む。設計の通信先）
   assert.ok(!/\.click\(\)|dispatchEvent\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src));
   const m=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
-  assert.deepStrictEqual(m.host_permissions,['https://*.freee.co.jp/*']);
+  assert.deepStrictEqual(m.host_permissions,['https://*.freee.co.jp/*','http://127.0.0.1:47615/*']);
   assert.deepStrictEqual(m.permissions.sort(),['downloads','identity','storage','unlimitedStorage']);
-  assert.ok(!/['"](PUT|PATCH|DELETE)['"]/.test(src),'PUT・PATCH・DELETE はコードにない');
-  // POST：読み取り側（write-api.js 以外）はトークン発行と、その確認の2か所だけ。v4.6 段階2の write-api.js は create_deal と reset の2つの窓口だけを許す
-  const read=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)&&f!=='write-api.js').map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
+  assert.ok(!/['"](PUT|PATCH)['"]/.test(src),'PUT・PATCH はコードにない（取引の置き換えはしない）');
+  // 読み取り側（write-api.js・proposals.js 以外）の POST はトークン発行と、その確認の2か所だけ。proposals.js の POST は 127.0.0.1 の中継役（証憑を読む）だけ
+  const read=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)&&!['write-api.js','proposals.js'].includes(f)).map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
   assert.strictEqual((read.match(/'POST'/g)||[]).length,2,'読み取り側の POST はトークン発行と、その確認の2か所だけ');
+  assert.ok(!/['"]DELETE['"]/.test(read),'読み取り側に DELETE はない');
+  const pr=fs.readFileSync(path.join(dir,'proposals.js'),'utf8');assert.ok(!/api\.freee|fetch\((?!BRIDGE)/.test(pr),'画面が freee と直接通信しない（中継役だけ）');
+  // write-api.js（v4.6 段階2・3）：書き込みの窓口は create_deal・reset・reconcile（承認した明細だけ）、receipts・deals、DELETE はこの登録で作った取引だけ
   const w=fs.readFileSync(path.join(dir,'write-api.js'),'utf8');
-  assert.ok(w.includes(String.raw`/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset)$/`)&&(w.match(/method==='POST'/g)||[]).length===1,'write-api.js の POST は create_deal と reset だけ');
+  assert.ok(w.includes(String.raw`/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset|reconcile)$/`),'明細への書き込みは create_deal・reset・reconcile だけ');
+  assert.ok(w.includes(`if(method==='DELETE'&&del&&owned?.has(+del[1]))return;`),'DELETE はこの登録で作った取引だけ');
+  assert.strictEqual((w.match(/method==='(POST|DELETE)'&&/g)||[]).length,3,'書き込みの許可は3行だけ');
  });
  await close();
  for(const [x,l] of results)console.log(x,l);

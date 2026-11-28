@@ -14,11 +14,13 @@ const EC=globalThis.ReviewEvidenceCore,PC=globalThis.ReviewProposalCore,ev={file
 const BRIDGE='http://127.0.0.1:47615';
 
 async function load(){
- set=await get('proposalSet',null);reviewer=await get('reviewer','');
- if(set&&!(Date.parse(set.at)>=Date.now()-7*864e5)){await chrome.storage.local.remove(['proposalSet','proposalJob']);set=null;}   // 7日たった取得結果は使わない（本体も消す）
- if(!set){rows=[];M=null;return;}
- M=PM.masterLists(set.masters);rows=PM.build(set.proposals,set.masters,set.masters.walletables);settle=(await get('settleSettings',{}))[set.company.id]||null;
- const all=await get('proposalEdits',{});skipped=PM.restore(rows,all[set.company.id],M);
+ // 読み終えるまで set・M・rows を書き換えない（読み込みの途中で描き直しが走っても、ちぐはぐな組み合わせを見せない）
+ let s=await get('proposalSet',null);const who=await get('reviewer','');
+ if(s&&!(Date.parse(s.at)>=Date.now()-7*864e5)){await chrome.storage.local.remove(['proposalSet','proposalJob']);s=null;}   // 7日たった取得結果は使わない（本体も消す）
+ if(!s){set=null;rows=[];M=null;reviewer=who;return;}
+ const m=PM.masterLists(s.masters),r=PM.build(s.proposals,s.masters,s.masters.walletables),st=(await get('settleSettings',{}))[s.company.id]||null;
+ const all=await get('proposalEdits',{}),sk=PM.restore(r,all[s.company.id],m);
+ set=s;M=m;rows=r;settle=st;skipped=sk;reviewer=who;
 }
 async function persist(){
  const all=await get('proposalEdits',{});all[set.company.id]=PM.saved(rows);await chrome.storage.local.set({proposalEdits:all});

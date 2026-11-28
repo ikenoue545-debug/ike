@@ -40,3 +40,5 @@ tr.checked td{background:#f2fbf7}
 .verify{display:block;margin-top:6px;font-size:12px;color:#5b3fb0;font-weight:600}.evbox{margin-top:6px}.thumb{max-width:150px;max-height:120px;border-radius:6px;border:1px solid var(--line);display:block;margin-bottom:4px;background:#fff}
 /* 開発用テスト事業所で試す */
 .card.test{border-color:#f0cf96;background:#fffaf0}
+html{scroll-padding-top:120px}   /* 上に固定した見出し・表の見出しの下に隠れないように */
+th{position:static}   /* 表の見出しを固定すると、上の固定見出しと重なって明細の行を隠すため、固定しない */

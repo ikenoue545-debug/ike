@@ -15,15 +15,17 @@ function fake(){
  return FAKE;
 }
 const apiLog=[];
+const DEV_TOKEN_PREFIX='dev-test-token-';   // 架空の「開発者ページのトークン」の頭（tests/ui-extension-register.js）
 function fakeApi(req,rsp,u,q){
  const j=(o,st=200)=>{rsp.writeHead(st,{'content-type':'application/json'});rsp.end(JSON.stringify(o));};
  apiLog.push(req.method+' '+u+(q.toString()?'?'+q:''));
  // v4.6 段階1：明細・取引・マスタ（架空。tests/fixtures/fake-bookkeeping.js）。Python の架空 API より先に見る
  if(req.method==='GET'&&u.startsWith('/fapi/')){const b=require('./fixtures/fake-bookkeeping').respond(u.replace(/^\/fapi/,''),q);if(b)return j(b.body,b.status);}
  // v4.6 段階2：開発者ページのトークン（架空）でつないだ「開発用テスト事業所」への書き込み（create_deal・reset）と、その確かめの読み取り
- if(u.startsWith('/fapi/')&&/^Bearer dev-test-token-/.test(req.headers.authorization||'')){
+ if(u.startsWith('/fapi/')&&String(req.headers.authorization||'').split(' ')[1]?.startsWith(DEV_TOKEN_PREFIX)){
   if(u==='/fapi/api/1/companies/1')return j({company:{id:1,display_name:'開発用テスト事業所',fiscal_years:[{start_date:'2026-01-01',end_date:'2026-12-31'}]}});
-  if(req.method==='POST'){let raw='';req.on('data',c=>raw+=c);req.on('end',()=>{const b=require('./fixtures/fake-bookkeeping').write('POST',u.replace(/^\/fapi/,''),q,raw?JSON.parse(raw):null);if(b)j(b.body,b.status);else j({},404);});return;}
+  if(req.method==='POST'){const parts=[];req.on('data',c=>parts.push(c));req.on('end',()=>{const raw=Buffer.concat(parts),multi=/multipart\/form-data/.test(req.headers['content-type']||'');const b=require('./fixtures/fake-bookkeeping').write('POST',u.replace(/^\/fapi/,''),q,multi?raw:raw.length?JSON.parse(raw.toString('utf8')):null);if(!b)return j({},404);if(b.body===null){rsp.writeHead(b.status);return rsp.end();}j(b.body,b.status);});return;}
+  if(req.method==='DELETE'){const b=require('./fixtures/fake-bookkeeping').write('DELETE',u.replace(/^\/fapi/,''),q,null);if(!b)return j({},404);rsp.writeHead(b.status);return rsp.end();}
   const b=require('./fixtures/fake-bookkeeping').write('GET',u.replace(/^\/fapi/,''),q,null);if(b)return j(b.body,b.status);
  }
  const F=fake();

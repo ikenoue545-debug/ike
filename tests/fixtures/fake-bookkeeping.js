@@ -82,6 +82,35 @@ function write(method,path,q,body){
    payments:[{id:id*10+9,date:t.date,from_walletable_type:t.walletable_type,from_walletable_id:t.walletable_id,amount:t.amount}],receipts:[]});
   t.status=2;t.due_amount=0;return {status:200,body:{deal_ids:[id]}};
  }
+ // v4.6 段階3：証憑（C・B）。receipts は multipart（company_id と receipt のファイル部分だけ見る）、deals は未決済か立替の決済、reconcile で明細と消し込む、DELETE で取引を消す（C の明細は未処理に戻る：段階0）
+ if(method==='POST'&&path==='/api/1/receipts'){
+  const txt=Buffer.isBuffer(body)?body.toString('latin1'):String(body||'');
+  const c=txt.match(/name="company_id"\r\n\r\n(\d+)\r\n/);if(!c||+c[1]!==CID)return {status:400,body:{errors:[{messages:['事業所IDが違います']}]}};
+  if(!/name="receipt"; filename=/.test(txt))return {status:400,body:{errors:[{messages:['ファイルがありません']}]}};
+  D.receipts=D.receipts||[];const id=7000+D.receipts.length+1,fn=(txt.match(/name="receipt"; filename="([^"]*)"/)||[])[1];D.receipts.push({id,filename:fn,bytes:txt.length});
+  return {status:201,body:{receipt:{id,status:'unconfirmed'}}};
+ }
+ if(method==='POST'&&path==='/api/1/deals'){
+  if(cid!==CID)return {status:400,body:{errors:[{messages:['事業所IDが違います']}]}};
+  const id=Math.max(0,...D.deals.map(d=>d.id))+1,sum=body.details.reduce((a,l)=>a+l.amount,0);
+  D.deals.push({id,company_id:CID,issue_date:body.issue_date,amount:sum,due_amount:body.payments?0:sum,type:body.type,partner_id:body.partner_id??null,ref_number:body.ref_number??null,status:body.payments?'settled':'unsettled',deal_origin_name:'手動',
+   details:body.details.map((x,i)=>({id:id*10+i,account_item_id:x.account_item_id,tax_code:x.tax_code,amount:x.amount,item_id:x.item_id??null,section_id:x.section_id??null,entry_side:'debit'})),
+   payments:(body.payments||[]).map((x,i)=>({id:id*10+5+i,...x})),receipts:(body.receipt_ids||[]).map(r=>({id:r}))});
+  return {status:201,body:{deal:D.deals.at(-1)}};
+ }
+ if(method==='POST'&&(m=path.match(/^\/api\/1\/wallet_txns\/(\d+)\/reconcile$/))){
+  if(cid!==CID)return {status:400,body:{}};
+  const t=D.txns.find(x=>x.id===+m[1]),d=D.deals.find(x=>x.id===body.deals?.[0]?.deal_id);if(!t||!d)return {status:404,body:{}};
+  if(t.status!==1&&d.reconciledTxn!==t.id||d.status==='settled'&&d.reconciledTxn!==t.id)return {status:409,body:{errors:[{messages:['消込処理に失敗しました。 取引は既に決済済みです。']}]}};
+  t.status=2;t.due_amount=0;d.status='settled';d.due_amount=0;d.reconciledTxn=t.id;d.payments=[{id:d.id*10+5,date:t.date,from_walletable_type:t.walletable_type,from_walletable_id:t.walletable_id,amount:t.amount}];
+  return {status:200,body:{wallet_txn_id:t.id,deal_ids:[d.id],new_deal_id:null}};
+ }
+ if(method==='DELETE'&&(m=path.match(/^\/api\/1\/deals\/(\d+)$/))){
+  if(+q.get('company_id')!==CID)return {status:400,body:{}};
+  const d=D.deals.find(x=>x.id===+m[1]);if(!d)return {status:404,body:{}};
+  D.deals=D.deals.filter(x=>x!==d);const t=d.reconciledTxn&&D.txns.find(x=>x.id===d.reconciledTxn);if(t){t.status=1;t.due_amount=t.amount;}
+  return {status:204,body:null};
+ }
  return null;
 }
 const state=()=>DATA||(DATA=build());

@@ -11,6 +11,9 @@
 export const API='https://api.freee.co.jp';
 const MIN_INTERVAL=1000;
 export class Stop extends Error{}
+// 段階2は開発用テスト事業所だけ（freee が開発者ページで作る事業所の名前）。本物の関与先は freee サポートの確認（設計 E0）の後
+export const TEST_COMPANY_NAME='開発用テスト事業所';
+export const isTestCompany=c=>!!c&&String(c.display_name||c.name||'').trim()===TEST_COMPANY_NAME;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let last=0;
 
@@ -20,7 +23,7 @@ export function writeGuard(method,url,allowed){
  const api=new URL(API),base=api.pathname.replace(/\/$/,'');
  if(u.origin!==api.origin||!u.pathname.startsWith(base)||u.hash||u.username||u.password||/[\s#]/.test(url))throw new Stop('想定外の通信先のため止めました');
  const p=u.pathname.slice(base.length);
- if(method==='GET'&&/^\/api\/1\/(companies\/\d+|wallet_txns\/\d+|deals\/\d+)$/.test(p))return;
+ if(method==='GET'&&/^\/api\/1\/(companies\/\d+|wallet_txns\/\d+|deals\/\d+|deals)$/.test(p))return;   // deals（一覧）は、通信が切れたときに管理番号で照合するためだけ
  const m=p.match(/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset)$/);
  if(method==='POST'&&m&&!u.search&&allowed?.has(+m[1]))return;
  throw new Stop(`許可していない書き込みのため止めました（${method} ${p}）`);
@@ -55,6 +58,7 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
  if(!token)throw new Stop('書き込み用のトークンがありません');
  const c=await call('GET',`/api/1/companies/${cid}`,{token,allowed});
  if(c.status!==200||c.data?.company?.id!==cid)throw new Stop('このトークンでは、指定した事業所を確かめられませんでした（事業所が違うか、権限がありません）');
+ if(!isTestCompany(c.data.company))throw new Stop(`段階2では「${TEST_COMPANY_NAME}」にだけ登録できます`);
  let n=0;
  for(const it of plan.items)if(!it.fields?.account_item_id||it.fields.tax_code==null||!(it.amount>0))throw new Stop('勘定科目・税区分・金額が決まっていない案があるため止めました');
  for(const it of plan.items){
@@ -72,6 +76,11 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
    // 結果が分からない：明細を読み直す。消込済みなら登録できたとみなす（取引 ID は分からない）。送り直さない
    const again=await getTxn(token,cid,it.txnId,allowed);
    res.state=again?.status===2?'unknown':'failed';res.reason=again?.status===2?'通信が切れましたが、明細は消込済みになっています（取引 ID は freee の画面で確かめてください）':'通信が切れました（送り直していません）';
+   if(again?.status===2){   // 管理番号（ref は取引の ref_number に入る：段階0）で、この登録の取引を探す。ちょうど1件なら「登録した」と決める
+    const l=await call('GET','/api/1/deals',{token,query:{company_id:cid,start_issue_date:t.date,end_issue_date:t.date,limit:100},allowed});
+    const hit=l.status===200&&Array.isArray(l.data?.deals)?l.data.deals.filter(x=>x?.ref_number===res.ref&&x.company_id===cid):[];
+    if(hit.length===1){res.state='done';res.dealIds=[Number(hit[0].id)];res.snapshot={account_item_id:f.account_item_id,tax_code:f.tax_code,amount:it.amount,partner_id:f.partner_id||null};res.reason='通信が切れましたが、管理番号で照合して登録を確かめました';}
+   }
   }else{res.state='failed';res.reason=`freee が受け付けませんでした（HTTP ${r.status}）${errText(r.data)?'：'+errText(r.data):''}`;}
   await onStep(results);
  }

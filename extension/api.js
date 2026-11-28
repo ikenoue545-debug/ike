@@ -61,7 +61,12 @@ export async function login(){
  if(u.searchParams.get('state')!==state||!code)throw new Stop('ログインの応答を確かめられませんでした（state が一致しません）');
  await tokenRequest({grant_type:'authorization_code',client_id:c.client_id,client_secret:c.client_secret,code,redirect_uri:redirectUri(),code_verifier:verifier});
 }
+// v4.6 段階2：テスト事業所の案づくりだけ、登録画面に貼った開発者ページのトークンで読む（読み取りの許可リストはそのまま）。
+// 読み終えたら必ず外す（background の runProposals）。保存キー apiToken には入れない
+let tokenOverride=null;
+export function useToken(t){tokenOverride=typeof t==='string'&&t?t:null;}
 async function token(){
+ if(tokenOverride)return tokenOverride;
  const t=await get('apiToken',null);
  if(t?.access&&t.expires_at>Date.now())return t.access;
  const c=await get('apiClient',null);
@@ -73,7 +78,7 @@ export async function apiGet(path,params,raw){
  let r;
  for(const attempt of [1,2]){
   r=await send('GET',url,{Authorization:'Bearer '+await token(),Accept:raw?'*/*':'application/json'});
-  if(r.status===401&&attempt===1){const t=await get('apiToken',null);if(t)await chrome.storage.local.set({apiToken:{...t,expires_at:0}});continue;}
+  if(r.status===401&&attempt===1&&!tokenOverride){const t=await get('apiToken',null);if(t)await chrome.storage.local.set({apiToken:{...t,expires_at:0}});continue;}
   break;
  }
  if(r.status===200||r.status===202)return raw?new Uint8Array(await r.arrayBuffer()):r.json();

@@ -75,7 +75,7 @@ test('画面：freee から来た文字列を HTML として入れない（inner
  const src=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(src));
  assert.ok(!/fetch\(|XMLHttpRequest/.test(src),'画面は通信しない（取得は本体）');
- const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/status','write/undo']);
+ const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/status','write/testConnect','write/undo']);
  const bg=fs.readFileSync(path.join(ROOT,'extension/background.js'),'utf8');
  assert.ok(/api\/proposals/.test(bg)&&/事業所IDが一致しない/.test(bg));
 });

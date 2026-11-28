@@ -31,3 +31,5 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.checked td{background:rgba(114,228,192,.05)}
 .desc{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all;max-width:260px}
 .muted{color:var(--muted)}
+/* v4.6 段階2：開発用テスト事業所で試す */
+.card.test{border-color:rgba(255,207,138,.45);background:linear-gradient(180deg,rgba(255,207,138,.07),transparent 60%),var(--panel)}

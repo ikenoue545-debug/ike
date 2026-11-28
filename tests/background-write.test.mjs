@@ -17,7 +17,7 @@ const sent=[];
 globalThis.fetch=async(url,init={})=>{
  const u=new URL(url),m=init.method||'GET';let x;
  const j=(o,st=200)=>new Response(JSON.stringify(o),{status:st,headers:{'content-type':'application/json'}});
- if(m==='GET'&&/^\/api\/1\/companies\/1$/.test(u.pathname))return j({company:{id:1}});
+ if(m==='GET'&&/^\/api\/1\/companies\/1$/.test(u.pathname))return j({company:{id:1,display_name:'開発用テスト事業所'}});
  if(m==='GET'&&(x=u.pathname.match(/^\/api\/1\/wallet_txns\/(\d+)$/))){const t=FB.build().txns.find(t=>t.id===+x[1]);return j({wallet_txn:{...t,status:sent.includes(t.id)?2:t.status}});}
  if(m==='POST'&&(x=u.pathname.match(/^\/api\/1\/wallet_txns\/(\d+)\/create_deal$/))){sent.push(+x[1]);return j({deal_ids:[5000+sent.length]});}
  return j({},404);
@@ -32,8 +32,8 @@ const send=(msg,sender=PAGE)=>new Promise(res=>onMessage(msg,sender,res));
 const D=FB.build(),data={walletables:D.walletables,walletTxns:D.txns,deals:D.deals,accountItems:D.account_items,taxes:D.taxes,partners:D.partners,items:D.items,sections:D.sections,userMatchers:D.user_matchers};
 const proposals=PC.propose(data),M=PM.masterLists(data),rows=PM.build(proposals,data,data.walletables),by=Object.fromEntries(rows.map(r=>[r.description,r]));
 PM.setStatus(by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'],'checked',M,'架空 確認者');PM.setStatus(by['ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ'],'checked',M,'架空 確認者');PM.setStatus(by['ｱﾏｿﾞﾝ ﾃｽﾄ'],'hold',M);
-Object.assign(local,{consent:{at:'x'},apiCompany:{id:1,name:'架空事業所',fiscal_years:[]},
- proposalSet:{company:{id:1,name:'架空事業所'},from:'2024-11-01',to:'2026-11-29',at:new Date().toISOString(),calls:0,link:{},proposals,masters:{...data}},
+Object.assign(local,{consent:{at:'x'},apiCompany:{id:1,name:'開発用テスト事業所',fiscal_years:[]},
+ proposalSet:{company:{id:1,name:'開発用テスト事業所'},from:'2024-11-01',to:'2026-11-29',at:new Date().toISOString(),calls:0,link:{},proposals,masters:{...data}},
  proposalEdits:{1:PM.saved(rows)}});
 const TOKEN='good-token-'+'x'.repeat(20);
 
@@ -68,10 +68,37 @@ test('トークンを消すと登録できない。事業所IDが違えば何も
 
 test('途中で止まった登録（sending）・結果が分からない登録（unknown）の明細は、もう一度押しても送らない。処理中の印があれば断る',async()=>{
  const t=by['ｶｸｳｼｮｳﾃﾝ'];PM.setStatus(t,'checked',M,'架空 確認者');local.proposalEdits={1:PM.saved(rows)};
- local.writeLog=[{runId:'old',company:{id:1,name:'架空事業所'},at:'x',count:1,results:[{txnId:t.id,state:'sending'}]},...local.writeLog];
+ local.writeLog=[{runId:'old',company:{id:1,name:'開発用テスト事業所'},at:'x',count:1,results:[{txnId:t.id,state:'sending'}]},...local.writeLog];
  await send({type:'write/setToken',token:TOKEN,confirmId:'1'});
  const before=sent.length,r=await send({type:'write/register',confirmId:'1',txnIds:[t.id]});
  assert.equal(r.ok,false);assert.equal(sent.length,before);
  session.writeLock=Date.now();
  assert.match((await send({type:'write/register',confirmId:'1',txnIds:[t.id]})).reason,/途中です/);delete session.writeLock;
+});
+
+test('開発用テスト事業所で試す：貼ったトークンで事業所を確かめて session に置き、案づくりの事業所にする。名前が違えば断る',async()=>{
+ const keep={...local},keepS={...session};
+ try{
+  for(const k of Object.keys(session))delete session[k];delete local.apiCompany;
+  assert.match((await send({type:'write/testConnect',token:'short',confirmId:'1'})).reason,/形が違います/);
+  assert.match((await send({type:'write/testConnect',token:TOKEN,confirmId:'x'})).reason,/数字/);
+  const r=await send({type:'write/testConnect',token:TOKEN,confirmId:'1'});
+  assert.equal(r.ok,true,r.reason);assert.equal(r.company.name,'開発用テスト事業所');
+  assert.equal(session.writeToken.token,TOKEN);assert.equal(session.writeToken.test,true);assert.equal(local.apiCompany.id,1);
+  assert.ok(!JSON.stringify(local).includes(TOKEN),'トークンは local に置かない');
+  // 名前が違う事業所はつながない
+  for(const k of Object.keys(session))delete session[k];delete local.apiCompany;
+  const real=globalThis.fetch;globalThis.fetch=async(url,init)=>new URL(url).pathname==='/api/1/companies/1'?new Response(JSON.stringify({company:{id:1,display_name:'架空商事株式会社'}}),{status:200,headers:{'content-type':'application/json'}}):real(url,init);
+  try{const n=await send({type:'write/testConnect',token:TOKEN,confirmId:'1'});assert.equal(n.ok,false);assert.match(n.reason,/開発用テスト事業所」でだけ/);}finally{globalThis.fetch=real;}
+  assert.equal(session.writeToken,undefined);assert.equal(local.apiCompany,undefined);
+ }finally{Object.assign(local,keep);Object.assign(session,keepS);}
+});
+
+test('登録案の事業所が「開発用テスト事業所」でなければ、登録もトークンの受け取りもしない',async()=>{
+ const keep={apiCompany:local.apiCompany,proposalSet:local.proposalSet},before=sent.length;
+ try{
+  local.apiCompany={...local.apiCompany,name:'架空商事株式会社'};local.proposalSet={...local.proposalSet,company:{id:1,name:'架空商事株式会社'}};
+  for(const type of ['write/setToken','write/register'])assert.match((await send({type,confirmId:'1',token:TOKEN,txnIds:rows.map(r=>r.id)})).reason,/開発用テスト事業所」にだけ/,type);
+  assert.equal(sent.length,before);
+ }finally{Object.assign(local,keep);}
 });

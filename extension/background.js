@@ -96,10 +96,10 @@ async function apiMessage(msg){
    if(!/^[\x21-\x7e]{4,200}$/.test(id)||!/^[\x21-\x7e]{4,400}$/.test(sec))return {ok:false,reason:'Client ID と Client Secret を確かめてください'};
    await chrome.storage.local.set({apiClient:{client_id:id,client_secret:sec}});return {ok:true};
   }
-  if(msg.type==='api/forget'){await chrome.storage.local.remove(['apiClient','apiToken','apiJob','apiCompany',...PROPOSAL_KEYS,'proposalEdits']);return {ok:true};}
+  if(msg.type==='api/forget'){await chrome.storage.session.remove('writeToken');await chrome.storage.local.remove(['apiClient','apiToken','apiJob','apiCompany',...PROPOSAL_KEYS,'proposalEdits']);return {ok:true};}
   if(!await get('consent',null))return {ok:false,reason:'先に顧問先の了承を記録してください'};
   if(msg.type==='api/login'){await FA.login();return {ok:true};}
-  if(msg.type==='api/logout'){await chrome.storage.local.remove(['apiToken','apiCompany',...PROPOSAL_KEYS]);return {ok:true};}
+  if(msg.type==='api/logout'){await chrome.storage.session.remove('writeToken');await chrome.storage.local.remove(['apiToken','apiCompany',...PROPOSAL_KEYS]);return {ok:true};}
   if(msg.type==='api/companies'){
    // このログインで見られる事業所（＝このアプリが今つながっている事業所）。名前とIDだけ
    const list=await FA.companies();
@@ -155,10 +155,14 @@ async function expireProposals(){const p=await get('proposalSet',null);if(p&&!(D
 expireProposals();
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 async function runProposals(company){
+ // 開発用テスト事業所を貼ったトークンでつないだときは、そのトークンで読む（読み取りの許可リストのまま）
+ const wt=(await chrome.storage.session.get('writeToken')).writeToken;
+ const testToken=wt?.test&&wt.companyId===company.id&&FW.isTestCompany(company)?wt.token:null;
  const PC=globalThis.ReviewProposalCore,now=new Date(),to=ymd(now),from=ymd(new Date(now.getFullYear()-2,now.getMonth(),1));
  const setP=async j=>chrome.storage.local.set({proposalJob:j});
  await setP({state:'running',companyId:company.id,step:'準備',calls:0,at:now.toISOString()});
  try{
+  FA.useToken(testToken);
   const d=await FA.fetchBookkeeping({company,from,to},async step=>setP({state:'running',companyId:company.id,step,calls:FA.calls,at:now.toISOString()}));
   const proposals=PC.propose(d),link=PC.linkHistory(d.walletTxns,d.deals).stats;
   const masters={accountItems:d.accountItems,taxes:d.taxes,partners:d.partners,items:d.items,sections:d.sections,walletables:d.walletables};
@@ -166,7 +170,7 @@ async function runProposals(company){
   await setP({state:'done',companyId:company.id,step:'完了',calls:d.calls,count:proposals.length,at:new Date().toISOString()});
  }catch(e){
   await setP({state:'error',companyId:company.id,reason:e instanceof FA.Stop?e.message:'想定外のエラー（'+(e?.name||'Error')+'）',at:new Date().toISOString()});
- }
+ }finally{FA.useToken(null);}
 }
 
 /* ---------- v4.6 段階2（試作）：確認済みの案を freee に登録する（テスト事業所で試す） ---------- */
@@ -178,8 +182,20 @@ async function writeMessage(msg){
   const set=await get('proposalSet',null),d=await get('apiCompany',null);
   if(msg.type==='write/status'){const t=(await chrome.storage.session.get('writeToken')).writeToken;return {ok:true,hasToken:!!t?.token,tokenCompany:t?.companyId??null,log:await get('writeLog',[]),busy:writing};}
   if(msg.type==='write/forget'){await chrome.storage.session.remove('writeToken');return {ok:true};}
+  if(msg.type==='write/testConnect'){
+   // 開発用テスト事業所で試す：開発者ページのトークンで事業所を確かめ、読み取り（登録案づくり）にも同じトークンを使う。
+   // 読み取りは api.js の読み取りの許可リストのまま。トークンは storage.session だけに置き、apiToken（読み取り用の保存）には入れない
+   const token=String(msg.token||'').trim();if(!TOKEN_RE.test(token))return {ok:false,reason:'アクセストークンの形が違います（開発者ページの「クリップボードにコピー」で写してください）'};
+   const id=Number(String(msg.confirmId??'').trim());if(!Number.isSafeInteger(id)||id<=0)return {ok:false,reason:'事業所IDを数字で入れてください'};
+   let dd;try{FA.useToken(token);dd=await FA.companyDetail(id);}finally{FA.useToken(null);}
+   if(!FW.isTestCompany(dd))return {ok:false,reason:`段階2では「${FW.TEST_COMPANY_NAME}」でだけ試せます（この事業所は「${dd.name}」）`};
+   await chrome.storage.session.set({writeToken:{token,companyId:id,test:true,at:new Date().toISOString()}});
+   await chrome.storage.local.set({apiCompany:dd});
+   return {ok:true,company:{id:dd.id,name:dd.name}};
+  }
   if(!set||!d||set.company.id!==d.id)return {ok:false,reason:'先に登録案を作ってください（つないでいる事業所と登録案の事業所が違います）'};
   if(String(msg.confirmId??'').trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、何もしませんでした'};
+  if(!FW.isTestCompany(d))return {ok:false,reason:`段階2では「${FW.TEST_COMPANY_NAME}」にだけ登録できます`};
   if(msg.type==='write/setToken'){
    const token=String(msg.token||'').trim();if(!TOKEN_RE.test(token))return {ok:false,reason:'アクセストークンの形が違います'};
    await chrome.storage.session.set({writeToken:{token,companyId:d.id,at:new Date().toISOString()}});   // ブラウザを閉じると消える

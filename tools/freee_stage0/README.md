@@ -9,7 +9,14 @@
    - コールバックURL：`http://127.0.0.1:8765/callback`
    - 今の「読むだけ」のアプリとは**別**にする
 
-## 実行
+## 実行（いちばん簡単：アプリを作らない）
+テスト事業所を作ったあとの開発者ページ「開発用テスト事業所ID・アクセストークン」に出るアクセストークンをそのまま使えます（約6時間有効）。
+```
+python tools\freee_stage0\stage0.py --token --out C:\Users\ikeno\Downloads\stage0_result
+```
+アクセストークンを貼り付け → 事業所の ID・事業所名・「テスト事業所です」を入力。
+
+## 実行（段階0専用アプリを作った場合）
 ```
 cd C:\Users\ikeno\Downloads\ike-review
 python tools\freee_stage0\stage0.py --out C:\Users\ikeno\Downloads\stage0_result

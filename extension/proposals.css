@@ -33,3 +33,21 @@ tr.checked td{background:rgba(114,228,192,.05)}
 .muted{color:var(--muted)}
 /* v4.6 段階2：開発用テスト事業所で試す */
 .card.test{border-color:rgba(255,207,138,.45);background:linear-gradient(180deg,rgba(255,207,138,.07),transparent 60%),var(--panel)}
+
+/* 明るい画面（2026-11-29 池上さんの希望）。字は日本語の字形のフォントを先に並べる（中国語の字形にならないように） */
+:root{--bg:#f4f7fb;--panel:#ffffff;--line:#dbe3ee;--ink:#1c2535;--muted:#5b687d;--cyan:#0b7f8c;--mint:#16865a;--red:#c53d3d;--amber:#a15c00}
+body{font-family:"Yu Gothic UI","Yu Gothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","BIZ UDPGothic",Meiryo,"IPAPGothic",sans-serif;font-feature-settings:"palt";color:var(--ink);background:var(--bg)}
+.bg{background:radial-gradient(600px 300px at 90% -10%,rgba(11,127,140,.08),transparent 60%),linear-gradient(180deg,#ffffff,#f1f5fa)}
+.logo i{border-color:#fff}
+.safe{border-color:rgba(22,134,90,.4);background:#fff}
+.card,table{box-shadow:0 1px 2px rgba(28,37,53,.06),0 4px 14px rgba(28,37,53,.05)}
+.btn{color:#fff;background:linear-gradient(135deg,#0b7f8c,#16865a)}
+button{background:#fff}
+input,select{background:#fff;color:var(--ink)}
+th,td{border-bottom-color:#e8edf4}
+th{background:#f3f6fa;color:var(--muted)}
+.lv.high{background:rgba(22,134,90,.12)}.lv.mid{background:rgba(11,127,140,.10)}.lv.low{background:rgba(161,92,0,.10)}.lv.human{background:rgba(197,61,61,.10)}
+tr.checked td{background:rgba(22,134,90,.05)}
+.edited{outline:2px solid rgba(161,92,0,.55)}
+.desc{font-family:"Yu Gothic UI","Yu Gothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","BIZ UDPGothic",Meiryo,"IPAPGothic",sans-serif;font-size:12.5px}
+.card.test{border-color:rgba(161,92,0,.35);background:linear-gradient(180deg,rgba(161,92,0,.05),transparent 60%),#fff}

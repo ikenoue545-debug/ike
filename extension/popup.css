@@ -17,7 +17,7 @@ nav span.done{background:linear-gradient(90deg,var(--mint),var(--cyan))}
 nav span.now{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
 main{padding:0 16px 12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
-.eyebrow{font-size:10px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase;margin-bottom:4px}
+.eyebrow{font-size:10px;letter-spacing:.16em;color:var(--cyan);margin-bottom:4px}
 h1{font-size:18px;margin:0 0 6px;font-weight:700}
 p{margin:0 0 10px;color:var(--muted)}
 .btn{display:flex;width:100%;justify-content:center;align-items:center;gap:8px;border:0;border-radius:12px;padding:11px 14px;font:700 14px inherit;font-family:inherit;cursor:pointer;color:#05172a;background:linear-gradient(135deg,var(--cyan),var(--mint));box-shadow:0 6px 22px rgba(107,228,239,.28);transition:transform .12s,box-shadow .12s}
@@ -79,3 +79,27 @@ nav span{transition:background .45s cubic-bezier(.22,1,.36,1),box-shadow .45s}
 @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 input,select{transition:box-shadow .2s,border-color .2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 明るい画面（2026-11-29 池上さんの希望）。字は日本語の字形のフォントを先に並べる（中国語の字形にならないように） */
+:root{--bg:#f4f7fb;--panel:#ffffff;--panel2:#f7fafd;--line:#dbe3ee;--ink:#1c2535;--muted:#5b687d;--cyan:#0b7f8c;--mint:#16865a;--red:#c53d3d;--amber:#a15c00;--glow:0 0 0 3px rgba(11,127,140,.16)}
+body{font-family:"Yu Gothic UI","Yu Gothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","BIZ UDPGothic",Meiryo,"IPAPGothic",sans-serif;font-feature-settings:"palt";color:var(--ink);background:var(--bg)}
+.bg{background:radial-gradient(420px 260px at 90% -10%,rgba(11,127,140,.10),transparent 60%),radial-gradient(360px 300px at -10% 110%,rgba(22,134,90,.08),transparent 60%),linear-gradient(180deg,#ffffff,#f1f5fa)}
+.bg:after{background-image:none}
+.logo{box-shadow:0 2px 8px rgba(11,127,140,.25)}.logo i{border-color:#fff}
+.card,.tile{box-shadow:0 1px 2px rgba(28,37,53,.06),0 4px 14px rgba(28,37,53,.05);backdrop-filter:none}
+.btn{color:#fff;background:linear-gradient(135deg,#0b7f8c,#16865a);box-shadow:0 4px 14px rgba(11,127,140,.25)}
+.btn:hover{box-shadow:0 8px 20px rgba(11,127,140,.3)}
+.btn:disabled{filter:grayscale(.6);opacity:.55}
+.tile .ic{background:rgba(11,127,140,.10)}
+.tag{background:rgba(22,134,90,.10);border-color:rgba(22,134,90,.3)}
+.tag.warn{background:rgba(161,92,0,.08);border-color:rgba(161,92,0,.3)}
+input[type=text],input[type=password],input[type=date],select{background:#fff;color:var(--ink)}
+.code{background:#f3f6fa}
+.chip{background:#fff}.chip:has(input:checked){background:rgba(11,127,140,.08);box-shadow:none}
+.avatar{background:linear-gradient(135deg,#e3f1f3,#d6ebe3);color:var(--cyan)}
+nav span{background:#e3e9f1}nav span.now{box-shadow:0 0 0 2px rgba(11,127,140,.18)}
+.file{background:#fff}
+.file .k{background:rgba(11,127,140,.10)}
+.done-ic{color:#fff;box-shadow:0 6px 20px rgba(22,134,90,.3)}
+.note{background:rgba(161,92,0,.06)}
+.dot{box-shadow:none}.on .dot{box-shadow:none}

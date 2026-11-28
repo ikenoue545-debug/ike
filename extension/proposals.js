@@ -84,7 +84,7 @@ function viewList(v,job){
    E('button',{id:'drop',textContent:'取得結果を消す',title:'この PC に置いた明細の写しを消します（直しは ID と状態だけなので残ります）',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
    sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める']]),
    sel('status',[['all','状態：すべて'],['open','未確認'],['checked','確認済み'],['hold','保留']])),
-  E('p',{className:'muted',textContent:'「低」と「人が決める」はまとめて確認できません。1件ずつ見てください。確認済みの案を freee に登録する機能（段階2）はまだありません。'}),
+  E('p',{className:'muted',textContent:'「低」と「人が決める」はまとめて確認できません。1件ずつ見てください。'}),
   job?.state==='running'?E('p',{},`読み取り中：${job.step}`):null,errBox(flash)));
  const list=rows.filter(r=>(filter.level==='all'||r.level===filter.level)&&(filter.status==='all'||r.status===filter.status));
  v.append(E('table',{id:'list'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（直せます）','理由','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl))));

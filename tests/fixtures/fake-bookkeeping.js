@@ -1,0 +1,60 @@
+// v4.6 段階1のテスト用：架空の freee の応答（明細・取引・口座・マスタ・自動登録ルール）。形は freee 公開スキーマ（v2020_06_15）に合わせる。
+// 本物のデータは含まない。名前はすべて「架空」。
+'use strict';
+const CID=1;
+function build(){
+ const walletables=[{id:11,name:'架空銀行 普通',type:'bank_account',bank_id:1},{id:12,name:'架空カード',type:'credit_card',bank_id:2}];
+ const txns=[],deals=[];let tid=1,did=1;
+ const pair=(wid,wtype,date,amount,desc,acct,tax,partner)=>{
+  txns.push({id:tid++,company_id:CID,date,amount,due_amount:0,balance:null,entry_side:'expense',walletable_type:wtype,walletable_id:wid,description:desc,status:2,rule_matched:false});
+  deals.push({id:did++,company_id:CID,issue_date:date,due_date:null,amount,due_amount:0,type:'expense',partner_id:partner,partner_code:null,ref_number:null,status:'settled',deal_origin_name:'手動',
+   details:[{id:did*10,account_item_id:acct,tax_code:tax,partner_id:partner,item_id:null,section_id:null,tag_ids:[],amount,vat:Math.floor(amount/11),description:'',entry_side:'debit'}],
+   payments:[{id:did*10+1,date,from_walletable_type:wtype,from_walletable_id:wid,amount}],receipts:[]});
+ };
+ // 2025-01〜2026-11：毎月の家賃・通信費（銀行）と、2つの店（カード）。銀行の明細は 101 件を超えてページ送りが起きる
+ for(let y=2025;y<=2026;y++)for(let m=1;m<=12;m++){
+  if(y===2026&&m===12)break;const mm=String(m).padStart(2,'0');
+  pair(11,'bank_account',`${y}-${mm}-05`,5500,`ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ`,201,136,301);
+  pair(11,'bank_account',`${y}-${mm}-27`,110000,'ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ',202,136,302);
+  for(let k=1;k<=3;k++)pair(11,'bank_account',`${y}-${mm}-1${k}`,300+k,`ﾌﾘｺﾐﾃｽｳﾘﾖｳ`,203,136,null);
+  pair(12,'credit_card',`${y}-${mm}-15`,1000+m,'ｶｸｳｼｮｳﾃﾝ',204,136,303);
+ }
+ // 2026-12：未処理の明細
+ const open=(wid,wtype,date,amount,desc,side='expense')=>txns.push({id:tid++,company_id:CID,date,amount,due_amount:amount,balance:null,entry_side:side,walletable_type:wtype,walletable_id:wid,description:desc,status:1,rule_matched:false});
+ open(11,'bank_account','2026-12-05',5500,'ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ');
+ open(11,'bank_account','2026-12-27',110000,'ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ');
+ open(12,'credit_card','2026-12-15',1290,'ｶｸｳｼｮｳﾃﾝ');
+ open(11,'bank_account','2026-12-25',250000,'ｷﾕｳﾖ ｶｸｳ');
+ open(11,'bank_account','2026-12-20',33000,'ｱﾏｿﾞﾝ ﾃｽﾄ');
+ return {
+  walletables,txns,deals,
+  account_items:[{id:201,name:'通信費',available:true},{id:202,name:'地代家賃',available:true},{id:203,name:'支払手数料',available:true},{id:204,name:'消耗品費',available:true}],
+  taxes:[{code:136,name:'purchase_with_tax_10',name_ja:'課対仕入10%',available:true},{code:21,name:'non_taxable',name_ja:'対象外',available:true}],
+  partners:[{id:301,company_id:CID,name:'架空通信株式会社',available:true},{id:302,company_id:CID,name:'架空不動産',available:true},{id:303,company_id:CID,name:'架空商店',available:true}],
+  items:[],sections:[{id:401,company_id:CID,name:'架空部門',available:true}],
+  user_matchers:[{id:501,description:'ｱﾏｿﾞﾝ',condition:0,entry_side_str:'expense',act:1,account_item_name:'消耗品費',tax_name:'課対仕入10%'}],
+ };
+}
+let DATA=null;
+const page=(list,q,max)=>{const limit=Math.min(+(q.get('limit')||20),max),offset=+(q.get('offset')||0);return list.slice(offset,offset+limit);};
+/** path（/api/1/… 以降）と URLSearchParams から、応答の JSON を返す。対象外なら null */
+function respond(path,q){
+ const D=DATA||(DATA=build());
+ if(+q.get('company_id')!==CID&&!/^\/api\/1\/taxes\/companies\/\d+$/.test(path))return {status:400,body:{status_code:400,errors:[{type:'status',messages:['事業所IDが違います']}]}};
+ const ok=body=>({status:200,body});
+ switch(path){
+  case '/api/1/walletables':return ok({walletables:D.walletables,meta:{up_to_date:true}});
+  case '/api/1/wallet_txns':{
+   const t=q.get('walletable_type'),w=+q.get('walletable_id'),s=q.get('start_date'),e=q.get('end_date');
+   return ok({wallet_txns:page(D.txns.filter(x=>(!t||x.walletable_type===t&&x.walletable_id===w)&&(!s||x.date>=s)&&(!e||x.date<=e)),q,100)});}
+  case '/api/1/deals':{const s=q.get('start_issue_date'),e=q.get('end_issue_date');const l=D.deals.filter(x=>(!s||x.issue_date>=s)&&(!e||x.issue_date<=e));return ok({deals:page(l,q,100),meta:{total_count:l.length}});}
+  case '/api/1/account_items':return ok({account_items:D.account_items});
+  case '/api/1/partners':return ok({partners:page(D.partners,q,3000)});
+  case '/api/1/items':return ok({items:page(D.items,q,3000)});
+  case '/api/1/sections':return ok({sections:D.sections});
+  case '/api/1/user_matchers':return ok({data:page(D.user_matchers,q,100)});
+ }
+ const m=path.match(/^\/api\/1\/taxes\/companies\/(\d+)$/);if(m)return +m[1]===CID?ok({taxes:D.taxes}):{status:404,body:{}};
+ return null;
+}
+module.exports={respond,build,CID};

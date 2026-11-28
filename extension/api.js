@@ -6,7 +6,9 @@
 import './convert.js';
 const CV=globalThis.JikeikaConvert;
 export const API='https://api.freee.co.jp',AUTH='https://accounts.secure.freee.co.jp';
-const ALLOWED_GET=[/^\/api\/1\/companies$/,/^\/api\/1\/companies\/\d+$/,/^\/api\/1\/journals$/,/^\/api\/1\/journals\/reports\/\d+\/status$/,/^\/api\/1\/journals\/reports\/\d+\/download$/,/^\/api\/1\/reports\/trial_bs$/,/^\/api\/1\/reports\/trial_pl$/];
+const ALLOWED_GET=[/^\/api\/1\/companies$/,/^\/api\/1\/companies\/\d+$/,/^\/api\/1\/journals$/,/^\/api\/1\/journals\/reports\/\d+\/status$/,/^\/api\/1\/journals\/reports\/\d+\/download$/,/^\/api\/1\/reports\/trial_bs$/,/^\/api\/1\/reports\/trial_pl$/,
+ // v4.6 段階1（登録案）：明細・取引・口座・マスタ・自動登録ルールの一覧だけ。個別取得（{id} 付き）は足さない
+ /^\/api\/1\/walletables$/,/^\/api\/1\/wallet_txns$/,/^\/api\/1\/deals$/,/^\/api\/1\/account_items$/,/^\/api\/1\/taxes\/companies\/\d+$/,/^\/api\/1\/partners$/,/^\/api\/1\/items$/,/^\/api\/1\/sections$/,/^\/api\/1\/user_matchers$/];
 const MIN_INTERVAL=1000,MAX_429=5,MAX_5XX=2;
 export class Stop extends Error{}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -92,6 +94,45 @@ export async function companyDetail(id){
  const name=plain(d.display_name||d.name||'').trim();
  if(!name)throw new Stop('事業所名を取得できませんでした（取り違え防止のため、名前のない事業所は取得しません）');
  return {id,name,fiscal_years:d.fiscal_years||[]};
+}
+/* ---------- v4.6 段階1：登録案のための読み取り（freee には書かない） ----------
+   応答の項目名は変えずに返す（文字列だけ制御文字を除く）。形はスキーマ（freee-api-schema v2020_06_15）に合わせる：
+   口座は type／自動登録ルールの配列は data／sections・account_items・taxes はページ送りなし */
+const cleanValue=v=>typeof v==='string'?plain(v):Array.isArray(v)?v.map(cleanValue):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,cleanValue(x)])):v;
+const MAX_PAGES=200,WALLET_TYPES=['bank_account','credit_card','wallet'];
+export async function fetchBookkeeping({company,from,to},progress=async()=>{}){
+ calls=0;const cid=company?.id;
+ if(!Number.isSafeInteger(cid)||!/^\d{4}-\d{2}-\d{2}$/.test(from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(to||'')||from>to)throw new Stop('事業所または取得期間の指定が正しくありません');
+ const rows=(resp,key,label)=>{
+  if(resp&&resp.company_id!==undefined&&resp.company_id!==cid)throw new Stop(`${label}の応答が、指定した事業所と違うため止めました`);
+  const a=resp?.[key];if(!Array.isArray(a))throw new Stop(`${label}の応答の形が想定と違うため止めました`);
+  for(const x of a)if(x&&x.company_id!==undefined&&x.company_id!==cid)throw new Stop(`${label}の応答に、指定した事業所と違うものが含まれていたため止めました`);
+  return a.map(cleanValue);
+ };
+ const one=async(label,path,key,params={})=>{await progress(label);return rows(await apiGet(path,{company_id:cid,...params}),key,label);};
+ const pages=async(label,path,key,params,limit)=>{
+  const all=[];
+  for(let i=0;i<MAX_PAGES;i++){
+   await progress(`${label}（${i+1}ページ目）`);
+   const a=rows(await apiGet(path,{company_id:cid,...params,limit,offset:i*limit}),key,label);all.push(...a);
+   if(a.length<limit)return all;
+  }
+  throw new Stop(`${label}が多すぎるため止めました（${MAX_PAGES*limit}件まで）。期間を短くしてください`);
+ };
+ const walletables=await one('口座','/api/1/walletables','walletables');
+ const walletTxns=[];
+ for(const w of walletables){
+  if(!WALLET_TYPES.includes(w?.type)||!Number.isSafeInteger(w?.id))throw new Stop('口座の応答の形が想定と違うため止めました');
+  walletTxns.push(...await pages(`明細（${w.name||w.id}）`,'/api/1/wallet_txns','wallet_txns',{walletable_type:w.type,walletable_id:w.id,start_date:from,end_date:to},100));
+ }
+ const deals=await pages('取引','/api/1/deals','deals',{start_issue_date:from,end_issue_date:to},100);
+ const accountItems=await one('勘定科目','/api/1/account_items','account_items');
+ const taxes=await one('税区分',`/api/1/taxes/companies/${cid}`,'taxes');
+ const partners=await pages('取引先','/api/1/partners','partners',{},1000);
+ const items=await pages('品目','/api/1/items','items',{},1000);
+ const sections=await one('部門','/api/1/sections','sections');
+ const userMatchers=await pages('自動登録ルール','/api/1/user_matchers','data',{active:'all'},100);
+ return {walletables,walletTxns,deals,accountItems,taxes,partners,items,sections,userMatchers,calls};
 }
 export function fiscalRange(company,year){
  const fys=[...company.fiscal_years].sort((a,b)=>a.start_date<b.start_date?-1:1);

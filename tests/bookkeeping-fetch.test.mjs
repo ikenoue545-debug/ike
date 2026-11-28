@@ -40,7 +40,8 @@ test('取得：口座ごとの明細・取引・マスタ・自動登録ルー�
 test('取得した形のまま登録案が作れる（取得と中身の形が合っている）',async()=>{
  const d=await A.fetchBookkeeping({company,from:'2025-01-01',to:'2026-12-31'});
  const r=P.propose(d),by=Object.fromEntries(r.map(x=>[x.txn.description,x]));
- assert.equal(r.length,5);
+ assert.equal(r.length,8);
+ assert.equal(by['ｶｸｳｺｰﾋｰ'].level,'mid');assert.equal(by['ｶｸｳﾂｳｼﾝ ｵﾌﾟｼｮﾝ'].level,'low');assert.equal(by['ｶｸｳｾﾐﾅｰ ｻﾝｶﾋ'].level,'human');
  assert.equal(by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'].level,'high');assert.equal(by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'].names.account,'通信費');
  assert.equal(by['ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ'].names.partner,'架空不動産');
  assert.equal(by['ｶｸｳｼｮｳﾃﾝ'].level,'high');

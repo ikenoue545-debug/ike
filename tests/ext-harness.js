@@ -18,14 +18,14 @@ const apiLog=[];
 function fakeApi(req,rsp,u,q){
  const j=(o,st=200)=>{rsp.writeHead(st,{'content-type':'application/json'});rsp.end(JSON.stringify(o));};
  apiLog.push(req.method+' '+u+(q.toString()?'?'+q:''));
+ // v4.6 段階1：明細・取引・マスタ（架空。tests/fixtures/fake-bookkeeping.js）。Python の架空 API より先に見る
+ if(req.method==='GET'&&u.startsWith('/fapi/')){const b=require('./fixtures/fake-bookkeeping').respond(u.replace(/^\/fapi/,''),q);if(b)return j(b.body,b.status);}
  const F=fake();
  if(u==='/fauth/public_api/authorize'){const r=new URL(q.get('redirect_uri'));r.searchParams.set('code','fake-code-'+q.get('code_challenge').slice(0,8));r.searchParams.set('state',q.get('state'));rsp.writeHead(302,{location:r.toString()});return rsp.end();}
  if(u==='/fauth/public_api/token'&&req.method==='POST')return j({access_token:'fake_access_'+'A'.repeat(30),refresh_token:'fake_refresh_'+'B'.repeat(30),expires_in:21600,scope:'read'});
  if(req.method!=='GET')return j({},405);
  if(u==='/fapi/api/1/companies')return j({companies:[{id:1,display_name:F.company.display_name,role:'read_only'}]});
  if(u==='/fapi/api/1/companies/1')return j({company:F.company});
- // v4.6 段階1：明細・取引・マスタ（架空。tests/fixtures/fake-bookkeeping.js）
- {const b=require('./fixtures/fake-bookkeeping').respond(u.replace(/^\/fapi/,''),q);if(b)return j(b.body,b.status);}
  if(u==='/fapi/api/1/journals')return j({journals:{id:Number(q.get('start_date').slice(0,4)),company_id:1}},202);
  let m=u.match(/^\/fapi\/api\/1\/journals\/reports\/(\d+)\/(status|download)$/);
  if(m){const y=m[1];if(m[2]==='status')return j({journals:{id:+y,company_id:1,status:'uploaded',start_date:y+'-01-01',end_date:y+'-12-31'}});rsp.writeHead(200,{'content-type':'text/csv'});return rsp.end(F.journals[y]);}

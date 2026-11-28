@@ -4,7 +4,9 @@
    - 通信は、そのCSVをもう一度読む1回だけ（freee のドメインのみ）。外部への送信はしない。 */
 import './classify.js';
 import * as FA from './api.js';
-import './proposal-core.js';   // v4.6 段階1：登録案の中身（src/v46/proposal-core.js と同じ。テストで同じことを確かめる）
+import './proposal-core.js';
+import './proposals-model.js';   // v4.6 段階2：登録する行は、保存された「確認済み」から本体が組み立てる（画面から届いた中身は信じない）
+import * as FW from './write-api.js';   // v4.6 段階1：登録案の中身（src/v46/proposal-core.js と同じ。テストで同じことを確かめる）
 const C=globalThis.JikeikaClassify;
 const MAX_BYTES=12*1024*1024,KEEP=30,KEEP_DAYS=7;
 const hostPatterns=()=>(chrome.runtime.getManifest().host_permissions||[]).map(p=>{const m=p.match(/^(https?):\/\/(\*\.)?([^/*]+)\/\*$/);return m&&{scheme:m[1],any:!!m[2],host:m[3]};}).filter(Boolean);
@@ -75,6 +77,7 @@ chrome.runtime.onMessage.addListener((msg,sender,send)=>{
   // freee の API を動かす操作は、拡張機能のページ（ポップアップ・登録案の画面）からだけ受け付ける。
   // file:// のページで動く content-app.js も同じ拡張機能の ID で送れるため、送り元のURLで分ける
   if(typeof msg?.type==='string'&&msg.type.startsWith('api/'))return send(fromExtensionPage(sender)?await apiMessage(msg):{ok:false,reason:'この操作は拡張機能の画面からだけできます'});
+  if(typeof msg?.type==='string'&&msg.type.startsWith('write/'))return send(fromExtensionPage(sender)?await writeMessage(msg):{ok:false,reason:'この操作は拡張機能の画面からだけできます'});
   if(msg?.type==='items/refresh'){await setItems(await get('items',[]));return send({ok:true});}
   send({ok:false});
  })();
@@ -164,4 +167,54 @@ async function runProposals(company){
  }catch(e){
   await setP({state:'error',companyId:company.id,reason:e instanceof FA.Stop?e.message:'想定外のエラー（'+(e?.name||'Error')+'）',at:new Date().toISOString()});
  }
+}
+
+/* ---------- v4.6 段階2（試作）：確認済みの案を freee に登録する（テスト事業所で試す） ---------- */
+const TOKEN_RE=/^[A-Za-z0-9._~+\/=-]{20,4096}$/;
+let writing=false;
+async function writeMessage(msg){
+ try{
+  if(!await get('consent',null))return {ok:false,reason:'先に顧問先の了承を記録してください'};
+  const set=await get('proposalSet',null),d=await get('apiCompany',null);
+  if(msg.type==='write/status'){const t=(await chrome.storage.session.get('writeToken')).writeToken;return {ok:true,hasToken:!!t?.token,tokenCompany:t?.companyId??null,log:await get('writeLog',[]),busy:writing};}
+  if(msg.type==='write/forget'){await chrome.storage.session.remove('writeToken');return {ok:true};}
+  if(!set||!d||set.company.id!==d.id)return {ok:false,reason:'先に登録案を作ってください（つないでいる事業所と登録案の事業所が違います）'};
+  if(String(msg.confirmId??'').trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、何もしませんでした'};
+  if(msg.type==='write/setToken'){
+   const token=String(msg.token||'').trim();if(!TOKEN_RE.test(token))return {ok:false,reason:'アクセストークンの形が違います'};
+   await chrome.storage.session.set({writeToken:{token,companyId:d.id,at:new Date().toISOString()}});   // ブラウザを閉じると消える
+   return {ok:true};
+  }
+  const tk=(await chrome.storage.session.get('writeToken')).writeToken;
+  if(!tk?.token||tk.companyId!==d.id)return {ok:false,reason:'この事業所の書き込み用のトークンが入っていません'};
+  // 二重押し・service worker の再起動に備え、処理中の印を session にも置く（10分で切れる）
+  const lock=(await chrome.storage.session.get('writeLock')).writeLock;
+  if(writing||lock&&Date.now()-lock<10*60e3)return {ok:false,reason:'登録・取り消しの途中です（止まったままなら10分後にやり直せます）'};
+  writing=true;await chrome.storage.session.set({writeLock:Date.now()});
+  try{
+   const log=await get('writeLog',[]);
+   const save=async entry=>{const l=(await get('writeLog',[])).filter(x=>x.runId!==entry.runId);l.unshift(entry);await chrome.storage.local.set({writeLog:l.slice(0,50)});};
+   if(msg.type==='write/register'){
+    const PM=globalThis.ProposalsModel,M=PM.masterLists(set.masters),rows=PM.build(set.proposals,set.masters,set.masters.walletables);
+    PM.restore(rows,(await get('proposalEdits',{}))[d.id],M);
+    // 登録済み（done）と、結果が分からないもの（sending・unknown：途中で止まった・通信が切れた）は送らない。後者は freee の画面で人が確かめる
+    const want=new Set((msg.txnIds||[]).map(Number)),done=new Set(log.filter(e=>e.company.id===d.id).flatMap(e=>e.results.filter(r=>['done','sending','unknown'].includes(r.state)&&!e.undone?.some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.txnId)));
+    const pick=rows.filter(r=>r.status==='checked'&&want.has(r.id)&&!done.has(r.id)&&!PM.cannotCheck(r,M));
+    if(!pick.length)return {ok:false,reason:'登録できる「確認済み」の明細がありません（登録済みのものは除いています）'};
+    const byId=new Map(set.proposals.map(p=>[p.txn.id,p.txn]));
+    const plan={company:{id:d.id,name:d.name},by:pick[0].by||null,items:pick.map(r=>{const t=byId.get(r.id);return {txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};})};
+    const runId=Date.now().toString(36),entry={runId,company:plan.company,at:new Date().toISOString(),by:plan.by,count:plan.items.length,results:[]};
+    const r=await FW.register({token:tk.token,plan,runId,onStep:async res=>{entry.results=res.map(x=>({...x}));await save(entry);}});
+    entry.results=r.results;await save(entry);
+    return {ok:true,runId,results:r.results};
+   }
+   if(msg.type==='write/undo'){
+    const entry=log.find(e=>e.runId===msg.runId&&e.company.id===d.id);if(!entry)return {ok:false,reason:'その登録の記録が見つかりません'};
+    entry.undone=await FW.undo({token:tk.token,company:entry.company,results:entry.results,onStep:async o=>{entry.undone=o.map(x=>({...x}));await save(entry);}});
+    entry.undoneAt=new Date().toISOString();await save(entry);
+    return {ok:true,undone:entry.undone};
+   }
+  }finally{writing=false;await chrome.storage.session.remove('writeLock');}
+  return {ok:false,reason:'不明な操作です'};
+ }catch(e){return {ok:false,reason:e instanceof FW.Stop||e instanceof FA.Stop?e.message:'想定外のエラー（'+(e?.name||'Error')+'）'};}
 }

@@ -8,7 +8,7 @@ const $=s=>document.querySelector(s);
 const E=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return e;};
 const get=async(k,d)=>(await chrome.storage.local.get(k))[k]??d;
 const yen=v=>Number(v).toLocaleString('ja-JP')+'円';
-let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0;
+let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='';
 
 async function load(){
  set=await get('proposalSet',null);reviewer=await get('reviewer','');
@@ -53,7 +53,7 @@ function rowEl(r){
   E('td',{},E('span',{className:'lv '+r.level,textContent:PM.LEVEL[r.level]})),
   E('td',{},...fields.map(f=>E('div',{},E('span',{className:'muted',textContent:PM.LABEL[f]+' '}),selectFor(r,f)))),
   E('td',{},why),
-  E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')}),
+  E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')+(wst&&registered().has(r.id)?'・freee に登録済み':'')}),
    E('div',{className:'row'},r.status!=='checked'?act('確認','checked'):null,r.status!=='hold'?act('保留','hold'):null,r.status!=='open'?act('戻す','open'):null)));
 }
 
@@ -78,7 +78,36 @@ function viewList(v,job){
  const list=rows.filter(r=>(filter.level==='all'||r.level===filter.level)&&(filter.status==='all'||r.status===filter.status));
  v.append(E('table',{id:'list'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（直せます）','理由','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl))));
  if(!list.length)v.append(E('p',{className:'muted',textContent:'条件に合う明細はありません'}));
+ viewWrite(v);
 }
+
+/* ---------- 段階2（試作）：確認済みを freee に登録する（テスト事業所で試す）。送るのは本体（background）。ここは頼むだけ ---------- */
+const registered=()=>new Set((wst?.log||[]).filter(e=>e.company.id===set.company.id).flatMap(e=>e.results.filter(r=>['done','sending','unknown'].includes(r.state)&&!(e.undone||[]).some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.txnId)));
+function viewWrite(v){
+ if(!wst)return;
+ const reg=registered(),ready=rows.filter(r=>r.status==='checked'&&!reg.has(r.id)&&!PM.cannotCheck(r,M)),total=ready.reduce((s,r)=>s+r.amount,0);
+ const cid=E('input',{id:'wConfirm',placeholder:'事業所ID',size:10}),tok=E('input',{id:'wToken',type:'password',placeholder:'書き込み用のアクセストークン',size:28,autocomplete:'off'});
+ const S={done:'登録した',skipped:'送らなかった',failed:'失敗',unknown:'要確認',sending:'途中で止まった（要確認：freee の画面で確かめてください）',undone:'取り消した'};
+ v.append(E('div',{className:'card',id:'write'},
+  E('h1',{},'freee に登録する（試作・開発用テスト事業所で試してください）'),
+  E('p',{},'「確認済み」の明細を、freee の「明細から取引を登録」で1件ずつ登録します（明細は消込済みになります）。送る直前に明細を読み直し、未処理でなかったり日付・金額が変わっていれば送りません。取り消しは「消込を外す」で、freee が取引を消します。'),
+  wst.hasToken?E('div',{className:'row'},E('span',{className:'st checked',textContent:`書き込み用のトークン：入っています（事業所ID ${wst.tokenCompany}。ブラウザを閉じると消えます）`}),E('button',{id:'wForget',textContent:'トークンを消す',onclick:async()=>{await chrome.runtime.sendMessage({type:'write/forget'});await loadWrite();render();}}))
+   :E('div',{className:'row'},tok,E('button',{id:'wSetToken',textContent:'トークンを入れる',onclick:async()=>{const r=await chrome.runtime.sendMessage({type:'write/setToken',token:tok.value,confirmId:cid.value});tok.value='';wflash=r?.ok?'':r?.reason;await loadWrite();render();}})),
+  E('div',{className:'row'},cid,
+   E('button',{className:'btn',id:'wRegister',disabled:!ready.length||!wst.hasToken||wst.busy,textContent:`確認済みの ${ready.length}件（${yen(total)}）を登録する`,onclick:async e=>{
+    if(!confirm(`${set.company.name}（事業所ID ${set.company.id}）に、${ready.length}件・合計${yen(total)}の取引を登録します。よろしいですか？`))return;
+    e.target.disabled=true;wflash='登録しています…';render();
+    const r=await chrome.runtime.sendMessage({type:'write/register',confirmId:cid.value,txnIds:ready.map(x=>x.id)});wflash=r?.ok?'':r?.reason;await loadWrite();render();}})),
+  errBox(wflash),
+  ...(wst.log||[]).filter(e=>e.company.id===set.company.id).map(e=>{
+   const c=k=>e.results.filter(r=>r.state===k).length,u=(e.undone||[]).filter(x=>x.state==='undone').length;
+   return E('div',{className:'card'},E('div',{className:'row'},E('b',{textContent:`${new Date(e.at).toLocaleString('ja-JP')}　${e.count}件`}),
+     E('span',{className:'muted',textContent:`登録 ${c('done')}・送らなかった ${c('skipped')}・失敗 ${c('failed')}・要確認 ${c('unknown')}${u?`・取り消し ${u}`:''}${e.by?`・確認：${e.by}`:''}`}),
+     c('done')>u?E('button',{textContent:'この登録を取り消す',onclick:async()=>{if(!confirm('この登録で作った取引の消込を外し、取引を消します（人が直した取引は消しません）。よろしいですか？'))return;const r=await chrome.runtime.sendMessage({type:'write/undo',runId:e.runId,confirmId:String(set.company.id)});wflash=r?.ok?'':r?.reason;await loadWrite();render();}}):null),
+    E('ul',{className:'why'},...e.results.filter(r=>r.state!=='done').map(r=>E('li',{textContent:`明細 ${r.txnId}：${S[r.state]||r.state} ${r.reason||''}`})),...(e.undone||[]).filter(x=>x.state!=='undone').map(x=>E('li',{textContent:`取り消し 明細 ${x.txnId}：${S[x.state]||x.state} ${x.reason||''}`}))));
+  })));
+}
+async function loadWrite(){wst=await chrome.runtime.sendMessage({type:'write/status'});if(!wst?.ok)wst=null;}
 
 async function render(){
  const v=$('#view'),job=await get('proposalJob',null),y=window.scrollY;v.replaceChildren();
@@ -86,4 +115,4 @@ async function render(){
  window.scrollTo(0,y);
 }
 chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet){await load();render();}else if(ch.proposalJob)render();});
-load().then(render);
+load().then(loadWrite).then(render);

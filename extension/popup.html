@@ -1,14 +1,12 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>自計化レビュー 受け渡し</title><link rel="stylesheet" href="popup.css"></head>
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>Review Link</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-<header><strong>自計化レビュー 受け渡し（試作）</strong><span id="state"></span></header>
-<section id="consentBox"></section>
-<section id="apiBox"><h2>freee から直接読む（公式API）</h2><div id="api"></div></section>
-<section>
- <h2>freee で出力したCSV</h2>
- <p class="hint">freee でCSVを出力すると、ここに並びます。「レビューへ送る」を押すと、自計化レビューの受信トレイで内容を確かめられます。</p>
- <div id="list"></div>
- <div id="send"><button id="sendBtn">選んだ資料をレビューへ送る</button><div id="sendMsg"></div></div>
-</section>
-<section><h2>取得の記録</h2><div id="log"></div></section>
-<script src="classify.js"></script><script src="popup.js"></script><script src="popup-api.js"></script>
+<div class="bg"></div>
+<header>
+ <div class="brand"><span class="logo"><i></i></span><div><b>Review Link</b><small>freee → 自計化レビュー</small></div></div>
+ <button id="state" class="pill" title="設定と記録"><span class="dot"></span><span id="stateText"></span></button>
+</header>
+<nav id="steps"></nav>
+<main id="view"></main>
+<footer id="foot"></footer>
+<script src="popup.js"></script>
 </body></html>

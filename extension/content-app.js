@@ -4,13 +4,15 @@
 let ready=false;
 function banner(ob){
  let b=document.getElementById('jikeika-ext-banner');
- if(!b){b=document.createElement('div');b.id='jikeika-ext-banner';b.style.cssText='position:fixed;right:16px;top:16px;z-index:2147483646;max-width:420px;background:#fff;border:2px solid #2d6cdf;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:14px 16px;font:14px sans-serif;color:#222';document.documentElement.appendChild(b);}
+ if(!b){b=document.createElement('div');b.id='jikeika-ext-banner';b.style.cssText='position:fixed;right:18px;top:18px;z-index:2147483646;width:360px;background:linear-gradient(160deg,rgba(17,31,56,.96),rgba(7,13,26,.96));border:1px solid rgba(107,228,239,.4);border-radius:18px;box-shadow:0 0 0 1px rgba(107,228,239,.15),0 18px 50px rgba(0,0,0,.45),0 0 30px rgba(107,228,239,.18);padding:16px 18px;font:13px/1.55 Inter,"Noto Sans JP",sans-serif;color:#eaf1fc;backdrop-filter:blur(10px)';document.documentElement.appendChild(b);}
  b.replaceChildren();
- const t=document.createElement('div');t.style.cssText='font-weight:700;margin-bottom:6px';t.textContent=`拡張機能から資料が届いています（${ob.items.length}ファイル）`;
- const p=document.createElement('div');p.style.cssText='margin-bottom:10px';p.textContent=`freee の事業所：${ob.company}`;
- const msg=document.createElement('div');msg.id='jikeika-ext-msg';msg.style.cssText='color:#b00020;margin-bottom:8px;white-space:pre-wrap';
- const go=document.createElement('button');go.textContent='受信トレイで確認';go.style.cssText='background:#2d6cdf;color:#fff;border:0;border-radius:6px;padding:7px 14px;font-weight:700;cursor:pointer;margin-right:8px';
- const later=document.createElement('button');later.textContent='あとで';later.style.cssText='background:#eee;border:0;border-radius:6px;padding:7px 14px;cursor:pointer';
+ const eb=document.createElement('div');eb.style.cssText='font-size:10px;letter-spacing:.16em;color:#6be4ef;margin-bottom:4px';eb.textContent='REVIEW LINK · 受信';
+ const t=document.createElement('div');t.style.cssText='font-weight:700;font-size:16px;margin-bottom:4px';t.textContent=`資料が届いています（${ob.items.length}ファイル）`;
+ const p=document.createElement('div');p.style.cssText='color:#93a3bd;margin-bottom:12px';p.textContent=`freee の事業所：${ob.company}`;
+ const msg=document.createElement('div');msg.id='jikeika-ext-msg';msg.style.cssText='color:#ff9fab;margin-bottom:8px;white-space:pre-wrap';
+ const row=document.createElement('div');row.style.cssText='display:flex;gap:8px';
+ const go=document.createElement('button');go.textContent='受信トレイで確認';go.style.cssText='flex:1;background:linear-gradient(135deg,#6be4ef,#72e4c0);color:#05172a;border:0;border-radius:12px;padding:10px 14px;font-weight:800;cursor:pointer;box-shadow:0 6px 20px rgba(107,228,239,.3)';
+ const later=document.createElement('button');later.textContent='あとで';later.style.cssText='background:transparent;color:#eaf1fc;border:1px solid rgba(107,228,239,.3);border-radius:12px;padding:10px 14px;cursor:pointer';
  later.onclick=()=>b.remove();
  go.onclick=async()=>{
   go.disabled=true;msg.textContent='';
@@ -26,7 +28,7 @@ function banner(ob){
   window.addEventListener('message',onResult);
   window.postMessage(r.delivery,'*');
  };
- b.append(t,p,msg,go,later);
+ row.append(go,later);b.append(eb,t,p,msg,row);
 }
 async function check(){const {outbox}=await chrome.storage.local.get('outbox');if(outbox)banner(outbox);}
 window.addEventListener('message',e=>{if(e.source===window&&e.data?.type==='jikeika-ext/ready'&&e.data.version===1&&!ready){ready=true;check();}});

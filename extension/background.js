@@ -115,7 +115,8 @@ async function apiMessage(msg){
 }
 async function runJob(company,year,tags,prior){
  const started=new Date().toISOString();
- await setJob({state:'running',company:company.name,companyId:company.id,step:'準備',calls:0,at:started});
+ let total=0;try{const f=FA.fiscalRange(company,year);total=((prior&&f.prior)?2:1)*3+tags.length*(2*f.months.length+1);}catch{}
+ await setJob({state:'running',company:company.name,companyId:company.id,step:'準備',calls:0,total,at:started});
  const progress=async step=>{await setJob({...job,step,calls:FA.calls});};
  try{
   const r=await FA.fetchAll({company,year,tags,prior},progress);
@@ -124,7 +125,7 @@ async function runJob(company,year,tags,prior){
   for(const f of r.files){const id=crypto.randomUUID();ids.push(id);items.unshift({id,name:f.name,at,status:'new',source:'api',sha256:await C.sha256(f.text),bytes:f.text.length,text:f.text,kind:f.kind,label:f.label,company:company.name,period:f.period,rows:f.rows});}
   await setItems(items);
   await chrome.storage.local.set({outbox:{id:crypto.randomUUID().replace(/-/g,''),company:company.name,items:ids,at}});
-  await setJob({state:'done',company:company.name,companyId:company.id,step:'完了',calls:r.calls,summary:r.summary,files:r.files.length,at});
+  await setJob({state:'done',company:company.name,companyId:company.id,step:'完了',calls:r.calls,total:r.calls,summary:r.summary,files:r.files.length,list:r.files.map(f=>({name:f.label,rows:f.rows})),at});
  }catch(e){
   const reason=e instanceof FA.Stop||e instanceof globalThis.JikeikaConvert.ConvertError?e.message:'想定外のエラー（'+(e?.name||'Error')+'）';
   await setJob({state:'error',company:company.name,companyId:company.id,step:job?.step||'',calls:FA.calls,reason,at:new Date().toISOString()});

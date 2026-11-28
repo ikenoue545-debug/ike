@@ -20,7 +20,7 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
 
  const popup=await ctx.newPage();await popup.goto(`chrome-extension://${extId}/popup.html`);
  await popup.fill('#cScope','読み取りのみ。仕訳帳・月次BS・月次PL（架空のテスト）');await popup.click('#cSave');
- await check('了承を記録すると「動作中」になる',async()=>{assert.strictEqual(await popup.textContent('#state'),'動作中');assert.ok(await store('consent'));});
+ await check('了承を記録すると「動作中」になる',async()=>{await popup.waitForFunction(()=>document.querySelector('#stateText')?.textContent==='動作中',null,{timeout:5000});assert.ok(await store('consent'));});
  await freee.reload();
  await check('freee の画面の表示も「動作中」に変わる',async()=>assert.match(await freee.textContent('#jikeika-ext-badge'),/動作中/));
  for(const id of ['dlJournal','dlBS','dlPL','dlOther'])await download(id);
@@ -34,7 +34,7 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
   const j=it.find(x=>x.kind==='journal');assert.match(j.period,/^2026-01-03〜/);assert.ok(j.rows>100);
  });
  await check('拡張機能のアイコンに件数が出る',async()=>assert.strictEqual(await sw.evaluate(()=>chrome.action.getBadgeText({})),'3'));
- await popup.reload();await popup.click('#sendBtn');
+ await popup.reload();await popup.click('#goCsv');await popup.click('#sendBtn');
  await check('「レビューへ送る」で送る準備ができる',async()=>{const ob=await store('outbox');assert.ok(ob);assert.strictEqual(ob.items.length,3);assert.strictEqual(ob.company,'やまだデザイン事務所（架空）');});
 
  // アプリ側

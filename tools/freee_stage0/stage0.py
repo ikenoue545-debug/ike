@@ -403,13 +403,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="v4.6 段階0：freee の開発用テスト事業所で、登録・消込・取り消しの動きを確かめる")
     ap.add_argument("--out", required=True, help="結果（JSON）を書くフォルダ")
     ap.add_argument("--port", type=int, default=8765, help="ログインの受け取りに使う 127.0.0.1 のポート（freee のアプリのコールバックURLと同じにする）")
+    ap.add_argument("--token", action="store_true", help="アプリを作らず、freee の開発者ページ（開発用テスト事業所ID・アクセストークン）に出たアクセストークンを貼り付けて使う")
     a = ap.parse_args(argv)
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     report = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "tool": "v4.6 stage0"}
     try:
-        c.login(a.port)
+        if a.token:
+            FF.say("freee の開発者ページに出た「アクセストークン」を貼り付けてください（画面に表示せず、保存もしません。有効期限は約6時間）")
+            c.token = FF.secret_input("アクセストークン: ").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{20,4096}", c.token):
+                raise Stop("アクセストークンの形が違います")
+        else:
+            c.login(a.port)
         report["company"] = choose_test_company(c)
         try:
             report["results"] = {}

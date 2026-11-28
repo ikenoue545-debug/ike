@@ -45,3 +45,13 @@ node tests/fixtures/evidence/make.js   # 架空の証憑を作り直すとき
 node tests/ui-evidence.js
 ```
 偽の `claude`（`tests/fake_claude.py`）が、架空の証憑に埋め込んだ値を返します。
+
+## v4.6：Google ドライブのフォルダから読む（拡張機能の登録案の画面から）
+証憑を入れている Google ドライブ（パソコン版で同期したフォルダ）を、1回だけ登録します。中継役はそのフォルダの中だけを読みます（外へ出るパス・リンク・ジャンクションは断る）。アプリに Google のログインは足しません。
+```
+python tools\claude_bridge\bridge.py --evidence-root "G:\マイドライブ\証憑"
+```
+- 登録したフォルダは設定フォルダに覚えるので、次からは `--evidence-root` なしで起動できます
+- 拡張機能（Review Link）の登録案の画面からも使えます（Origin が `chrome-extension://…` のもの。ペアリングコードは同じく必須）
+- 窓口：`GET /v1/folder?path=<フォルダ>`（中のフォルダと PDF・画像の一覧）、`POST /v1/folder/files`（{path, names}。1回8件・1件10MBまで。中身を base64 で返す）
+- ドライブの「ストリーミング」設定では、読むときにダウンロードが走ります（時間がかかることがあります）

@@ -153,3 +153,12 @@ test('自動登録ルール：条件（前方・後方・完全一致・指定�
  const L=history(),r=P.propose({...M,userMatchers:[R({condition:0,description:'ｶｸｳﾂｳｼﾝ',act:10})],walletTxns:[...L.t,txn(BANK,'2026-12-20',5500,'ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ 12ｶﾞﾂﾌﾞﾝ','expense',1)],deals:L.d});
  assert.strictEqual(r[0].level,'high');assert.strictEqual(r[0].rule.act,10);
 });
+
+test('証憑：金額と日付が合っても、取引先が案の取引先と違えば付けない。取引先が確かめられないものは日付が近いときだけ付けて注意を出す',()=>{
+ const L=history(),open=[txn(BANK,'2026-12-20',5500,'ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ 12ｶﾞﾂﾌﾞﾝ','expense',1),txn(BANK,'2026-12-21',7700,'ﾌﾘｺﾐ ABC','expense',1)];
+ const r=P.propose({...M,walletTxns:[...L.t,...open],deals:L.d});
+ P.attachEvidence(r,[{id:'x',name:'x.pdf',facts:{date:'2026-12-19',total:5500,counterparty:'まったく別の会社'}},
+  {id:'y',name:'y.pdf',facts:{date:'2026-12-01',total:7700,counterparty:'山田商店'}},{id:'z',name:'z.pdf',facts:{date:'2026-12-20',total:7700,counterparty:'山田商店'}}],{similar:E.similar});
+ assert.strictEqual(r[0].evidence,undefined,'取引先が違う');
+ assert.strictEqual(r[1].evidence.id,'z');assert.ok(r[1].notes.some(n=>/確かめられません/.test(n)));
+});

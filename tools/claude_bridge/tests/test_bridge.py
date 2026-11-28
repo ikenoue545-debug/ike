@@ -53,6 +53,15 @@ class BridgeTest(unittest.TestCase):
         self.assertTrue(b['ok'] and b['claude'])
         self.assertEqual(h.get('Access-Control-Allow-Origin'), 'null')
 
+    def test_extension_origin(self):
+        ext = 'chrome-extension://' + 'abcdefghijklmnopabcdefghijklmnop'
+        s, h, _ = self.req('GET', '/v1/status', headers={'Origin': ext})
+        self.assertEqual(s, 200)
+        self.assertEqual(h.get('Access-Control-Allow-Origin'), ext)
+        self.assertEqual(self.req('GET', '/v1/status', headers={'Origin': ext, 'X-Bridge-Code': 'wrong'})[0], 401)
+        for bad in ('chrome-extension://short', 'chrome-extension://' + 'z' * 32, 'moz-extension://' + 'a' * 32, ext + '.evil.example'):
+            self.assertEqual(self.req('GET', '/v1/status', headers={'Origin': bad})[0], 403, bad)
+
     def test_guards(self):
         self.assertEqual(self.req('GET', '/v1/status', headers={'X-Bridge-Code': 'wrong'})[0], 401)
         self.assertEqual(self.req('GET', '/v1/status', headers={'X-Bridge-Code': None})[0], 401)

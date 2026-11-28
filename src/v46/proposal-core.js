@@ -190,11 +190,17 @@ function attachEvidence(proposals,docs,{similar,window:win=45}={}){
  const sim=similar||((a,b)=>{const x=nameKey(a),y=nameKey(b);if(!x||!y)return null;return x.includes(y)||y.includes(x);});
  const cand=[];
  proposals.forEach((p,i)=>(docs||[]).forEach((d,j)=>{const f=d.facts||{};if(!Number.isFinite(f.total)||f.total!==p.txn.amount||!f.date)return;
-  const gap=Math.abs(dayNum(p.txn.date)-dayNum(f.date));if(gap>win)return;const s=sim(f.counterparty,p.txn.description);cand.push({i,j,score:gap*10+(s===true?0:s===false?60:20)});}));
+  const gap=Math.abs(dayNum(p.txn.date)-dayNum(f.date));if(gap>win)return;
+  // 取引先：明細の摘要（銀行の表記）か、案の取引先名のどちらかと近ければ「合う」。どちらとも違う証憑は付けない（誤付けを防ぐ）
+  const sd=sim(f.counterparty,p.txn.description),sp=p.names?.partner?sim(f.counterparty,p.names.partner):null,s=sd===true||sp===true?true:sd===false&&sp!==null?false:sp===false?false:null;
+  if(s===false)return;
+  if(s===null&&gap>7)return;   // 取引先が確かめられないものは、日付が近いときだけ
+  cand.push({i,j,score:gap*10+(s===true?0:20),unsure:s!==true});}));
  cand.sort((a,b)=>a.score-b.score);
  const usedP=new Set(),usedD=new Set();
  for(const c of cand){if(usedP.has(c.i)||usedD.has(c.j))continue;usedP.add(c.i);usedD.add(c.j);
   const p=proposals[c.i],d=docs[c.j],f=d.facts;p.evidence={id:d.id,name:d.name};p.notes=p.notes||[];
+  if(c.unsure)p.notes.push('証憑の取引先が明細と合うか確かめられません。画像を見て確かめてください');
   if(!f.registration_no)p.notes.push('証憑に登録番号が見当たらない（適格請求書でなければ80%控除などの税区分を検討）');
   const rates=new Set((f.tax_lines||[]).map(t=>t.rate).filter(r=>r===8||r===10));
   if(rates.size>1){p.notes.push('証憑に8%と10%が混在（1行の案では分けられないので人が決める）');p.level='human';}

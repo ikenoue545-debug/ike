@@ -54,7 +54,7 @@ function viewHome(v,st,fresh){
   E('div',{className:'tiles'},
    E('button',{className:'tile',id:'goDirect',onclick:()=>go('direct')},E('span',{className:'ic'},'⚡'),E('span',{},E('b',{},'freee から直接読む'),E('small',{},'CSVの出力なし。ボタン1つで仕訳帳・月次BS・PL')),E('span',{className:'tag'},'おすすめ')),
    E('button',{className:'tile',id:'goCsv',onclick:()=>go('csv')},E('span',{className:'ic'},'⇩'),E('span',{},E('b',{},'出力したCSVを送る'),E('small',{},'freee で出力したCSVを自動で拾っています')),E('span',{className:fresh.length?'tag':'tag warn'},fresh.length?`${fresh.length}件`:'0件')),
-   E('button',{className:'tile',id:'goProposals',onclick:()=>chrome.tabs.create({url:chrome.runtime.getURL('proposals.html')})},E('span',{className:'ic'},'✎'),E('span',{},E('b',{},'登録案を見て直す（試作）'),E('small',{},'未処理の明細の科目・税区分の案。freee には書きません')),E('span',{className:'tag'},'v4.6'))),
+   E('button',{className:'tile',id:'goProposals',onclick:()=>chrome.tabs.create({url:chrome.runtime.getURL('proposals.html')})},E('span',{className:'ic'},'✎'),E('span',{},E('b',{},'登録案を見て修正・登録（試作）'),E('small',{},'未処理の明細の科目・税区分の案。確認したものだけ freee へ')),E('span',{className:'tag'},'v4.6'))),
   ...(flash?[errBox(flash)]:[]));
  $('#state').onclick=()=>go('settings');
 }
@@ -97,7 +97,7 @@ async function viewDirect(v,st,my){
   E('label',{className:'f'},'月次BS・PL の内訳'),E('div',{className:'chips'},chip('partner','取引先'),chip('item','品目'),chip('section','部門'),E('label',{className:'chip'},prior,'前期の仕訳帳も')),
   E('label',{className:'f'},'この事業所で正しければ、事業所IDを入力'),confirm,E('div',{style:'height:12px'}),start,errBox(flash)),
   E('div',{className:'note'},'freee のプライベートアプリは、同時につながる事業所が5つまで。レビューが終わったら freee の「マイアプリ一覧」で連携解除すると、別の事業所に入れ替えられます。'),
-  E('div',{className:'row'},E('button',{className:'btn ghost',textContent:'事業所を読み直す',onclick:()=>{company=null;render();}}),E('button',{className:'btn ghost',id:'apiLogout',textContent:'別の事業所にする',onclick:async()=>{await call({type:'api/logout'});company=null;render();}})));
+  E('div',{className:'row'},E('button',{className:'btn ghost',textContent:'事業所をもう一度確かめる',onclick:()=>{company=null;render();}}),E('button',{className:'btn ghost',id:'apiLogout',textContent:'別の事業所にする',onclick:async()=>{await call({type:'api/logout'});company=null;render();}})));
 }
 
 let lastP=0; // 前の描画の進み具合。新しい値まで、リングをなめらかに伸ばす

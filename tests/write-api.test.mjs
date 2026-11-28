@@ -8,11 +8,11 @@ const require=createRequire(import.meta.url);
 const PC=require('../src/v46/proposal-core.js'),PM=require('../extension/proposals-model.js'),FB=require('./fixtures/fake-bookkeeping.js');
 
 // ---- 偽の freee（書き込みあり。状態を持つ）
-const CID=FB.CID;let F,log,cut=null;
-function reset(){const D=FB.build();F={txns:new Map(D.txns.map(t=>[t.id,{...t}])),deals:new Map(),next:9000};log=[];cut=null;}
+const CID=FB.CID;let F,log,cut=null,failOn=null;
+function reset(){const D=FB.build();F={txns:new Map(D.txns.map(t=>[t.id,{...t}])),deals:new Map(),receipts:new Map(),next:9000};log=[];cut=null;failOn=null;}
 const json=(o,st=200)=>new Response(JSON.stringify(o),{status:st,headers:{'content-type':'application/json','X-Freee-Request-ID':'rid-'+log.length}});
 globalThis.fetch=async(url,init={})=>{
- const u=new URL(url),m=init.method||'GET',p=u.pathname,body=init.body?JSON.parse(init.body):null;log.push(m+' '+p);
+ const u=new URL(url),m=init.method||'GET',p=u.pathname,form=init.body instanceof FormData?init.body:null,body=init.body&&!form?JSON.parse(init.body):null;log.push(m+' '+p);
  assert.equal(u.origin,'https://api.freee.co.jp');assert.match(init.headers.Authorization,/^Bearer good-token-/);
  if(init.headers.Authorization!=='Bearer good-token-'+'x'.repeat(20))return json({},401);
  if(cut&&cut(m,p))throw new TypeError('network');
@@ -25,6 +25,14 @@ globalThis.fetch=async(url,init={})=>{
   const sum=body.deal_lines.reduce((s,l)=>s+l.amount,0);if(sum!==t.amount)return json({errors:[{messages:['金額が一致しません']}]},400);
   const id=F.next++;F.deals.set(id,{id,company_id:CID,ref_number:body.ref,details:body.deal_lines.map(l=>({...l})),partner_id:body.partner_id??null,txn:t.id});t.status=2;t.due_amount=0;
   return json({deal_ids:[id]});}
+ if(m==='POST'&&p==='/api/1/receipts'){if(failOn==='receipts')return json({errors:[{messages:['ファイルが大きすぎます']}]},400);const f=form.get('receipt');const id=F.next++;F.receipts.set(id,{id,name:f.name,size:f.size,company:+form.get('company_id')});return json({receipt:{id}},201);}
+ if(m==='GET'&&p==='/api/1/deals'){const dt=u.searchParams.get('start_issue_date');return json({deals:[...F.deals.values()].filter(d=>d.issue_date===dt)});}
+ if(m==='POST'&&p==='/api/1/deals'){if((body.payments||[]).some(x=>x.from_walletable_type!=='private_account_item'))return json({},400);if(failOn==='deals-cut'){const id=F.next++;F.deals.set(id,{id,company_id:body.company_id,issue_date:body.issue_date,ref_number:body.ref_number,details:body.details,receipts:(body.receipt_ids||[]).map(i=>({id:i})),payments:[]});throw new TypeError('network');}const id=F.next++;F.deals.set(id,{id,company_id:body.company_id,ref_number:body.ref_number,issue_date:body.issue_date,details:body.details.map(l=>({...l})),partner_id:body.partner_id??null,receipts:(body.receipt_ids||[]).map(i=>({id:i})),payments:(body.payments||[]).map(x=>({...x})),status:body.payments?'settled':'unsettled',amount:body.details.reduce((s,l)=>s+l.amount,0)});return json({deal:{id}},201);}
+ if(m==='POST'&&(x=p.match(/^\/api\/1\/wallet_txns\/(\d+)\/reconcile$/))){
+  const t=F.txns.get(+x[1]),d=F.deals.get(body.deals[0].deal_id);if(failOn==='reconcile'||failOn==='reconcile+delete')return json({errors:[{messages:['消込処理に失敗しました。']}]},400);
+  if(d.status==='settled'||t.status!==1)return json({errors:[{messages:['消込処理に失敗しました。 取引は既に決済済みです。']}]},409);
+  d.status='settled';d.payments=[{amount:d.amount}];d.txn=t.id;t.status=2;t.due_amount=0;return json({wallet_txn_id:t.id,deal_ids:[d.id],new_deal_id:null});}
+ if(m==='DELETE'&&(x=p.match(/^\/api\/1\/deals\/(\d+)$/))){if(failOn==='reconcile+delete')return json({},500);const d=F.deals.get(+x[1]);if(!d)return json({},404);if(d.txn){const t=F.txns.get(d.txn);t.status=1;t.due_amount=t.amount;}F.deals.delete(d.id);return new Response(null,{status:204});}
  if(m==='POST'&&(x=p.match(/^\/api\/1\/wallet_txns\/(\d+)\/reset$/))){const t=F.txns.get(+x[1]);for(const [id,d] of F.deals)if(d.txn===t.id)F.deals.delete(id);t.status=1;t.due_amount=t.amount;return json({});}
  return json({},404);
 };
@@ -81,12 +89,13 @@ test('取り消し：reset で消込を外し、取引は freee が消す。人�
  assert.ok(!log.some(x=>x.startsWith('DELETE')),'DELETE は使わない');
 });
 
-test('守り：許可するのは create_deal と reset（承認した明細だけ）と確かめの GET。ほかの書き込み・別の事業所・違うトークンは止める',async()=>{
- const B='https://api.freee.co.jp',ok=new Set([11]);
- W.writeGuard('POST',B+'/api/1/wallet_txns/11/create_deal',ok);W.writeGuard('POST',B+'/api/1/wallet_txns/11/reset',ok);W.writeGuard('GET',B+'/api/1/wallet_txns/12?company_id=1',ok);
- for(const [m,p] of [['POST','/api/1/wallet_txns/12/create_deal'],['POST','/api/1/wallet_txns/11/reconcile'],['POST','/api/1/deals'],['PUT','/api/1/deals/1'],['DELETE','/api/1/deals/1'],
-  ['POST','/api/1/receipts'],['DELETE','/api/1/wallet_txns/11'],['POST','/api/1/wallet_txns/11/create_deal?x=1'],['GET','/api/1/deals']])
-  assert.throws(()=>W.writeGuard(m,B+p,ok),W.Stop,m+' '+p);
+test('守り：許可するのは create_deal・reset・reconcile（承認した明細だけ）、証憑の追加、取引の作成、この登録で作った取引の削除と、確かめの GET',async()=>{
+ const B='https://api.freee.co.jp',ok=new Set([11]),own=new Set([77]);
+ for(const [m,p] of [['POST','/api/1/wallet_txns/11/create_deal'],['POST','/api/1/wallet_txns/11/reset'],['POST','/api/1/wallet_txns/11/reconcile'],['GET','/api/1/wallet_txns/12?company_id=1'],
+  ['POST','/api/1/receipts'],['POST','/api/1/deals'],['DELETE','/api/1/deals/77?company_id=1']])W.writeGuard(m,B+p,ok,own);
+ for(const [m,p] of [['POST','/api/1/wallet_txns/12/create_deal'],['POST','/api/1/wallet_txns/12/reconcile'],['PUT','/api/1/deals/77'],['DELETE','/api/1/deals/78'],['DELETE','/api/1/receipts/1'],
+  ['PUT','/api/1/receipts/1'],['DELETE','/api/1/wallet_txns/11'],['POST','/api/1/wallet_txns/11/create_deal?x=1'],['POST','/api/1/deals?x=1'],['POST','/api/1/manual_journals'],['POST','/api/1/deals/77/payments']])
+  assert.throws(()=>W.writeGuard(m,B+p,ok,own),W.Stop,m+' '+p);
  assert.throws(()=>W.writeGuard('POST','https://api.freee.co.jp.evil.example/api/1/wallet_txns/11/reset',ok),W.Stop);
  reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);
  await assert.rejects(W.register({token:TOKEN,plan:{...p,company:{id:999,name:'別'}},runId:'r'}),/確かめられません/);
@@ -110,4 +119,70 @@ test('事業所を確かめられない応答（明細に company_id がない�
  reset();F.txns.get(p.items[0].txnId).company_id=2;
  await assert.rejects(W.register({token:TOKEN,plan:p,runId:'r9'}),/事業所/);assert.equal(F.deals.size,0);
  reset();await assert.rejects(W.register({token:TOKEN,plan:{...p,items:[{...p.items[0],fields:{...p.items[0].fields,tax_code:null}}]},runId:'r10'}),/決まっていない/);
+});
+
+const PNG=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);
+test('C：証憑を上げ → 証憑付きの未決済の取引 → reconcile。明細は消込済み、取引に証憑、payments は送らない',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ']);p.items[0].receipt={name:'領収書.png',mime:'image/png',bytes:PNG};
+ const r=await W.register({token:TOKEN,plan:p,runId:'c1'});
+ assert.deepEqual(r.results.map(x=>[x.kind,x.state]),[['C','done'],['A','done']]);
+ const c=r.results[0],d=F.deals.get(c.dealIds[0]);
+ assert.equal(F.receipts.get(c.receiptId).name,'領収書.png');assert.equal(F.receipts.get(c.receiptId).company,CID);
+ assert.deepEqual(d.receipts.map(x=>x.id),[c.receiptId]);assert.equal(d.status,'settled');assert.equal(F.txns.get(c.txnId).status,2);assert.equal(d.ref_number,c.ref);
+ assert.deepEqual(log.filter(x=>x.startsWith('POST')).map(x=>x.replace(/\d+/g,'#')),['POST /api/#/receipts','POST /api/#/deals','POST /api/#/wallet_txns/#/reconcile','POST /api/#/wallet_txns/#/create_deal']);
+ const u=await W.undo({token:TOKEN,company:p.company,results:r.results});
+ assert.deepEqual(u.map(x=>x.state),['undone','undone']);assert.equal(F.txns.get(c.txnId).status,1);assert.equal(F.deals.size,0);assert.equal(F.receipts.size,1);
+});
+
+test('C：消し込めなければ、作った取引だけ消して元に戻す（証憑は残す）。証憑を受け付けてもらえなければ取引を作らない',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};failOn='reconcile';
+ const r=await W.register({token:TOKEN,plan:p,runId:'c2'});
+ assert.equal(r.results[0].state,'failed');assert.match(r.results[0].reason,/作った取引は消しました/);assert.equal(F.deals.size,0);assert.equal(F.txns.get(p.items[0].txnId).status,1);assert.equal(F.receipts.size,1);
+ reset();failOn='receipts';const r2=await W.register({token:TOKEN,plan:p,runId:'c3'});
+ assert.equal(r2.results[0].state,'failed');assert.equal(F.deals.size,0);assert.ok(!log.some(x=>x.includes('/deals')&&x.startsWith('POST')));
+});
+
+test('C の取り消し：証憑を外したり科目を直したりした取引は消さない',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};
+ const r=await W.register({token:TOKEN,plan:p,runId:'c4'});F.deals.get(r.results[0].dealIds[0]).receipts=[];
+ const u=await W.undo({token:TOKEN,company:p.company,results:r.results});assert.equal(u[0].state,'skipped');assert.equal(F.deals.size,1);
+});
+
+test('送る中身の検査：事業所が違う・管理番号がない・口座の決済が付いた取引は送らない',()=>{
+ const fd=new FormData();fd.append('company_id','2');
+ assert.throws(()=>W.checkBody('POST','/api/1/receipts',{form:fd,cid:1}),/事業所/);
+ assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:2,ref_number:'v46-a-1'},cid:1}),/事業所/);
+ assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'x'},cid:1}),/管理番号/);
+ assert.throws(()=>W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'v46-a-1',payments:[{from_walletable_type:'bank_account'}]},cid:1}),/二重/);
+ W.checkBody('POST','/api/1/deals',{body:{company_id:1,ref_number:'v46-a-1',payments:[{from_walletable_type:'private_account_item'}]},cid:1});
+});
+
+test('C：取引を作る途中で通信が切れたら、管理番号で探して見つかった取引で続ける（送り直さない）',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};failOn='deals-cut';
+ const r=await W.register({token:TOKEN,plan:p,runId:'c5'});
+ assert.equal(r.results[0].state,'done');assert.equal(F.deals.size,1);assert.equal(log.filter(x=>x==='POST /api/1/deals').length,1);
+});
+
+test('C：消し込めず、作った取引も消せなかったら「要確認」（もう一度送らない）',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};failOn='reconcile+delete';
+ const r=await W.register({token:TOKEN,plan:p,runId:'c6'});assert.equal(r.results[0].state,'unknown');assert.match(r.results[0].reason,/消せませんでした/);
+});
+
+test('C の取り消し：証憑を別のものに差し替えた取引は消さない',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};
+ const r=await W.register({token:TOKEN,plan:p,runId:'c7'});F.deals.get(r.results[0].dealIds[0]).receipts=[{id:123456}];
+ const u=await W.undo({token:TOKEN,company:p.company,results:r.results});assert.equal(u[0].state,'skipped');
+});
+
+test('B（立替経費）：証憑を上げて、立替の相手科目で決済した取引を作る。明細とは消し込まない。未決済も選べる。証憑がなければ登録しない',async()=>{
+ reset();
+ const base={kind:'B',side:'expense',date:'2026-11-18',amount:4400,fields:{account_item_id:205,tax_code:136,partner_id:null},receipt:{name:'立替.jpg',mime:'image/jpeg',bytes:PNG}};
+ const p={company:{id:CID,name:'架空'},by:'架空',items:[{...base,txnId:'B-1',settle:{type:'private',account_item_id:999}},{...base,txnId:'B-2',settle:{type:'unsettled'}},{...base,txnId:'B-3',receipt:null}]};
+ const r=await W.register({token:TOKEN,plan:p,runId:'b1'});
+ assert.deepEqual(r.results.map(x=>[x.kind,x.state]),[['B','done'],['B','done'],['B','skipped']]);
+ const d1=F.deals.get(r.results[0].dealIds[0]),d2=F.deals.get(r.results[1].dealIds[0]);
+ assert.deepEqual(d1.payments,[{amount:4400,from_walletable_type:'private_account_item',from_walletable_id:999,date:'2026-11-18'}]);assert.equal(d1.status,'settled');
+ assert.equal(d2.payments.length,0);assert.equal(d2.status,'unsettled');assert.equal(d1.receipts.length,1);
+ assert.ok(!log.some(x=>/reconcile|create_deal|wallet_txns/.test(x)),'明細には触れない');
+ const u=await W.undo({token:TOKEN,company:p.company,results:r.results});assert.deepEqual(u.map(x=>x.state),['undone','undone']);assert.equal(F.deals.size,0);
 });

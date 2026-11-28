@@ -180,6 +180,11 @@ async function writeMessage(msg){
   if(msg.type==='write/forget'){await chrome.storage.session.remove('writeToken');return {ok:true};}
   if(!set||!d||set.company.id!==d.id)return {ok:false,reason:'先に登録案を作ってください（つないでいる事業所と登録案の事業所が違います）'};
   if(String(msg.confirmId??'').trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、何もしませんでした'};
+  if(msg.type==='write/settle'){   // 立替の相手科目（事業所ごと）。private：その科目で決済／unsettled：未決済（未払金など）
+   const type=msg.settle?.type,aid=Number(msg.settle?.account_item_id);
+   if(!['private','unsettled'].includes(type)||type==='private'&&!(set.masters.accountItems||[]).some(x=>x.id===aid&&x.available!==false))return {ok:false,reason:'立替の相手科目を選んでください'};
+   const all=await get('settleSettings',{});all[d.id]=type==='private'?{type,account_item_id:aid}:{type};await chrome.storage.local.set({settleSettings:all});return {ok:true};
+  }
   if(msg.type==='write/setToken'){
    const token=String(msg.token||'').trim();if(!TOKEN_RE.test(token))return {ok:false,reason:'アクセストークンの形が違います'};
    await chrome.storage.session.set({writeToken:{token,companyId:d.id,at:new Date().toISOString()}});   // ブラウザを閉じると消える
@@ -198,15 +203,47 @@ async function writeMessage(msg){
     const PM=globalThis.ProposalsModel,M=PM.masterLists(set.masters),rows=PM.build(set.proposals,set.masters,set.masters.walletables);
     PM.restore(rows,(await get('proposalEdits',{}))[d.id],M);
     // 登録済み（done）と、結果が分からないもの（sending・unknown：途中で止まった・通信が切れた）は送らない。後者は freee の画面で人が確かめる
-    const want=new Set((msg.txnIds||[]).map(Number)),done=new Set(log.filter(e=>e.company.id===d.id).flatMap(e=>e.results.filter(r=>['done','sending','unknown'].includes(r.state)&&!e.undone?.some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.txnId)));
+    const want=new Set((msg.txnIds||[]).map(x=>/^B-/.test(String(x))?String(x):Number(x))),done=new Set(log.filter(e=>e.company.id===d.id).flatMap(e=>e.results.filter(r=>['done','sending','unknown'].includes(r.state)&&!e.undone?.some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.txnId)));
     const pick=rows.filter(r=>r.status==='checked'&&want.has(r.id)&&!done.has(r.id)&&!PM.cannotCheck(r,M));
     if(!pick.length)return {ok:false,reason:'登録できる「確認済み」の明細がありません（登録済みのものは除いています）'};
     const byId=new Map(set.proposals.map(p=>[p.txn.id,p.txn]));
-    const plan={company:{id:d.id,name:d.name},by:pick[0].by||null,items:pick.map(r=>{const t=byId.get(r.id);return {txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};})};
+    // 同じ証憑（同じファイル）は2回登録しない
+    const usedHash=new Set(log.filter(e=>e.company.id===d.id).flatMap(e=>e.results.filter(r=>r.receiptHash&&['done','sending','unknown'].includes(r.state)&&!e.undone?.some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.receiptHash)));
+    const settle=(await get('settleSettings',{}))[d.id]||null;
+    const openTxns=set.proposals.map(p=>p.txn).filter(t=>t.status===1);
+    const day=s=>Date.parse(s+'T00:00:00Z')/864e5;
+    // 証憑付き（C）は、画面から届いたファイルが、確認したときの証憑と同じ（SHA-256 が一致）ときだけ送る
+    const held=[],items=[];
+    for(const r of pick){
+     if(r.evidence&&usedHash.has(r.evidence.hash)){held.push({txnId:r.id,reason:'同じ証憑は、もう登録しています'});continue;}
+     let it;
+     if(r.kind==='B'){
+      // 立替経費：同じ金額・近い日付の未処理の明細があれば、明細と消し込む方（C）の取り違えかもしれないので止める
+      const twin=openTxns.find(t=>t.amount===r.amount&&t.entry_side==='expense'&&Math.abs(day(t.date)-day(r.date))<=7);
+      if(twin){held.push({txnId:r.id,reason:`同じ金額（${r.amount}円）・近い日付（${twin.date}）の未処理の明細があります。立替ではなく、明細と消し込む方ではありませんか`});continue;}
+      if(!settle||(settle.type==='private'&&!M.account_item_id.some(x=>x.id===settle.account_item_id))){held.push({txnId:r.id,reason:'立替の相手科目（事業主借・役員借入金など）を、画面で選んでください'});continue;}
+      it={kind:'B',txnId:r.id,date:r.date,amount:r.amount,side:'expense',fields:r.fields,settle};
+     }else{
+      const t=byId.get(r.id);it={txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};
+     }
+     if(r.evidence){
+      const f=msg.files?.[r.id];
+      if(!f||typeof f.b64!=='string'){held.push({txnId:r.id,reason:'証憑のファイルがありません（画面で証憑を読み込み直してください）'});continue;}
+      let bytes;try{bytes=Uint8Array.from(atob(f.b64),c=>c.charCodeAt(0));}catch{held.push({txnId:r.id,reason:'証憑のファイルを読めませんでした'});continue;}
+      if(bytes.length>30*1024*1024){held.push({txnId:r.id,reason:'証憑が30MBを超えています'});continue;}
+      const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+      if(hash!==r.evidence.hash){held.push({txnId:r.id,reason:'証憑のファイルが、確認したときのものと違います'});continue;}
+      it.receipt={name:r.evidence.name||'receipt',mime:/^(application\/pdf|image\/(png|jpeg|webp|gif))$/.test(r.evidence.mime)?r.evidence.mime:'application/octet-stream',bytes};
+     }
+     items.push(it);
+    }
+    if(!items.length)return {ok:false,reason:'送れる明細がありません：'+held.map(h=>h.reason).join('／'),held};
+    const plan={company:{id:d.id,name:d.name},by:pick[0].by||null,items};
     const runId=Date.now().toString(36),entry={runId,company:plan.company,at:new Date().toISOString(),by:plan.by,count:plan.items.length,results:[]};
     const r=await FW.register({token:tk.token,plan,runId,onStep:async res=>{entry.results=res.map(x=>({...x}));await save(entry);}});
-    entry.results=r.results;await save(entry);
-    return {ok:true,runId,results:r.results};
+    const hashOf=new Map(pick.filter(x=>x.evidence).map(x=>[x.id,x.evidence.hash]));
+    entry.results=[...r.results.map(x=>hashOf.has(x.txnId)?{...x,receiptHash:hashOf.get(x.txnId)}:x),...held.map(h=>({...h,state:'skipped'}))];await save(entry);
+    return {ok:true,runId,results:entry.results};
    }
    if(msg.type==='write/undo'){
     const entry=log.find(e=>e.runId===msg.runId&&e.company.id===d.id);if(!entry)return {ok:false,reason:'その登録の記録が見つかりません'};

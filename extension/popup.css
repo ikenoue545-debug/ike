@@ -1,6 +1,6 @@
 :root{--bg:#070d1a;--panel:rgba(17,31,56,.72);--panel2:rgba(25,44,76,.6);--line:rgba(107,228,239,.18);--ink:#eaf1fc;--muted:#93a3bd;--cyan:#6be4ef;--mint:#72e4c0;--red:#ff9fab;--amber:#ffcf8a;--glow:0 0 0 1px rgba(107,228,239,.35),0 0 18px rgba(107,228,239,.25)}
 *{box-sizing:border-box}
-body{width:400px;min-height:520px;margin:0;font:13px/1.55 Inter,"Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif;color:var(--ink);background:var(--bg);position:relative;overflow-x:hidden}
+body{width:400px;min-height:520px;margin:0;font:13px/1.55 "Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);position:relative;overflow-x:hidden}
 .bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(420px 260px at 90% -10%,rgba(107,228,239,.22),transparent 60%),radial-gradient(360px 300px at -10% 110%,rgba(114,228,192,.14),transparent 60%),linear-gradient(180deg,#0a1426,#070d1a);}
 .bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(107,228,239,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(107,228,239,.05) 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(180deg,#000,transparent 70%)}
 header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 8px}
@@ -79,3 +79,20 @@ nav span{transition:background .45s cubic-bezier(.22,1,.36,1),box-shadow .45s}
 @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 input,select{transition:box-shadow .2s,border-color .2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 明るい配色（2026-11-29 池上さんの要望）。上の暗い配色を上書きする */
+:root{--bg:#f6f8fb;--panel:#ffffff;--panel2:#f1f5fa;--line:#dbe3ee;--ink:#1f2a37;--muted:#5b6778;--cyan:#0f6fd1;--mint:#0a8f6a;--red:#c62f3f;--amber:#a36100;--glow:0 0 0 2px rgba(15,111,209,.18)}
+.bg{background:linear-gradient(180deg,#ffffff,#f3f6fa)}.bg:after{display:none}
+.card,.tile{box-shadow:0 1px 2px rgba(16,24,40,.05);backdrop-filter:none}
+.logo{background:linear-gradient(135deg,#3b8ef0,#20b486);box-shadow:none}.logo i{border-color:#fff}
+.btn{color:#fff;background:var(--cyan);box-shadow:0 2px 8px rgba(15,111,209,.25)}.btn:hover{box-shadow:0 4px 12px rgba(15,111,209,.3)}
+.ghost{background:#fff;color:var(--ink)}
+.tile .ic{background:#eaf2fd}
+.tag{background:#e6f6f0;border-color:#9fd8c4}.tag.warn{background:#fff3df;border-color:#f0cf96}
+input[type=text],input[type=password],input[type=date],select{background:#fff;border-color:#c7d3e3}
+.code,.chip,.file{background:#f6f9fc}
+.chip:has(input:checked){background:#e6f0fc;box-shadow:none}
+.avatar{background:linear-gradient(135deg,#e6f0fc,#d6e7fb);color:var(--cyan);box-shadow:none}
+.done-ic{color:#fff}
+.note{background:#fff8ec}
+nav span{background:#e3e9f1}

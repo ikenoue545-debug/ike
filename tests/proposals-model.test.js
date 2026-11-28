@@ -9,6 +9,21 @@ const FB=require('./fixtures/fake-bookkeeping');
 function data(){const D=FB.build();return {walletables:D.walletables,walletTxns:D.txns,deals:D.deals,accountItems:D.account_items,taxes:D.taxes,partners:D.partners,items:D.items,sections:D.sections,userMatchers:D.user_matchers};}
 function setup(){const d=data(),M=PM.masterLists(d),rows=PM.build(PC.propose(d),d,d.walletables);return {d,M,rows,by:Object.fromEntries(rows.map(r=>[r.description,r]))};}
 
+test('拡張機能に入れた evidence-core は src/v45 と1文字も違わない',()=>{
+ const nl=f=>fs.readFileSync(path.join(ROOT,f),'utf8').replace(/\r\n/g,'\n');
+ const a=nl('src/v45/evidence-core.js'),b=nl('extension/evidence-core.js');
+ assert.strictEqual(a,b);
+});
+
+test('証憑：付けると保存に印（SHA-256）と名前だけ残り、付け替えたら確認し直し。中身は保存しない',()=>{
+ const {M,rows,by}=setup(),t=by['ｶｸｳｼｮｳﾃﾝ'];PM.setStatus(t,'checked',M,'架空');
+ assert.throws(()=>PM.setEvidence(t,{hash:'abc',name:'x'}),/印/);
+ PM.setEvidence(t,{hash:'a'.repeat(64),name:'領収書.png',mime:'image/png',bytes:[1,2,3]});assert.strictEqual(t.status,'open');
+ const st=PM.saved(rows),v=Object.values(st)[0];assert.deepStrictEqual(v.evidence,{hash:'a'.repeat(64),name:'領収書.png',mime:'image/png'});
+ const b=setup();PM.restore(b.rows,st,b.M);assert.strictEqual(b.by['ｶｸｳｼｮｳﾃﾝ'].evidence.name,'領収書.png');
+ assert.ok(PM.toCSV(rows,M).includes('"領収書.png"'));
+});
+
 test('拡張機能に入れた proposal-core は src/v46 と1文字も違わない',()=>{
  const a=fs.readFileSync(path.join(ROOT,'src/v46/proposal-core.js'),'utf8').replace(/\r\n/g,'\n'),b=fs.readFileSync(path.join(ROOT,'extension/proposal-core.js'),'utf8').replace(/\r\n/g,'\n');
  assert.strictEqual(a,b);
@@ -28,7 +43,7 @@ test('直す：マスタにある ID だけ受け付け、直したら「直し�
  const {M,by}=setup(),t=by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'];
  PM.setStatus(t,'checked',M,'架空の確認者');assert.strictEqual(t.status,'checked');assert.strictEqual(t.by,'架空の確認者');
  assert.throws(()=>PM.setField(t,'account_item_id',9999,M),/勘定科目がマスタにありません/);
- assert.throws(()=>PM.setField(t,'amount',1,M),/直せない項目/);
+ assert.throws(()=>PM.setField(t,'amount',1,M),/修正できない項目/);
  PM.setField(t,'account_item_id','204',M);
  assert.strictEqual(t.fields.account_item_id,204);assert.ok(t.edited);assert.strictEqual(t.status,'open');assert.strictEqual(t.by,null);
  PM.setField(t,'account_item_id',201,M);assert.ok(!t.edited,'元に戻せば「直した」ではなくなる');
@@ -74,8 +89,25 @@ test('CSV：BOM 付き・名前で出す・式として読まれる文字を無�
 test('画面：freee から来た文字列を HTML として入れない（innerHTML などを使わない）。書き込みの操作がない',()=>{
  const src=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(src));
- assert.ok(!/fetch\(|XMLHttpRequest/.test(src),'画面は通信しない（取得は本体）');
- const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/status','write/undo']);
+ assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon/.test(src));
+ const fetches=[...src.matchAll(/fetch\(([^,)]+)/g)].map(m=>m[1]);assert.deepStrictEqual(fetches,['BRIDGE+path'],'画面が通信するのは、この PC の中継役（127.0.0.1:47615）だけ。freee は本体');
+ assert.match(src,/const BRIDGE='http:\/\/127\.0\.0\.1:47615';/);
+ const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/settle','write/status','write/undo']);
  const bg=fs.readFileSync(path.join(ROOT,'extension/background.js'),'utf8');
  assert.ok(/api\/proposals/.test(bg)&&/事業所IDが一致しない/.test(bg));
+});
+
+test('立替経費（B）：明細に合わなかった証憑から行を作る。日付・金額は人が確かめる。まとめて確認には入らない。保存から作り直せる',()=>{
+ const {M,rows}=setup();
+ const doc={hash:'b'.repeat(64),name:'立替_タクシー.jpg',mime:'image/jpeg',facts:{date:'2026-11-18',total:4400,counterparty:'架空交通',items_summary:'タクシー',suggested_account:'会議費',tax_lines:[{rate:10,amount:4400}],registration_no:null}};
+ const b=PM.buildB(doc,M,{});rows.push(b);
+ assert.strictEqual(b.level,'tatekae');assert.strictEqual(b.amount,4400);assert.strictEqual(PM.nameOf(M,'account_item_id',b.fields.account_item_id),'会議費');
+ assert.strictEqual(PM.nameOf(M,'tax_code',b.fields.tax_code),'課対仕入10%');assert.ok(b.notes.some(n=>/登録番号/.test(n)));
+ assert.ok(!PM.bulkCheckable(rows,M).includes(b),'まとめて確認には入らない');
+ assert.throws(()=>PM.setBValue(b,'amount','-5'),/1円以上/);assert.throws(()=>PM.setBValue(b,'date','11/18'),/形/);
+ PM.setBValue(b,'amount','4,500');assert.strictEqual(b.amount,4500);
+ PM.setStatus(b,'checked',M,'架空 確認者');
+ const st=PM.saved(rows),c=setup();PM.restore(c.rows,st,c.M);
+ const b2=c.rows.find(r=>r.kind==='B');assert.ok(b2);assert.strictEqual(b2.amount,4500);assert.strictEqual(b2.status,'checked');assert.strictEqual(b2.evidence.name,'立替_タクシー.jpg');
+ const nb=PM.buildB({hash:'c'.repeat(64),name:'x.pdf',facts:{total:null}},M,{});assert.match(PM.cannotCheck(nb,M),/日付/);
 });

@@ -75,3 +75,31 @@ test('途中で止まった登録（sending）・結果が分からない登録�
  session.writeLock=Date.now();
  assert.match((await send({type:'write/register',confirmId:'1',txnIds:[t.id]})).reason,/途中です/);delete session.writeLock;
 });
+
+test('証憑付き（C）：確認したときの証憑と同じファイル（SHA-256 が一致）でなければ送らない',async()=>{
+ const {createHash}=await import('node:crypto');
+ const t=by['ｶｸｳｺｰﾋｰ'],bytes=Buffer.from('%PDF-1.4 架空の領収書'),hash=createHash('sha256').update(bytes).digest('hex');
+ PM.setField(t,'account_item_id',205,M);PM.setField(t,'tax_code',136,M);PM.setEvidence(t,{hash,name:'領収書.pdf',mime:'application/pdf'});PM.setStatus(t,'checked',M,'架空 確認者');
+ local.proposalEdits={1:PM.saved(rows)};
+ await send({type:'write/setToken',token:TOKEN,confirmId:'1'});
+ let r=await send({type:'write/register',confirmId:'1',txnIds:[t.id]});
+ assert.equal(r.ok,false);assert.match(r.reason,/証憑のファイルがありません/);
+ r=await send({type:'write/register',confirmId:'1',txnIds:[t.id],files:{[t.id]:{b64:Buffer.from('別のファイル').toString('base64')}}});
+ assert.equal(r.ok,false);assert.match(r.reason,/確認したときのものと違います/);
+ assert.ok(!sent.includes(t.id));
+});
+
+test('立替経費（B）：相手科目を選ぶまで送らない。同じ金額・近い日付の未処理の明細があれば止める',async()=>{
+ const {createHash}=await import('node:crypto');
+ const mk=(total,date,name)=>{const bytes=Buffer.from('%PDF '+name);return {bytes,doc:{hash:createHash('sha256').update(bytes).digest('hex'),name,mime:'application/pdf',facts:{date,total,counterparty:'架空交通',suggested_account:'会議費',tax_lines:[{rate:10,amount:total}]}}};};
+ const a=mk(4400,'2026-11-10','立替A.pdf'),twin=mk(680,'2026-11-21','立替B.pdf');   // 680円・11/21 はカードの未処理の明細と同じ
+ const ba=PM.buildB(a.doc,M,{}),bb=PM.buildB(twin.doc,M,{});rows.push(ba,bb);
+ PM.setStatus(ba,'checked',M,'架空 確認者');PM.setStatus(bb,'checked',M,'架空 確認者');local.proposalEdits={1:PM.saved(rows)};
+ await send({type:'write/setToken',token:TOKEN,confirmId:'1'});
+ const files={[ba.id]:{b64:a.bytes.toString('base64')},[bb.id]:{b64:twin.bytes.toString('base64')}};
+ let r=await send({type:'write/register',confirmId:'1',txnIds:[ba.id,bb.id],files});
+ assert.equal(r.ok,false);assert.match(r.reason,/相手科目/);assert.match(r.reason,/明細と消し込む方/);
+ assert.match((await send({type:'write/settle',confirmId:'1',settle:{type:'private',account_item_id:99999}})).reason,/選んでください/);
+ assert.equal((await send({type:'write/settle',confirmId:'1',settle:{type:'unsettled'}})).ok,true);
+ assert.deepEqual(local.settleSettings[1],{type:'unsettled'});
+});

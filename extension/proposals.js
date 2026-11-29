@@ -14,31 +14,33 @@ const accOpen={};
    「高」のまとめて確認も、人の確認なので自動ではしない（次のボタンで、モーダルで確かめてから） */
 const auto={i:null,log:[],last:null};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function waitForSet(limitMs=10*60e3){
- const t0=Date.now();
+async function waitForSet(t0,companyId,limitMs=10*60e3){
  for(;;){
   const s=await get('proposalSet',null),j=await get('proposalJob',null);
-  if(s&&Date.parse(s.at)>=t0-5000){await load();return;}
+  if(s&&Date.parse(s.at)>=t0&&s.company?.id===companyId){await load();return;}   // 今回たのんだあとにできた、同じ事業所の結果だけ
   if(j?.state==='error')throw Error(j.reason||'freee から読めませんでした');
   if(j?.state==='running'){heroBusy='freee から明細を読んでいます';ev.busy=`${j.step}（API ${j.calls}回）`;render();}
   if(Date.now()-t0>limitMs)throw Error('freee からの読み取りが時間内に終わりませんでした');
   await sleep(1000);
  }
 }
+let autoRunning=false;
 async function autoRun(){
+ if(autoRunning)return;
  const c=set?.company||company;if(!c)throw Error('先に freee につないでください');
  const dp=set?drivePath:(await get('drivePaths',{}))[c.id]??null;
  const plan=[...(!set?[['freee から明細を読む（読み取りだけ）','未処理の明細・過去24か月の取引・マスタ']]:[]),
   ['証憑を読む',dp!==null?`Google ドライブ「${dp||'（いちばん上）'}」`:'設定なし（とばします）'],['止まる所','人の確認（まとめて確認・1件ずつ・登録）。freee への登録は送りません']];
  if(!await UI.modal({title:'記帳を進めますか？',body:'人の確認が要る所まで、続けて進めます。',ok:'記帳を進める',details:[['事業所',`${c.name}（ID ${c.id}）`],...plan]}))return;
  const step=(i,text,state='run')=>{auto.i=i;const k=auto.log.findIndex(x=>x.key===text.split('（')[0]);const it={key:text.split('（')[0],text,state};if(k>=0)auto.log[k]=it;else auto.log.push(it);render();};
- auto.log=[];auto.last=null;
+ auto.log=[];auto.last=null;autoRunning=true;
  try{
   if(!set){
    step(1,'freee から明細を読む');heroBusy='freee から明細を読んでいます';
+   const t0=Date.now();
    const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(c.id)});
    if(!r?.ok)throw Error(r?.reason||'読み始められませんでした');
-   await waitForSet();step(1,`freee から明細を読む（${rows.length}件）`,'done');
+   await waitForSet(t0,c.id);step(1,`freee から明細を読む（${rows.length}件）`,'done');
   }else step(1,`freee の明細（${rows.length}件・読み込み済み）`,'done');
   if(drivePath!==null&&!ev.files.size){
    step(2,'証憑を読む');heroBusy='証憑を読んでいます';
@@ -46,11 +48,11 @@ async function autoRun(){
    if(ev.err){step(2,`証憑を読む（止まりました：${ev.err}）`,'err');}
    else step(2,`証憑を読む（${ev.files.size}件・明細に付けた ${rows.filter(r=>r.evidence&&r.kind!=='B').length}件・立替 ${rows.filter(r=>r.kind==='B').length}件）`,'done');
   }else step(2,drivePath===null?'証憑を読む（フォルダの設定なし）':'証憑を読む（読み込み済み）','skip');
-  const need=rows.filter(r=>r.status==='open').length;
-  step(3,`人の確認待ち（${need}件）`,'done');
-  UI.toast(`確認待ちまで進めました（${need}件）`,'info');
+  const need=rows.filter(r=>r.status==='open').length,evErr=auto.log.some(x=>x.state==='err');
+  step(3,evErr?`人の確認待ち（${need}件。証憑は読めていません。証憑なしで確認するか、中継役を確かめてもう一度）`:`人の確認待ち（${need}件）`,evErr?'skip':'done');
+  UI.toast(evErr?`確認待ちまで進めました（${need}件）。証憑は読めませんでした`:`確認待ちまで進めました（${need}件）`,evErr?'err':'info');
  }catch(e){step(auto.i??1,'止まりました：'+e.message,'err');throw e;}
- finally{heroBusy='';ev.busy='';auto.last=auto.log.slice();auto.i=null;await loadWrite().catch(()=>{});render();}
+ finally{autoRunning=false;heroBusy='';ev.busy='';auto.last=auto.log.slice();auto.i=null;await loadWrite().catch(()=>{});render();}
 }   // アコーディオンの開け閉め（この画面の間だけ覚える）
 let heroRunning=false,lastStep='',listAnimated=false,animateNow=true;
 let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null,company=null,drivePath=null,heroBusy='',heroMsg=null;
@@ -396,7 +398,7 @@ async function render(){
  if(!set){viewStart(v,job);viewTestConnect(v);}else viewList(v,job);
  window.scrollTo(0,y);
 }
-chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet||ch.apiCompany){await load();render();}else if(ch.proposalJob)render();});
+chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local'||autoRunning)return;if(ch.proposalSet||ch.apiCompany){await load();render();}else if(ch.proposalJob)render();});
 function initChrome(){
  const go=sel=>()=>{const el=document.querySelector(sel);if(el){if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({behavior:'smooth'});}};
  const menu=UI.hamburger([{icon:'⌂',label:'記帳の流れ（いちばん上）',run:()=>window.scrollTo({top:0,behavior:'smooth'})},{icon:'≡',label:'明細と登録案',run:go('#list')},{icon:'🧾',label:'証憑',run:go('#evidence')},

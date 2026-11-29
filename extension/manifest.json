@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "自計化レビュー 受け渡し（試作）",
-  "version": "0.1.0",
+  "name": "Review Link（自計化レビュー 受け渡し・試作）",
+  "version": "0.2.0",
   "description": "freee で自分で出力したCSVを、自計化レビューの受信トレイへ渡す。読み取りだけ・外部への送信なし。",
-  "permissions": ["downloads", "storage", "unlimitedStorage"],
-  "host_permissions": ["https://*.freee.co.jp/*"],
+  "permissions": ["downloads", "storage", "unlimitedStorage", "identity"],
+  "host_permissions": ["https://*.freee.co.jp/*", "http://127.0.0.1:47615/*"],
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_popup": "popup.html", "default_title": "自計化レビュー 受け渡し" },
+  "action": { "default_popup": "popup.html", "default_title": "Review Link" },
   "content_scripts": [
     { "matches": ["https://*.freee.co.jp/*"], "js": ["content-freee.js"], "run_at": "document_idle" },
     { "matches": ["file:///*"], "js": ["content-app.js"], "run_at": "document_idle" }

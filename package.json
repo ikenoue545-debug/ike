@@ -20,6 +20,6 @@
     "perf:inbox": "node tests/perf-inbox.js 25 100",
     "test:freee-fetch": "python3 -m unittest discover -s tools/freee_fetch/tests && node tests/ui-freee-fetch.js",
     "check:secrets": "python3 scripts/check-secrets.py",
-    "test:ext": "node tests/ui-extension.js"
+    "test:ext": "node tests/ui-extension.js && node tests/ui-extension-api.js"
   }
 }

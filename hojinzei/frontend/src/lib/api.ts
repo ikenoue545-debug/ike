@@ -101,7 +101,7 @@ export async function download(path: string, filename: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000); // 保存が始まる前に消さない
 }
 
 export function useApi<T>(path: string | null) {

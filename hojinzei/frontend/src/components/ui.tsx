@@ -10,23 +10,44 @@ export function cx(...xs: (string | false | null | undefined)[]) {
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost"; size?: "sm" | "md" };
 
-export function Button({ variant = "secondary", size = "md", className, ...rest }: BtnProps) {
-  const base = "inline-flex items-center justify-center gap-1 rounded-md font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
+export function Button({ variant = "secondary", size = "md", className, onClick, ...rest }: BtnProps) {
+  const base = "relative overflow-hidden inline-flex items-center justify-center gap-1 rounded-xl font-medium transition-all duration-200 active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50";
   const sz = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3.5 py-2 text-sm";
   const v = {
-    primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm",
-    secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shadow-sm",
-    danger: "bg-rose-600 text-white hover:bg-rose-700",
-    ghost: "text-slate-600 hover:bg-slate-100",
+    primary: "fx-btn-primary text-[#04111f] font-semibold hover:-translate-y-px",
+    secondary: "border border-slate-300 bg-white text-slate-700 hover:border-cyan-200 hover:text-slate-900 hover:shadow-[0_0_18px_-6px_var(--neon-cyan)]",
+    danger: "bg-rose-600 text-white hover:bg-rose-500 hover:shadow-[0_0_18px_-4px_#f43f5e]",
+    ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
   }[variant];
-  return <button className={cx(base, sz, v, className)} {...rest} />;
+  return (
+    <button
+      className={cx(base, sz, v, className)}
+      onClick={(e) => {
+        ripple(e);
+        onClick?.(e);
+      }}
+      {...rest}
+    />
+  );
+}
+
+/** 押したところから広がる光 */
+export function ripple(e: React.MouseEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const s = document.createElement("span");
+  const d = Math.max(r.width, r.height);
+  s.className = "fx-ripple";
+  s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  el.appendChild(s);
+  window.setTimeout(() => s.remove(), 650);
 }
 
 export function Card({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("rounded-lg border border-slate-200 bg-white shadow-sm", className)}>
+    <section className={cx("fx-glass fx-edge rounded-2xl transition-shadow duration-300 hover:shadow-[0_10px_40px_-16px_rgb(94_242_255/.35)]", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </div>
@@ -153,7 +174,7 @@ export function YenInput({ value, onChange, allowNegative = false, placeholder, 
 export function Spinner({ label = "読み込み中…" }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-[var(--neon-cyan)] shadow-[0_0_10px_var(--neon-cyan)]" />
       {label}
     </div>
   );
@@ -182,14 +203,14 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={onClose}>
+    <div className="fx-fade fixed inset-0 z-40 flex justify-end bg-[rgb(2_6_16/0.6)] backdrop-blur-sm" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        className={cx("h-full overflow-y-auto bg-white shadow-xl", wide ? "w-full max-w-3xl" : "w-full max-w-xl")}
+        className={cx("fx-drawer fx-glass h-full overflow-y-auto shadow-xl", wide ? "w-full max-w-3xl" : "w-full max-w-xl")}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-[var(--glass-strong)] px-5 py-3 backdrop-blur">
           <h2 className="text-base font-semibold">{title}</h2>
           <Button variant="ghost" onClick={onClose} aria-label="閉じる">
             ✕
@@ -204,8 +225,8 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
 export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16" onClick={onClose}>
-      <div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-lg bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fx-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(2_6_16/0.7)] p-4 pt-16 backdrop-blur-sm" onClick={onClose}>
+      <div role="dialog" aria-modal="true" className="fx-pop fx-glass fx-glow w-full max-w-lg rounded-2xl shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="border-b border-slate-200 px-5 py-3 text-base font-semibold">{title}</div>
         <div className="space-y-4 p-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
@@ -227,7 +248,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           onClick={() => onChange(it.key)}
           className={cx(
             "-mb-px border-b-2 px-3 py-2 text-sm",
-            value === it.key ? "border-indigo-600 font-semibold text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-700",
+            value === it.key ? "border-[var(--neon-cyan)] font-semibold text-cyan-700" : "border-transparent text-slate-500 hover:text-slate-700",
           )}
         >
           {it.label}
@@ -245,7 +266,7 @@ export function useToast() {
     return () => clearTimeout(t);
   }, [msg]);
   const node = msg ? (
-    <div className={cx("fixed bottom-5 right-5 z-50 rounded-md px-4 py-2 text-sm text-white shadow-lg", msg.tone === "ok" ? "bg-emerald-600" : "bg-rose-600")} role="status">
+    <div className={cx("fx-pop fixed bottom-5 right-5 z-50 rounded-xl px-4 py-2 text-sm text-white shadow-lg", msg.tone === "ok" ? "bg-emerald-600" : "bg-rose-600")} role="status">
       {msg.text}
     </div>
   ) : null;

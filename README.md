@@ -1,7 +1,13 @@
 # 自計化レビュー v3.9（タグ別の帳票・対応の順番）
 
+> **会計アプリ（統合）：ひとつの起動・ひとつの入口** — Windows は `hojinzei` の配布 ZIP の `start.bat`（開発は [`hojinzei/start.bat`](hojinzei/start.bat)）を押すと、ブラウザで「ホーム」が開きます。記帳（Chrome 拡張・記帳照合・freee 取得ツール）→ 記帳レビュー → 自計化レビュー → 決算・申告 → 年末調整 → 事務所ボードを、月の流れの順に並べています。設計：[`hojinzei/docs/09_会計アプリの統合_設計書.md`](hojinzei/docs/09_会計アプリの統合_設計書.md)
+>
+
 > **別のアプリ：法人税申告書AIアシスタント（Phase 1・2）** — [`hojinzei/`](hojinzei/README.md)
 > 試算表・仕訳帳から法人税申告書（別表一・四・五(一)・五(二)・六(一)・七(一)・十五、地方法人税、防衛特別法人税）のドラフトを作る Web アプリ（Next.js ＋ FastAPI ＋ PostgreSQL）。設計書・使い方・対応範囲と検証結果は [`hojinzei/docs/`](hojinzei/docs/)。
+>
+> **別アプリ：記帳レビュー v0.2** — [`kicho-review/`](kicho-review/README.md)（配布ファイル：[`kicho-review/dist/記帳レビュー_v0.2.0.html`](kicho-review/dist/記帳レビュー_v0.2.0.html)）
+> 取引単位のレビュー（重複候補、科目・税区分の不一致、定期取引の計上漏れ、残高分析、口座明細・売上資料・給与資料との照合、対応状況の記録と引継ぎ）。自計化レビューとはコードもデータも別です。
 >
 > **最新：v4.4b** — 全体のまとめ：[`docs/v4.4b_まとめ_20261128.md`](docs/v4.4b_まとめ_20261128.md)
 >

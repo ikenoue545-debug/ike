@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PullToRefresh } from "@/components/fx";
 import { api, download } from "@/lib/api";
 import { Badge, Button, Card, ErrorBox, Money, Notice, Spinner } from "@/components/ui";
 
@@ -26,8 +27,9 @@ export default function OfficePage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  const load = () => api<Board>("/autopilot/office").then(setBoard).catch((e) => setErr(String(e.message || e)));
   useEffect(() => {
-    api<Board>("/autopilot/office").then(setBoard).catch((e) => setErr(String(e.message || e)));
+    load();
   }, []);
 
   async function runAll() {
@@ -43,8 +45,10 @@ export default function OfficePage() {
   }
 
   return (
+    <PullToRefresh onRefresh={load}>
     <div className="space-y-4">
-      <div>
+      <div data-ptr-handle>
+        <div className="fx-eyebrow">OFFICE BOARD</div>
         <h1 className="text-xl font-bold">事務所ボード</h1>
         <p className="text-sm text-slate-600">
           登録簿のすべての顧問先について、置き場所の資料から決算・申告パッケージと年末調整の集計をまとめて作り、期限の近い順に並べます。
@@ -128,6 +132,7 @@ export default function OfficePage() {
         </Card>
       ) : null}
     </div>
+    </PullToRefresh>
   );
 }
 

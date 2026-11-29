@@ -21,7 +21,7 @@ function LoginForm() {
       const r = await api<{ token: string; user: SessionUser }>("/auth/login", { method: "POST", json: { email, password } });
       setSession(r.token, r.user);
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -48,11 +48,14 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-600 font-bold text-white">法</span>
+      <div className="fx-pop fx-glass fx-glow fx-edge fx-scan relative w-full max-w-sm overflow-hidden rounded-3xl p-7">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[var(--neon-violet)] opacity-30 blur-3xl" />
+        <div className="mb-6 flex items-center gap-3">
+          <span className="fx-pulse flex h-10 w-10 items-center justify-center rounded-2xl font-bold text-[#04111f]"
+            style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>
           <div>
-            <h1 className="text-base font-semibold">法人税申告書AIアシスタント</h1>
+            <div className="fx-eyebrow">ACCOUNTING OS</div>
+            <h1 className="fx-title text-lg font-semibold">会計アプリ（統合）</h1>
             <p className="text-xs text-slate-500">ログインしてください</p>
           </div>
         </div>

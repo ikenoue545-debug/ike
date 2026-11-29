@@ -1,21 +1,214 @@
 @import "tailwindcss";
 
+/* 近未来テーマ（ダーク・ネオン・ガラス）。画面全体の色は、Tailwind の色の変数を .fx の中で置き換えて変える。
+   動きは prefers-reduced-motion（動きを減らす設定）のときは止める。 */
 :root {
-  --background: #f6f7f9;
-  --foreground: #1f2937;
+  --background: #050913;
+  --foreground: #e6eeff;
+  --neon-cyan: #5ef2ff;
+  --neon-violet: #a78bfa;
+  --neon-pink: #f472b6;
+  --neon-lime: #a3e635;
+  --glass: rgb(14 24 46 / 0.62);
+  --glass-strong: rgb(16 28 54 / 0.86);
+  --edge: rgb(94 242 255 / 0.18);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-sans: "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
 }
+
+.fx {
+  color-scheme: dark;
+  --color-white: var(--glass);
+  --color-black: #000;
+  --color-slate-50: rgb(148 170 220 / 0.06);
+  --color-slate-100: rgb(148 170 220 / 0.10);
+  --color-slate-200: rgb(148 170 220 / 0.16);
+  --color-slate-300: rgb(148 170 220 / 0.26);
+  --color-slate-400: #7d8db3;
+  --color-slate-500: #94a3c8;
+  --color-slate-600: #aebbdb;
+  --color-slate-700: #c8d3ec;
+  --color-slate-800: #dfe7f8;
+  --color-slate-900: #eef3ff;
+  --color-slate-950: #f8fbff;
+  --color-gray-50: var(--color-slate-50);
+  --color-gray-100: var(--color-slate-100);
+  --color-gray-200: var(--color-slate-200);
+  --color-gray-500: var(--color-slate-500);
+  --color-gray-700: var(--color-slate-700);
+  --color-amber-50: rgb(251 191 36 / 0.10);
+  --color-amber-100: rgb(251 191 36 / 0.16);
+  --color-amber-200: rgb(251 191 36 / 0.30);
+  --color-amber-700: #fbbf24;
+  --color-amber-800: #fcd34d;
+  --color-amber-900: #fde68a;
+  --color-amber-950: #fde68a;
+  --color-emerald-50: rgb(52 211 153 / 0.10);
+  --color-emerald-100: rgb(52 211 153 / 0.16);
+  --color-emerald-200: rgb(52 211 153 / 0.30);
+  --color-emerald-700: #34d399;
+  --color-emerald-800: #6ee7b7;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-950: #a7f3d0;
+  --color-sky-50: rgb(56 189 248 / 0.10);
+  --color-sky-100: rgb(56 189 248 / 0.16);
+  --color-sky-200: rgb(56 189 248 / 0.30);
+  --color-sky-700: #38bdf8;
+  --color-sky-800: #7dd3fc;
+  --color-sky-900: #bae6fd;
+  --color-sky-950: #bae6fd;
+  --color-rose-50: rgb(251 113 133 / 0.10);
+  --color-rose-100: rgb(251 113 133 / 0.16);
+  --color-rose-200: rgb(251 113 133 / 0.30);
+  --color-rose-700: #fb7185;
+  --color-rose-800: #fda4af;
+  --color-rose-900: #fecdd3;
+  --color-rose-950: #fecdd3;
+  --color-red-50: rgb(248 113 113 / 0.10);
+  --color-red-100: rgb(248 113 113 / 0.16);
+  --color-red-200: rgb(248 113 113 / 0.30);
+  --color-red-700: #f87171;
+  --color-red-800: #fca5a5;
+  --color-red-900: #fecaca;
+  --color-red-950: #fecaca;
+  --color-pink-50: rgb(244 114 182 / 0.10);
+  --color-pink-100: rgb(244 114 182 / 0.16);
+  --color-pink-200: rgb(244 114 182 / 0.30);
+  --color-pink-700: #f472b6;
+  --color-pink-800: #f9a8d4;
+  --color-pink-900: #fbcfe8;
+  --color-pink-950: #fbcfe8;
+  --color-orange-50: rgb(251 146 60 / 0.10);
+  --color-orange-100: rgb(251 146 60 / 0.16);
+  --color-orange-200: rgb(251 146 60 / 0.30);
+  --color-orange-700: #fb923c;
+  --color-orange-800: #fdba74;
+  --color-orange-900: #fed7aa;
+  --color-orange-950: #fed7aa;
+  --color-cyan-50: rgb(34 211 238 / 0.10);
+  --color-cyan-100: rgb(34 211 238 / 0.16);
+  --color-cyan-200: rgb(34 211 238 / 0.30);
+  --color-cyan-700: #22d3ee;
+  --color-cyan-800: #67e8f9;
+  --color-cyan-900: #a5f3fc;
+  --color-cyan-950: #a5f3fc;
+  --color-violet-50: rgb(167 139 250 / 0.10);
+  --color-violet-100: rgb(167 139 250 / 0.16);
+  --color-violet-200: rgb(167 139 250 / 0.30);
+  --color-violet-700: #a78bfa;
+  --color-violet-800: #c4b5fd;
+  --color-violet-900: #ddd6fe;
+  --color-violet-950: #ddd6fe;
+  --color-indigo-50: rgb(129 140 248 / 0.10);
+  --color-indigo-100: rgb(129 140 248 / 0.16);
+  --color-indigo-200: rgb(129 140 248 / 0.30);
+  --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #a5b4fc;
+  --color-indigo-900: #c7d2fe;
+  --color-indigo-950: #c7d2fe;
+
+}
+.fx .text-white { color: #fff; }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-feature-settings: "palt" 0;
+}
+
+/* 背景：ゆっくり動く光と、遠近のグリッド */
+.fx-bg {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(60rem 40rem at 10% -10%, rgb(94 242 255 / 0.16), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(167 139 250 / 0.18), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 120%, rgb(244 114 182 / 0.12), transparent 60%),
+    var(--background);
+}
+.fx-bg::before {
+  content: ""; position: absolute; inset: -50% -50% 0 -50%;
+  background-image: linear-gradient(rgb(94 242 255 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(94 242 255 / 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(700px) rotateX(62deg) translateY(30%);
+  transform-origin: bottom;
+  animation: fx-grid 18s linear infinite;
+  mask-image: linear-gradient(to top, black 10%, transparent 70%);
+}
+.fx-bg::after {
+  content: ""; position: absolute; width: 46rem; height: 46rem; left: 55%; top: 30%; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgb(94 242 255 / 0.10), rgb(167 139 250 / 0.12), rgb(244 114 182 / 0.08), rgb(94 242 255 / 0.10));
+  filter: blur(80px);
+  animation: fx-orbit 26s ease-in-out infinite alternate;
+}
+@keyframes fx-grid { to { background-position: 0 56px, 0 0; } }
+@keyframes fx-orbit { 0% { transform: translate(-30%, -20%) scale(1); } 100% { transform: translate(-60%, 10%) scale(1.2); } }
+
+/* ガラスのパネルと、光る縁 */
+.fx-glass { background: var(--glass); backdrop-filter: blur(14px) saturate(140%); border: 1px solid var(--edge); }
+.fx-glow { box-shadow: 0 0 0 1px rgb(94 242 255 / 0.12), 0 10px 40px -12px rgb(94 242 255 / 0.35); }
+.fx-edge { position: relative; }
+.fx-edge::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(120deg, var(--neon-cyan), var(--neon-violet), var(--neon-pink), var(--neon-cyan));
+  background-size: 300% 300%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .35s;
+  animation: fx-flow 6s linear infinite;
+}
+.fx-edge:hover::before, .fx-edge:focus-within::before { opacity: 1; }
+@keyframes fx-flow { to { background-position: 300% 0; } }
+
+.fx-title {
+  background: linear-gradient(90deg, #fff, var(--neon-cyan) 40%, var(--neon-violet) 70%, #fff);
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: fx-shine 8s linear infinite;
+}
+@keyframes fx-shine { to { background-position: 200% center; } }
+
+.fx-mono { font-family: var(--font-mono); letter-spacing: .04em; }
+.fx-eyebrow { font-family: var(--font-mono); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--neon-cyan); }
+
+/* 出てくるときの動き（順に少しずつ遅らせる） */
+.fx-rise { animation: fx-rise .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.fx-fade { animation: fx-fade .35s ease both; }
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+.fx-page { animation: fx-page .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes fx-page { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.fx-pop { animation: fx-pop .38s cubic-bezier(.2,1.2,.3,1) both; }
+@keyframes fx-pop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+.fx-scan { position: relative; overflow: hidden; }
+.fx-scan::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgb(94 242 255 / 0.10) 50%, transparent 70%);
+  transform: translateX(-100%); animation: fx-scan 5s ease-in-out infinite;
+}
+@keyframes fx-scan { 60%, 100% { transform: translateX(100%); } }
+.fx-pulse { animation: fx-pulse 2.4s ease-in-out infinite; }
+@keyframes fx-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(94 242 255 / 0.45); } 50% { box-shadow: 0 0 0 8px rgb(94 242 255 / 0); } }
+.fx-spin { animation: fx-spin 1s linear infinite; }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+.fx-dash { stroke-dasharray: 6 10; animation: fx-dash 1.4s linear infinite; }
+@keyframes fx-dash { to { stroke-dashoffset: -32; } }
+.fx-ripple { position: absolute; border-radius: 9999px; transform: scale(0); background: rgb(255 255 255 / 0.35); animation: fx-ripple .6s ease-out forwards; pointer-events: none; }
+@keyframes fx-ripple { to { transform: scale(4); opacity: 0; } }
+
+/* 入力欄のフォーカス */
+.fx input:focus, .fx select:focus, .fx textarea:focus { box-shadow: 0 0 0 3px rgb(94 242 255 / 0.18); border-color: var(--neon-cyan); }
+
+/* スクロールバー */
+.fx ::-webkit-scrollbar { width: 10px; height: 10px; }
+.fx ::-webkit-scrollbar-thumb { background: rgb(94 242 255 / 0.18); border-radius: 9999px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx *, .fx *::before, .fx *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
 
 .num {
@@ -25,5 +218,16 @@ body {
 /* 申告書プレビューの表 */
 .form-table td,
 .form-table th {
-  border-color: #cbd5e1;
+  border-color: rgb(148 170 220 / 0.3);
 }
+
+/* 主ボタン：流れるネオンのグラデーション */
+.fx-btn-primary {
+  background: linear-gradient(110deg, var(--neon-cyan), var(--neon-violet), var(--neon-cyan));
+  background-size: 200% 100%;
+  box-shadow: 0 0 0 1px rgb(94 242 255 / .3), 0 6px 24px -8px rgb(94 242 255 / .7);
+  animation: fx-shine 6s linear infinite;
+}
+.fx-btn-primary:hover { box-shadow: 0 0 0 1px rgb(94 242 255 / .5), 0 8px 32px -6px rgb(94 242 255 / .9); }
+.fx-drawer { animation: fx-drawer .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes fx-drawer { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }

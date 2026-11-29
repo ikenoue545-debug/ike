@@ -28,7 +28,7 @@ async function login(email) {
   await page.fill("input[type=email]", email);
   await page.fill("input[type=password]", PW);
   await page.click('button:has-text("ログイン")');
-  await page.locator('h1:has-text("顧問先一覧")').waitFor();
+  await page.locator('h1:has-text("ホーム")').waitFor();
 }
 async function scrollTo(sel) { await page.locator(sel).first().scrollIntoViewIfNeeded(); await wait(1400); }
 const rowText = async (code) => (await page.locator(`[data-testid="office-row-${code}"]`).innerText()).replace(/\s+/g, " ");

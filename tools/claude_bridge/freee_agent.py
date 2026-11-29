@@ -26,6 +26,13 @@ import threading
 from pathlib import Path
 
 DEFAULT_MODEL = 'claude-opus-5-5'
+# 画面で選べるモデル（Claude Code の --model に渡す名前）。ここにないものは受け付けない
+MODELS = {
+    'claude-opus-5-5': 'Opus 5.5（標準・おすすめ）',
+    'claude-fable-5-2': 'Fable 5.2（いちばん賢い・プランの枠を多く使う）',
+    'claude-sonnet-5-5': 'Sonnet 5.5（速い）',
+    'claude-haiku-5-5': 'Haiku 5.5（いちばん速い・簡単な点検向け）',
+}
 DEFAULT_SERVER = 'freee'
 TIMEOUT = 900
 MAX_QUESTION = 2000
@@ -225,10 +232,18 @@ class FreeeAgent:
         cmd = f'"{self.python}" "{self.guard}"'
         return json.dumps({'hooks': {'PreToolUse': [{'matcher': '.*', 'hooks': [{'type': 'command', 'command': cmd}]}]}}, ensure_ascii=False)
 
-    def command(self, write: bool = False) -> list:
+    def pick(self, payload: dict) -> str:
+        m = payload.get('model') if isinstance(payload, dict) else None
+        if m in (None, ''):
+            return self.model
+        if m not in MODELS:
+            raise ValueError('このモデルは選べません')
+        return m
+
+    def command(self, write: bool = False, model: str | None = None) -> list:
         allowed = READ_TOOLS + (('freee_api_post',) if write else ())
         denied = tuple(t for t in WRITE_TOOLS if not (write and t == 'freee_api_post'))
-        cmd = [self.claude, '-p', '--output-format', 'json', '--model', self.model,
+        cmd = [self.claude, '-p', '--output-format', 'json', '--model', model or self.model,
                '--tools', '', '--allowedTools', self.tools(allowed), '--disallowedTools', self.tools(denied),
                '--permission-mode', 'dontAsk', '--no-session-persistence', '--settings', self.settings(),
                '--json-schema', json.dumps(REGISTER_SCHEMA if write else SCHEMA, ensure_ascii=False)]
@@ -236,10 +251,10 @@ class FreeeAgent:
             cmd.append('--restricted')
         return cmd
 
-    def _claude(self, prompt: str, env: dict, write: bool = False) -> dict:
+    def _claude(self, prompt: str, env: dict, write: bool = False, model: str | None = None) -> dict:
         work = Path(tempfile.mkdtemp(prefix='claude-freee-'))   # 空の作業フォルダ（ファイルは置かない）
         try:
-            p = subprocess.run(self.command(write), input=prompt, capture_output=True, text=True, encoding='utf-8', errors='replace',
+            p = subprocess.run(self.command(write, model), input=prompt, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                cwd=str(work), timeout=TIMEOUT, env=env)
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -257,8 +272,9 @@ class FreeeAgent:
     def run(self, payload: dict, env: dict) -> dict:
         """①聞く：freee を読んで答えと登録案を返す。登録の準備ができた案には、送る JSON とその指紋（sha256）を付ける。"""
         question, cid, period = check_request(payload, self.companies)
+        model = self.pick(payload)
         prompt = PROMPT.format(server=self.server, company_id=cid, period=period, question=question)
-        out = normalize_answer(self._claude(prompt, self._env(env)))
+        out = normalize_answer(self._claude(prompt, self._env(env), model=model))
         import secrets
         for p in out['proposals']:
             if p['ready']:
@@ -266,7 +282,7 @@ class FreeeAgent:
                 pid = secrets.token_urlsafe(12)
                 self.proposals[pid] = {'company_id': cid, 'body': body, 'hash': digest(body)}
                 p.update(id=pid, body=body, hash=digest(body), registered=self.registered(digest(body)))
-        return dict(out, model=self.model, company_id=cid)
+        return dict(out, model=model, company_id=cid)
 
     def registered(self, h: str) -> dict | None:
         try:
@@ -299,17 +315,18 @@ class FreeeAgent:
         if done:
             raise ValueError(f'この登録案はもう送りました（{done.get("at")}）。2回目は送りません')
         approver = str(payload.get('approver') or '')[:40]
+        model = self.pick(payload)
         work = Path(tempfile.mkdtemp(prefix='claude-freee-once-'))
         once = work / 'sent'
         write = {'path': REGISTER_PATH, 'body': prop['body']}
         env = dict(self._env(env), FREEE_GUARD_WRITE=json.dumps(write, ensure_ascii=False), FREEE_GUARD_ONCE=str(once))
         prompt = REGISTER_PROMPT.format(server=self.server, path=REGISTER_PATH, body=json.dumps(prop['body'], ensure_ascii=False, indent=2))
         try:
-            out = self._claude(prompt, env, write=True)
+            out = self._claude(prompt, env, write=True, model=model)
         except Exception:
             if once.exists():   # 送ったあとで止まった：結果が分からないので記録して、2回目は送らない
                 self._record({'at': datetime.now().isoformat(timespec='seconds'), 'hash': prop['hash'], 'company_id': prop['company_id'],
-                              'status': 'unknown', 'manual_journal_id': None, 'approver': approver, 'model': self.model})
+                              'status': 'unknown', 'manual_journal_id': None, 'approver': approver, 'model': model})
             raise
         finally:
             sent = once.exists()
@@ -322,7 +339,7 @@ class FreeeAgent:
         else:
             status = 'unknown'   # 送ったが結果が分からない：freee で確かめるまで2回目は送らない
         rec = {'at': datetime.now().isoformat(timespec='seconds'), 'hash': prop['hash'], 'company_id': prop['company_id'],
-               'status': status, 'manual_journal_id': jid, 'approver': approver, 'model': self.model}
+               'status': status, 'manual_journal_id': jid, 'approver': approver, 'model': model}
         if sent:
             self._record(rec)
         return dict(rec, message=_s(out.get('message'), 600))

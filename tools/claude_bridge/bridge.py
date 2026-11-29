@@ -452,7 +452,8 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             self._send(200, {'ok': True, 'version': VERSION, 'claude': bool(extractor), 'busy': bool(extractor and extractor.lock.locked()),
                              'maxDocs': MAX_DOCS, 'maxDocBytes': MAX_DOC_BYTES, 'folder': root.name if root else None,
                              'freee': {'enabled': bool(agent and agent.companies), 'companies': sorted(agent.companies) if agent else [],
-                                       'model': agent.model if agent else None, 'busy': bool(agent and agent.lock.locked())}})
+                                       'model': agent.model if agent else None, 'busy': bool(agent and agent.lock.locked()),
+                                       'models': [{'id': k, 'label': v} for k, v in __import__('freee_agent').MODELS.items()] if agent else []}})
 
         def do_POST(self):
             if self.path not in ('/v1/extract', '/v1/folder/files', '/v1/freee/ask', '/v1/freee/register'):

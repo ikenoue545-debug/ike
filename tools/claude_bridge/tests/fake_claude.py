@@ -62,7 +62,8 @@ def hook(args, tool, inp):
     import shlex, subprocess
     st = json.loads(args[args.index('--settings') + 1])
     cmd = st['hooks']['PreToolUse'][0]['hooks'][0]['command']
-    p = subprocess.run(shlex.split(cmd), input=json.dumps({'tool_name': 'mcp__freee__' + tool, 'tool_input': inp}), capture_output=True, text=True)
+    argv = [a.strip('"') for a in shlex.split(cmd, posix=os.name != 'nt')]
+    p = subprocess.run(argv, input=json.dumps({'tool_name': 'mcp__freee__' + tool, 'tool_input': inp}), capture_output=True, text=True)
     return p.returncode, p.stderr.strip()
 
 

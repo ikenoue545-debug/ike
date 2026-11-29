@@ -3,15 +3,15 @@
 /* 近未来テーマ（ダーク・ネオン・ガラス）。画面全体の色は、Tailwind の色の変数を .fx の中で置き換えて変える。
    動きは prefers-reduced-motion（動きを減らす設定）のときは止める。 */
 :root {
-  --background: #050913;
+  --background: #18264a;
   --foreground: #e6eeff;
   --neon-cyan: #5ef2ff;
   --neon-violet: #a78bfa;
   --neon-pink: #f472b6;
   --neon-lime: #a3e635;
-  --glass: rgb(14 24 46 / 0.62);
-  --glass-strong: rgb(16 28 54 / 0.86);
-  --edge: rgb(94 242 255 / 0.18);
+  --glass: rgb(44 64 112 / 0.55);
+  --glass-strong: rgb(46 68 118 / 0.92);
+  --edge: rgb(140 220 255 / 0.30);
 }
 
 @theme inline {
@@ -25,13 +25,13 @@
   color-scheme: dark;
   --color-white: var(--glass);
   --color-black: #000;
-  --color-slate-50: rgb(148 170 220 / 0.06);
-  --color-slate-100: rgb(148 170 220 / 0.10);
-  --color-slate-200: rgb(148 170 220 / 0.16);
-  --color-slate-300: rgb(148 170 220 / 0.26);
-  --color-slate-400: #7d8db3;
-  --color-slate-500: #94a3c8;
-  --color-slate-600: #aebbdb;
+  --color-slate-50: rgb(170 190 235 / 0.09);
+  --color-slate-100: rgb(170 190 235 / 0.14);
+  --color-slate-200: rgb(170 190 235 / 0.22);
+  --color-slate-300: rgb(170 190 235 / 0.34);
+  --color-slate-400: #9aa9cc;
+  --color-slate-500: #b0bddb;
+  --color-slate-600: #c6d1ea;
   --color-slate-700: #c8d3ec;
   --color-slate-800: #dfe7f8;
   --color-slate-900: #eef3ff;
@@ -126,14 +126,15 @@ body {
 .fx-bg {
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   background:
-    radial-gradient(60rem 40rem at 10% -10%, rgb(94 242 255 / 0.16), transparent 60%),
-    radial-gradient(50rem 36rem at 100% 0%, rgb(167 139 250 / 0.18), transparent 60%),
-    radial-gradient(40rem 30rem at 50% 120%, rgb(244 114 182 / 0.12), transparent 60%),
+    radial-gradient(60rem 40rem at 10% -10%, rgb(94 242 255 / 0.30), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(167 139 250 / 0.32), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 120%, rgb(244 114 182 / 0.20), transparent 60%),
+    linear-gradient(180deg, #1d2d55 0%, #18264a 55%, #1a2448 100%),
     var(--background);
 }
 .fx-bg::before {
   content: ""; position: absolute; inset: -50% -50% 0 -50%;
-  background-image: linear-gradient(rgb(94 242 255 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(94 242 255 / 0.07) 1px, transparent 1px);
+  background-image: linear-gradient(rgb(94 242 255 / 0.10) 1px, transparent 1px), linear-gradient(90deg, rgb(94 242 255 / 0.10) 1px, transparent 1px);
   background-size: 56px 56px;
   transform: perspective(700px) rotateX(62deg) translateY(30%);
   transform-origin: bottom;

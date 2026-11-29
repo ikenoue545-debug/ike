@@ -55,7 +55,7 @@ export function Modal({ open, onClose, title, eyebrow, children, footer, wide }:
   // 画面切り替えの動き（transform）の中に置くと重なり順が閉じ込められるため、body の直下に出す
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center" data-testid="modal">
-      <div className="fx-fade absolute inset-0 bg-[rgb(2_6_16/0.72)] backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div className="fx-fade absolute inset-0 bg-[rgb(10_18_40/0.55)] backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className={cx("fx-pop fx-glass fx-glow relative max-h-[88vh] w-full overflow-auto rounded-2xl", wide ? "max-w-3xl" : "max-w-xl")}>
         <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-[var(--glass-strong)] px-5 py-4 backdrop-blur">

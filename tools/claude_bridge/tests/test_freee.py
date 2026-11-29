@@ -98,7 +98,9 @@ class FreeeBridgeTest(unittest.TestCase):
         s, h, b = self.req('GET', '/v1/status')
         self.assertEqual(s, 200)
         self.assertEqual(h.get('Access-Control-Allow-Origin'), APP)
+        models = b['freee'].pop('models')
         self.assertEqual(b['freee'], {'enabled': True, 'companies': [CID], 'model': 'claude-opus-5-5', 'busy': False})
+        self.assertEqual([m['id'] for m in models], ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
 
     def test_ask_is_read_only_and_uses_opus(self):
         b = self.ask()
@@ -158,6 +160,21 @@ class FreeeBridgeTest(unittest.TestCase):
         s, _, b = self.req('POST', '/v1/freee/register', {'id': p['id'], 'hash': h})
         self.assertEqual(b['status'], 'registered')
         self.assertEqual([c for c, _ in self.log()['trace']], [0, 2])
+
+    def test_model_choice(self):
+        s, _, b = self.req('POST', '/v1/freee/ask', {'question': 'x', 'company_id': CID, 'model': 'claude-sonnet-5-5'})
+        self.assertEqual((s, b['model']), (200, 'claude-sonnet-5-5'))
+        a = self.log()['args']
+        self.assertEqual(a[a.index('--model') + 1], 'claude-sonnet-5-5')
+        s, _, b = self.req('POST', '/v1/freee/ask', {'question': 'x', 'company_id': CID, 'model': 'claude-3-opus; rm -rf'})
+        self.assertEqual(s, 400)
+        p = [x for x in self.req('POST', '/v1/freee/ask', {'question': 'x', 'company_id': CID, 'model': 'claude-haiku-5-5'})[2]['proposals'] if x.get('id')][0]
+        self.httpd.agent.proposals[p['id']]['body'] = dict(p['body'], issue_date='2026-11-27')
+        h = self.httpd.agent.proposals[p['id']]['hash'] = freee_agent.digest(self.httpd.agent.proposals[p['id']]['body'])
+        s, _, b = self.req('POST', '/v1/freee/register', {'id': p['id'], 'hash': h, 'model': 'claude-haiku-5-5'})
+        self.assertEqual((s, b['model']), (200, 'claude-haiku-5-5'))
+        a = self.log()['args']
+        self.assertEqual(a[a.index('--model') + 1], 'claude-haiku-5-5')
 
     def test_company_not_allowed(self):
         s, _, b = self.req('POST', '/v1/freee/ask', {'question': 'x', 'company_id': 1})

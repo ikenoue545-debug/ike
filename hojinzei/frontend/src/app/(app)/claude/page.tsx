@@ -12,7 +12,7 @@ import { Accordion, Dropdown, Modal, Stat } from "@/components/fx";
 const BRIDGE = "http://127.0.0.1:47615";
 const CODE_KEY = "hojinzei.bridge";
 
-type Status = { ok: boolean; version: string; freee: { enabled: boolean; companies: number[]; model: string | null; busy: boolean } };
+type Status = { ok: boolean; version: string; freee: { enabled: boolean; companies: number[]; model: string | null; busy: boolean; models?: { id: string; label: string }[] } };
 type Line = { side: "debit" | "credit"; account: string; account_item_id: number | null; tax: string; tax_code: number | null; amount: number; partner: string; partner_id: number | null; description: string };
 type Proposal = { id?: string; hash?: string; body?: unknown; date: string; summary: string; reason: string; lines: Line[]; balanced: boolean; debit: number; credit: number; ready: boolean; registered?: { at: string; status: string } | null };
 type Finding = { title: string; detail: string; severity: "high" | "medium" | "low"; refs: string[] };
@@ -31,6 +31,7 @@ const SEV: Record<Finding["severity"], [string, string]> = {
   low: ["参考", "bg-sky-100 text-sky-800 ring-sky-600/20"],
 };
 const yen = (n: number) => n.toLocaleString("ja-JP");
+const label = (id: string) => ({ "claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" } as Record<string, string>)[id] ?? id;
 
 async function bridge<T>(path: string, code: string, body?: unknown): Promise<T> {
   let r: Response;
@@ -56,6 +57,7 @@ export default function ClaudePage() {
   const [status, setStatus] = useState<Status | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [company, setCompany] = useState<string>("");
+  const [model, setModel] = useState<string>("claude-opus-5-5");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [question, setQuestion] = useState(TEMPLATES[0].q);
@@ -72,6 +74,7 @@ export default function ClaudePage() {
       setStatus(s);
       sessionStorage.setItem(CODE_KEY, c);
       if (s.freee.companies.length) setCompany((x) => x || String(s.freee.companies[0]));
+      if (s.freee.model) setModel((m) => (s.freee.models?.some((x) => x.id === m) ? m : s.freee.model!));
     } catch (e) {
       setStatus(null);
       setErr((e as Error).message);
@@ -88,7 +91,7 @@ export default function ClaudePage() {
     setErr(null);
     setAnswer(null);
     try {
-      setAnswer(await bridge<Answer>("/v1/freee/ask", code, { question, company_id: Number(company), start: start || undefined, end: end || undefined }));
+      setAnswer(await bridge<Answer>("/v1/freee/ask", code, { question, company_id: Number(company), model, start: start || undefined, end: end || undefined }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -100,7 +103,7 @@ export default function ClaudePage() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await bridge<Registered>("/v1/freee/register", code, { id: p.id, hash: p.hash, approver: user.display_name });
+      const r = await bridge<Registered>("/v1/freee/register", code, { id: p.id, hash: p.hash, approver: user.display_name, model: answer?.model });
       setDone((d) => ({ ...d, [p.id!]: r }));
       setApprove(null);
     } catch (e) {
@@ -115,10 +118,10 @@ export default function ClaudePage() {
   return (
     <div className="space-y-5">
       <div className="fx-rise">
-        <div className="fx-eyebrow">CLAUDE OPUS 5.5 × FREEE</div>
+        <div className="fx-eyebrow">CLAUDE × FREEE</div>
         <h1 className="text-2xl font-bold text-slate-900">Claude で記帳</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          この PC の Claude Code（Opus 5.5・あなたのプランの枠の中で、追加料金なし）が freee を読み、気になる点と振替伝票の登録案を出します。
+          この PC の Claude Code（標準は Opus 5.5。Fable・Sonnet・Haiku も選べます。あなたのプランの枠の中で、追加料金なし）が freee を読み、気になる点と振替伝票の登録案を出します。
           freee に登録するのは、あなたが案を確かめて承認したものだけです。承認した中身と違う登録・許可していない事業所への登録は、中継役が止めます。
         </p>
       </div>
@@ -147,7 +150,9 @@ export default function ClaudePage() {
 
       {f?.enabled ? (
         <section className="fx-rise fx-glass relative z-10 space-y-4 rounded-2xl p-4" style={{ ["--i" as string]: 2 }}>
-          <div className="grid gap-4 md:grid-cols-[14rem_1fr_1fr]">
+          <div className="grid gap-4 md:grid-cols-[16rem_14rem_1fr_1fr]">
+            <Dropdown label="モデル" value={model} onChange={setModel} testid="model"
+              options={(f.models?.length ? f.models : [{ id: "claude-opus-5-5", label: "Opus 5.5" }]).map((m) => ({ value: m.id, label: m.label.replace(/（.*$/, ""), hint: m.label.match(/（(.*)）/)?.[1] }))} />
             <Dropdown label="事業所（許可したものだけ）" value={company} onChange={setCompany} testid="company"
               options={f.companies.map((c) => ({ value: String(c), label: `事業所 ${c}` }))} />
             <label className="text-sm"><span className="fx-eyebrow mb-1.5 block">FROM</span><TextInput type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
@@ -167,9 +172,9 @@ export default function ClaudePage() {
           </div>
           <div className="flex items-center gap-3">
             <Button variant="primary" onClick={ask} disabled={busy || !question.trim() || !company} data-testid="ask">
-              {busy ? "Opus 5.5 が freee を読んでいます…" : "Opus 5.5 に頼む（freee は読むだけ）"}
+              {busy ? `${label(model)} が freee を読んでいます…` : `${label(model)} に頼む（freee は読むだけ）`}
             </Button>
-            <span className="fx-mono text-[11px] text-slate-500">MODEL {f.model}</span>
+            <span className="fx-mono text-[11px] text-slate-500">MODEL {model}</span>
           </div>
           {busy ? <div className="h-1 overflow-hidden rounded-full bg-slate-100"><div className="fx-btn-primary h-full w-1/3 animate-[fx-scan_1.6s_ease-in-out_infinite]" /></div> : null}
         </section>
@@ -243,7 +248,7 @@ export default function ClaudePage() {
         footer={<>
           <Button variant="ghost" onClick={() => setApprove(null)}>やめる</Button>
           <Button variant="primary" disabled={!checked || busy} onClick={() => approve && register(approve)} data-testid="register">
-            {busy ? "Opus 5.5 が登録しています…" : "承認して登録する"}
+            {busy ? `${label(answer?.model ?? model)} が登録しています…` : "承認して登録する"}
           </Button>
         </>}>
         {approve ? (

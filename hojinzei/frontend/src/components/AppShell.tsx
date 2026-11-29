@@ -129,7 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* ハンバーガーメニュー：左から滑り出す */}
       <div className={cx("fixed inset-0 z-40 transition", menu ? "pointer-events-auto" : "pointer-events-none")} aria-hidden={!menu}>
-        <div className={cx("absolute inset-0 bg-[#020617]/60 backdrop-blur-sm transition-opacity duration-300", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
+        <div className={cx("absolute inset-0 bg-[#0a1228]/50 backdrop-blur-sm transition-opacity duration-300", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
         <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]", menu ? "translate-x-0" : "-translate-x-full")}
           data-testid="drawer" aria-label="メニュー">
           <div className="mb-4 flex items-center justify-between">

@@ -203,7 +203,7 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fx-fade fixed inset-0 z-40 flex justify-end bg-[rgb(2_6_16/0.6)] backdrop-blur-sm" onClick={onClose}>
+    <div className="fx-fade fixed inset-0 z-40 flex justify-end bg-[rgb(10_18_40/0.5)] backdrop-blur-sm" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -225,7 +225,7 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
 export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode }) {
   if (!open) return null;
   return (
-    <div className="fx-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(2_6_16/0.7)] p-4 pt-16 backdrop-blur-sm" onClick={onClose}>
+    <div className="fx-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(10_18_40/0.55)] p-4 pt-16 backdrop-blur-sm" onClick={onClose}>
       <div role="dialog" aria-modal="true" className="fx-pop fx-glass fx-glow w-full max-w-lg rounded-2xl shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="border-b border-slate-200 px-5 py-3 text-base font-semibold">{title}</div>
         <div className="space-y-4 p-5">{children}</div>

@@ -81,6 +81,7 @@ async function startBridge(root){
   await check('ドライブのフォルダの中の証憑が見える（中継役が登録したフォルダの中だけ）',async()=>{await p.waitForFunction(()=>/証憑 3件/.test(document.querySelector('#driveRead')?.textContent||''),null,{timeout:10000});});
   await caption('「このフォルダの証憑を Claude で読む」。日付・金額・取引先を読み、合う明細に付けます');
   await p.click('#driveRead');
+  await p.waitForSelector('dialog.ui-modal');await check('はじめてのフォルダは、事業所とフォルダを見せて確かめる',async()=>assert.match(await p.textContent('dialog.ui-modal'),/K001_架空商事/));await p.click('#modalOk');
   await p.waitForFunction(()=>!document.querySelector('#evBusy')&&document.querySelectorAll('#list img.thumb').length>=2,null,{timeout:60000});
   await check('金額・日付・取引先が合う明細2件に証憑が付き、画像が出る',async()=>{
    assert.equal(await row('ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ').locator('img.thumb').count(),1);

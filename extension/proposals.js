@@ -133,7 +133,10 @@ async function driveOpen(path){
 }
 async function readDriveFolder(){
  const d=ev.drive;if(!d?.files.length)return;
- if(set){const all=await get('drivePaths',{});all[set.company.id]=d.path;await chrome.storage.local.set({drivePaths:all});drivePath=d.path;}
+ if(set){const all=await get('drivePaths',{});
+  // はじめてのフォルダ（または前と違うフォルダ）は、どの事業所の証憑か人が確かめる（関与先の取り違えを防ぐ）
+  if(all[set.company.id]!==d.path&&!await UI.modal({title:'このフォルダの証憑を読みますか？',body:'違う関与先の証憑を読まないよう、フォルダと事業所を確かめてください。次からはこのフォルダを覚えます。',ok:'この事業所の証憑として読む',details:[['事業所',`${set.company.name}（ID ${set.company.id}）`],['フォルダ',d.path||'（いちばん上）'],['証憑',`${d.files.length}件`]]}))return;
+  all[set.company.id]=d.path;await chrome.storage.local.set({drivePaths:all});drivePath=d.path;}
  ev.err='';ev.skippedNames=[];ev.busy='ドライブから取り出しています';render();
  try{
   const list=d.files.slice(0,200);if(d.files.length>200)ev.skippedNames.push(`このフォルダは${d.files.length}件あるため、はじめの200件だけ読みました`);
@@ -283,6 +286,11 @@ function viewWrite(v){
    E('button',{className:'btn',id:'wRegister',disabled:!ready.length||!wst.hasToken||wst.busy,textContent:`確認済みの ${ready.length}件（${yen(total)}）を登録する`,onclick:async e=>{e.target.disabled=true;await registerReady(cid.value);}})),
   needFile.length?E('p',{className:'err',textContent:`証憑のファイルをもう一度読み込むと送れる明細が ${needFile.length}件あります（ファイルはこの画面を閉じると消えるため）`}):null,
   settleCard(),
+  E('div',{className:'row'},E('b',{textContent:'作業台帳'}),E('span',{className:'muted',textContent:'登録の記録（事業所・明細・取引・証憑の印・結果・確認した人）。トークンは入りません。保存しておくと、ブラウザの記録が消えても二重登録を防げます'}),
+   E('button',{id:'ledgerSave',textContent:'作業台帳を保存',onclick:async()=>{const r=await chrome.runtime.sendMessage({type:'write/exportLog',confirmId:String(set.company.id)});if(!r?.ok)return UI.toast(r?.reason||'保存できませんでした','err');
+    const url=URL.createObjectURL(new Blob([JSON.stringify(r.ledger,null,1)],{type:'application/json'}));try{await chrome.downloads.download({url,filename:`作業台帳_${set.company.id}_${new Date().toISOString().slice(0,10)}.json`,saveAs:true});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}}),
+   E('label',{className:'ds-btn ds-btn--sm',textContent:'作業台帳を読み込む'},E('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:async e=>{try{const L=JSON.parse(await e.target.files[0].text());const r=await chrome.runtime.sendMessage({type:'write/importLog',confirmId:String(set.company.id),ledger:L});
+    UI.toast(r?.ok?`作業台帳を読み込みました（${r.added}件。重なり・形の違う ${r.ignored}件は入れていません）`:r?.reason||'読み込めませんでした',r?.ok?'ok':'err');await loadWrite();render();}catch{UI.toast('作業台帳を読めませんでした','err');}}}))),
   errBox(wflash),
   ...(wst.log||[]).filter(e=>e.company.id===set.company.id).map(e=>{
    const c=k=>e.results.filter(r=>r.state===k).length,u=(e.undone||[]).filter(x=>x.state==='undone').length;

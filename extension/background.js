@@ -195,6 +195,15 @@ async function writeMessage(msg){
   }
   if(!set||!d||set.company.id!==d.id)return {ok:false,reason:'先に登録案を作ってください（つないでいる事業所と登録案の事業所が違います）'};
   if(String(msg.confirmId??'').trim()!==String(d.id))return {ok:false,reason:'事業所IDが一致しないため、何もしませんでした'};
+  // 作業台帳：登録の記録（事業所・明細・取引・証憑の印・結果・確認した人）を保存・読み込む。トークンは入っていない
+  if(msg.type==='write/exportLog')return {ok:true,ledger:{kind:'review-link-ledger',version:1,company:{id:d.id,name:d.name},at:new Date().toISOString(),entries:(await get('writeLog',[])).filter(e=>e.company?.id===d.id)}};
+  if(msg.type==='write/importLog'){
+   const L=msg.ledger;if(!L||L.kind!=='review-link-ledger'||L.version!==1||L.company?.id!==d.id||!Array.isArray(L.entries))return {ok:false,reason:'この事業所の作業台帳ではありません'};
+   const STATES=['done','skipped','failed','unknown','sending','undone'],ok=e=>e&&typeof e.runId==='string'&&/^[0-9a-z]{1,20}$/.test(e.runId)&&e.company?.id===d.id&&Array.isArray(e.results)&&e.results.every(r=>r&&STATES.includes(r.state)&&(Number.isSafeInteger(r.txnId)||/^B-[0-9a-f]{16}$/.test(String(r.txnId)))&&(r.receiptHash===undefined||/^[0-9a-f]{64}$/.test(r.receiptHash)));
+   const cur=await get('writeLog',[]),have=new Set(cur.map(e=>e.runId)),add=L.entries.filter(e=>ok(e)&&!have.has(e.runId)).map(e=>JSON.parse(JSON.stringify(e)));
+   await chrome.storage.local.set({writeLog:[...cur,...add].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,1000)});
+   return {ok:true,added:add.length,ignored:L.entries.length-add.length};
+  }
   if(msg.type==='write/settle'){   // 立替の相手科目（事業所ごと）。private：その科目で決済／unsettled：未決済（未払金など）
    const type=msg.settle?.type,aid=Number(msg.settle?.account_item_id);
    if(!['private','unsettled'].includes(type)||type==='private'&&!(set.masters.accountItems||[]).some(x=>x.id===aid&&x.available!==false))return {ok:false,reason:'立替の相手科目を選んでください'};
@@ -214,7 +223,7 @@ async function writeMessage(msg){
   writing=true;await chrome.storage.session.set({writeLock:Date.now()});
   try{
    const log=await get('writeLog',[]);
-   const save=async entry=>{const l=(await get('writeLog',[])).filter(x=>x.runId!==entry.runId);l.unshift(entry);await chrome.storage.local.set({writeLog:l.slice(0,50)});};
+   const save=async entry=>{const l=(await get('writeLog',[])).filter(x=>x.runId!==entry.runId);l.unshift(entry);await chrome.storage.local.set({writeLog:l.slice(0,1000)});};
    if(msg.type==='write/register'){
     const PM=globalThis.ProposalsModel,M=PM.masterLists(set.masters),rows=PM.build(set.proposals,set.masters,set.masters.walletables);
     PM.restore(rows,(await get('proposalEdits',{}))[d.id],M);

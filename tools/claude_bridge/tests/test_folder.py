@@ -84,5 +84,24 @@ class FolderTest(unittest.TestCase):
             link.unlink()
 
 
+class ExtensionIdTest(unittest.TestCase):
+    def test_only_registered_extension(self):
+        good, bad = 'a' * 32, 'b' * 32
+        H = bridge.make_handler('code-0123456789abcdefghij', None, 1, bridge.DEFAULT_ORIGINS, None, good)
+        # allowed は make_handler の中の関数なので、Handler の _origin_ok を通して確かめる
+        class Fake:
+            def __init__(self, o):
+                self.headers = {'Origin': o}
+        ok = lambda o: H._origin_ok(Fake(o))
+        self.assertTrue(ok('chrome-extension://' + good))
+        self.assertFalse(ok('chrome-extension://' + bad))
+        self.assertTrue(ok('null'))
+        self.assertTrue(ok(None))
+
+    def test_bad_id_is_refused(self):
+        with self.assertRaises(ValueError):
+            bridge.load_extension_id('not-an-id')
+
+
 if __name__ == '__main__':
     unittest.main()

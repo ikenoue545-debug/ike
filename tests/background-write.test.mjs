@@ -130,3 +130,14 @@ test('登録案の事業所が「開発用テスト事業所」でなければ�
   assert.equal(sent.length,before);
  }finally{Object.assign(local,keep);}
 });
+
+test('作業台帳：この事業所の記録だけを保存し、読み込みは形を確かめて重ならない分だけ足す（トークンは入らない）',async()=>{
+ await send({type:'write/setToken',token:TOKEN,confirmId:'1'});
+ const ex=await send({type:'write/exportLog',confirmId:'1'});assert.equal(ex.ok,true);assert.ok(!JSON.stringify(ex.ledger).includes(TOKEN));
+ assert.ok(ex.ledger.entries.every(e=>e.company.id===1));
+ const before=local.writeLog.length;
+ const L={...ex.ledger,entries:[...ex.ledger.entries,{runId:'zz1',company:{id:1},at:'2026-11-01T00:00:00Z',results:[{txnId:12345,state:'done',receiptHash:'c'.repeat(64)}]},{runId:'bad!',company:{id:1},results:[]},{runId:'zz2',company:{id:2},results:[]}]};
+ const im=await send({type:'write/importLog',confirmId:'1',ledger:L});assert.equal(im.ok,true);assert.equal(im.added,1);
+ assert.equal(local.writeLog.length,before+1);
+ assert.match((await send({type:'write/importLog',confirmId:'1',ledger:{...L,company:{id:2}}})).reason,/この事業所/);
+});

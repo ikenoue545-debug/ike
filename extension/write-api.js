@@ -25,7 +25,7 @@ export function writeGuard(method,url,allowed,owned){
  const api=new URL(API),base=api.pathname.replace(/\/$/,'');
  if(u.origin!==api.origin||!u.pathname.startsWith(base)||u.hash||u.username||u.password||/[\s#]/.test(url))throw new Stop('想定外の通信先のため止めました');
  const p=u.pathname.slice(base.length);
- if(method==='GET'&&/^\/api\/1\/(companies\/\d+|wallet_txns\/\d+|deals\/\d+|deals)$/.test(p))return;   // deals の一覧は、管理番号での照合（通信が切れたとき）に使う
+ if(method==='GET'&&/^\/api\/1\/(companies\/\d+|wallet_txns\/\d+|deals\/\d+|deals|receipts)$/.test(p))return;   // receipts の一覧は、ファイルボックスに同じ証憑がないか探すため   // deals の一覧は、管理番号での照合（通信が切れたとき）に使う
  const m=p.match(/^\/api\/1\/wallet_txns\/(\d+)\/(create_deal|reset|reconcile)$/);
  if(method==='POST'&&m&&!u.search&&allowed?.has(+m[1]))return;
  if(method==='POST'&&!u.search&&(p==='/api/1/receipts'||p==='/api/1/deals'))return;   // C：証憑の追加と、未決済の取引の作成（明細との消込は reconcile）
@@ -64,6 +64,13 @@ async function getTxn(token,cid,id,allowed){
  const t=r.data.wallet_txn;if(t.company_id!==cid)throw new Stop('明細の応答の事業所が、指定した事業所と同じだと確かめられないため止めました');
  return t;
 }
+/** ファイルボックスで、このツールが上げた同じ証憑（メモに印の先頭16文字）を探す。直近1年 */
+async function findReceipt(token,cid,hash,allowed){
+ const end=new Date(),start=new Date(end.getTime()-365*864e5),ymd=d=>d.toISOString().slice(0,10);
+ const r=await call('GET','/api/1/receipts',{token,query:{company_id:cid,start_date:ymd(start),end_date:ymd(end),limit:3000},allowed});
+ if(r.status!==200)return null;
+ return (r.data?.receipts||[]).find(x=>String(x.description||'').includes('証憑 '+hash.slice(0,16)))||null;
+}
 /** 通信が切れたとき：発生日の取引を読み、管理番号が同じものを探す（POST /deals は冪等ではないため） */
 async function findByRef(token,cid,date,ref,allowed){
  for(let page=0;page<10;page++){   // 同じ日に取引が多くても探せるよう、100件ずつ1,000件まで
@@ -89,7 +96,11 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
  if(!isTestCompany(c.data.company))throw new Stop(`段階2では「${TEST_COMPANY_NAME}」にだけ登録できます`);
  let n=0;
  for(const it of plan.items)if(it.kind!=='R'&&(!it.fields?.account_item_id||it.fields.tax_code==null||!(it.amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||'')))throw new Stop('勘定科目・税区分・金額・日付が決まっていない案があるため止めました');
+ let locked=false;
  for(const it of plan.items){
+  const prev=results[results.length-1];
+  if(prev&&prev.state==='failed'&&/ロック|締め|承認|lock/i.test(prev.reason||''))locked=true;
+  if(locked){results.push({txnId:it.txnId,state:'skipped',reason:'事業所のロック（締め・承認）で止まったため、残りは送っていません',at:new Date().toISOString(),by:plan.by||null});await onStep(results);continue;}
   const res={txnId:it.txnId,state:'sending',ref:`v46-${runId}-${++n}`,at:new Date().toISOString(),by:plan.by||null};results.push(res);await onStep(results);
   if(it.kind==='B'){await registerB({token,cid,it,res,allowed});await onStep(results);continue;}
   const t=await getTxn(token,cid,it.txnId,allowed);
@@ -115,12 +126,30 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
   }else{res.state='failed';res.reason=`freee が受け付けませんでした（HTTP ${r.status}）${errText(r.data)?'：'+errText(r.data):''}`;}
   await onStep(results);
  }
+ for(const res of results)if(res.state==='done'){await verify({token,cid,res,allowed});await onStep(results);}
  return {runId,results};
+}
+/** 登録のあとに freee を読み直して、思ったとおりになったか確かめる（明細は消込済みか・取引に証憑が付いたか） */
+async function verify({token,cid,res,allowed}){
+ const ng=m=>{res.verified=false;res.verifyNote=m;};
+ try{
+  if(res.kind!=='B'){const t=await getTxn(token,cid,res.txnId,allowed);if(!t)return ng('明細を読み直せませんでした');if(t.status!==2)return ng(`明細が消込済みになっていません（状態 ${t.status}）`);}
+  if(res.dealIds?.[0]){
+   const g=await call('GET',`/api/1/deals/${res.dealIds[0]}`,{token,query:{company_id:cid},allowed}),d=g.status===200?g.data?.deal:null;
+   if(!d)return ng('取引を読み直せませんでした');
+   if(res.receiptId&&!(d.receipts||[]).some(x=>Number(x.id)===Number(res.receiptId)))return ng('取引に証憑が付いていません');
+  }
+  res.verified=true;
+ }catch(e){ng('読み直しで止まりました：'+e.message);}
 }
 
 /* C：証憑 → 未決済の取引（receipt_ids）→ reconcile。reconcile が失敗したら、作った取引だけ消す（証憑はファイルボックスに残す） */
 /** 証憑を上げて、証憑付きの取引を作る（C・B 共通）。作れた取引の ID を返す。だめなら res に理由を書いて null */
 async function receiptAndDeal({token,cid,it,res,line,allowed,payments}){
+ if(it.receiptHash){
+  const dup=await findReceipt(token,cid,it.receiptHash,allowed);
+  if(dup){res.state='skipped';res.reason=`同じ証憑がファイルボックスにあります（ID ${dup.id}）。二重に登録しません`;return null;}
+ }
  const f=it.fields,form=new FormData();form.append('company_id',String(cid));form.append('description',`v4.6 登録案（${res.ref}${it.receiptHash?'・証憑 '+it.receiptHash.slice(0,16):''}）`.slice(0,255));   // ファイルボックスで、同じ証憑を探せるように
  form.append('receipt',new Blob([it.receipt.bytes],{type:it.receipt.mime}),it.receipt.name);
  const up=await call('POST','/api/1/receipts',{token,form,allowed,cid});

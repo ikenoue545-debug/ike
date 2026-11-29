@@ -31,7 +31,7 @@ test('拡張機能に入れた proposal-core は src/v46 と1文字も違わな�
 
 test('行：案の値と名前、口座名、確度。「人が決める」は値を空にして出す',()=>{
  const {M,rows,by}=setup();
- assert.strictEqual(rows.length,8);
+ assert.strictEqual(rows.length,10);
  const t=by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'];
  assert.strictEqual(t.level,'high');assert.strictEqual(t.wallet,'架空銀行 普通');
  assert.strictEqual(PM.nameOf(M,'account_item_id',t.fields.account_item_id),'通信費');assert.strictEqual(PM.nameOf(M,'partner_id',t.fields.partner_id),'架空通信株式会社');
@@ -60,7 +60,7 @@ test('まとめて確認：「高」で直していないものだけ。「人�
  PM.setField(g,'account_item_id',203,M);PM.setField(g,'tax_code',21,M);PM.setStatus(g,'checked',M,'架空の確認者');assert.strictEqual(g.status,'checked');
  PM.setStatus(by['ｱﾏｿﾞﾝ ﾃｽﾄ'],'hold',M);
  const s=PM.summary(rows);
- assert.deepStrictEqual(s.byStatus,{open:4,checked:3,hold:1});assert.strictEqual(s.edited,2);assert.strictEqual(s.checkedAmount,5500+110000+250000);
+ assert.deepStrictEqual(s.byStatus,{open:6,checked:3,hold:1});assert.strictEqual(s.edited,2);assert.strictEqual(s.checkedAmount,5500+110000+250000);
 });
 
 test('保存と復元：明細ID・日付・金額・摘要が同じものだけ当て、変わった明細やマスタにない値は当てない',()=>{

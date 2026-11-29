@@ -129,6 +129,16 @@ function transferPeer(txn,all){
  return (all||[]).find(t=>t!==txn&&t.amount===txn.amount&&t.entry_side!==txn.entry_side&&!(t.walletable_type===txn.walletable_type&&t.walletable_id===txn.walletable_id)&&Math.abs(dayNum(t.date)-d)<=3)||null;
 }
 
+// ---------- 未決済の取引（売掛・買掛）と、源泉徴収らしい入金 ----------
+function unsettledFor(txn,deals){
+ const d0=dayNum(txn.date),type=txn.entry_side==='income'?'income':'expense';
+ return (deals||[]).filter(d=>d&&d.status==='unsettled'&&d.type===type&&d.due_amount===txn.amount&&d.issue_date&&d.issue_date<=txn.date&&d0-dayNum(d.issue_date)<=120);
+}
+// 入金額 n が「x − x×10.21%（1円未満切捨て）」になる、1,000円単位の x があれば x を返す（100万円以下の報酬）
+function withholdingLike(n){
+ for(let x=Math.ceil(n/1000)*1000;x<=Math.ceil(n/0.8979/1000)*1000+1000&&x<=1000000;x+=1000){if(x-Math.floor(x*0.1021)===n)return x;}
+ return 0;
+}
 // ---------- 当てはめ ----------
 /**
  * 未処理の明細（status 1）ごとに登録案を作る。
@@ -152,6 +162,13 @@ function propose(input,opt={}){
   if(hit){r.reasons.push(hit[1]+'は案にしない');continue;}
   const peer=transferPeer(txn,all);
   if(peer){r.reasons.push(`振替らしい（${peer.date} に別の口座で同じ金額の${peer.entry_side==='income'?'入金':'出金'}）`);continue;}
+  // 未決済の取引（売掛金・買掛金など）の入金・支払らしい：残額が同じ未決済の取引が、120日以内に1件だけ
+  const open=unsettledFor(txn,input.deals);
+  if(open.length===1){const d=open[0];r.kind='R';r.level='mid';r.target={deal_id:d.id,issue_date:d.issue_date,due_date:d.due_date??null,amount:d.amount,due_amount:d.due_amount,partner:d.partner_id?M.partner.get(d.partner_id)?.name??null:null,ref_number:d.ref_number??null};
+   r.reasons.push(`${txn.entry_side==='income'?'入金':'支払'}：未決済の取引（${d.issue_date}・残り ${d.due_amount.toLocaleString('ja-JP')}円${r.target.partner?'・'+r.target.partner:''}）と消し込む案`);continue;}
+  if(open.length>1){r.reasons.push(`残額が同じ未決済の取引が ${open.length}件あります（どれと消し込むか人が決める）`);continue;}
+  // 源泉徴収後の入金らしい（税込の額から 10.21% を引いた額に近い）
+  if(txn.entry_side==='income'&&withholdingLike(txn.amount))r.notes=[`源泉徴収後の入金かもしれません（${withholdingLike(txn.amount).toLocaleString('ja-JP')}円から10.21%を引いた額）。売上と源泉所得税を分けて登録するか確かめてください`];
   const hist=model.byKey.get(r.key);
   const since=monthsBefore(opt.asOf||txn.date,recent);
   if(hist&&hist.outcomes.size){
@@ -236,5 +253,5 @@ function backtest(input,{from,to,minCount,recentMonths}={}){
  return {months,byLevel,link:L.stats};
 }
 
-return {descKey,linkHistory,learn,propose,attachEvidence,backtest,outcome,ruleFor,AUTO_ACTS,FIELDS};
+return {descKey,linkHistory,learn,unsettledFor,withholdingLike,propose,attachEvidence,backtest,outcome,ruleFor,AUTO_ACTS,FIELDS};
 });

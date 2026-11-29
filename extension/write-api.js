@@ -88,7 +88,7 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
  if(c.status!==200||c.data?.company?.id!==cid)throw new Stop('このトークンでは、指定した事業所を確かめられませんでした（事業所が違うか、権限がありません）');
  if(!isTestCompany(c.data.company))throw new Stop(`段階2では「${TEST_COMPANY_NAME}」にだけ登録できます`);
  let n=0;
- for(const it of plan.items)if(!it.fields?.account_item_id||it.fields.tax_code==null||!(it.amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||''))throw new Stop('勘定科目・税区分・金額・日付が決まっていない案があるため止めました');
+ for(const it of plan.items)if(it.kind!=='R'&&(!it.fields?.account_item_id||it.fields.tax_code==null||!(it.amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||'')))throw new Stop('勘定科目・税区分・金額・日付が決まっていない案があるため止めました');
  for(const it of plan.items){
   const res={txnId:it.txnId,state:'sending',ref:`v46-${runId}-${++n}`,at:new Date().toISOString(),by:plan.by||null};results.push(res);await onStep(results);
   if(it.kind==='B'){await registerB({token,cid,it,res,allowed});await onStep(results);continue;}
@@ -98,6 +98,7 @@ export async function register({token,plan,runId,onStep=async()=>{}}){
   if(!same(t,it)){res.state='skipped';res.reason='明細の日付・金額・口座が、確認したときと変わっています';await onStep(results);continue;}
   const f=it.fields,line={account_item_id:f.account_item_id,tax_code:f.tax_code,amount:it.amount};
   if(f.item_id)line.item_id=f.item_id;if(f.section_id)line.section_id=f.section_id;
+  if(it.kind==='R'){await registerR({token,cid,it,res,allowed});await onStep(results);continue;}
   if(it.receipt){await registerC({token,cid,it,res,line,allowed});await onStep(results);continue;}
   res.kind='A';
   const body={company_id:cid,ref:res.ref,deal_lines:[line]};if(f.partner_id)body.partner_id=f.partner_id;
@@ -154,6 +155,18 @@ async function registerC({token,cid,it,res,line,allowed}){
  // 消せなかったときは「要確認」（もう一度送ると、残った取引と二重になるため）
  res.state=gone?'failed':'unknown';res.reason=`明細と消し込めませんでした（HTTP ${rc.status}）${errText(rc.data)?'：'+errText(rc.data):''}。${gone?'作った取引は消しました':'作った取引を消せませんでした（管理番号 '+res.ref+'。freee の画面で消してください）'}。証憑はファイルボックスに残っています`;
 }
+/* R：入金・支払の消込。明細を、残額が同じ未決済の取引（売掛金・買掛金など）と reconcile で消し込む（新しい取引は作らない） */
+async function registerR({token,cid,it,res,allowed}){
+ res.kind='R';const did=Number(it.target?.deal_id);
+ if(!Number.isSafeInteger(did)){res.state='skipped';res.reason='消し込む取引が決まっていません';return;}
+ const g=await call('GET',`/api/1/deals/${did}`,{token,query:{company_id:cid},allowed}),d=g.status===200?g.data?.deal:null;
+ if(!d||d.company_id!==cid){res.state='skipped';res.reason='消し込む取引を読めませんでした';return;}
+ if(d.status!=='unsettled'||d.due_amount!==it.amount){res.state='skipped';res.reason=`取引の残額（${d.due_amount}円）が明細の金額と合わないか、もう決済済みです`;return;}
+ const rc=await call('POST',`/api/1/wallet_txns/${it.txnId}/reconcile`,{token,body:{company_id:cid,deals:[{deal_id:did,amount:it.amount}]},allowed,cid});res.rid=rc.rid;
+ if(rc.status===200&&(rc.data?.deal_ids||[]).map(Number).includes(did)){res.state='done';res.dealIds=[did];res.snapshot={existing:true};return;}
+ if(rc.status===0||rc.status>=500){const again=await getTxn(token,cid,it.txnId,allowed);if(again?.status===2){res.state='unknown';res.reason='消込の途中で通信が切れましたが、明細は消込済みです（freee の画面で確かめてください）';return;}}
+ res.state='failed';res.reason=`消し込めませんでした（HTTP ${rc.status}）${errText(rc.data)?'：'+errText(rc.data):''}`;
+}
 /* B：立替経費。明細はないので消し込まない。決済は「立替の相手科目」（payments の private_account_item）か、未決済（未払金など） */
 async function registerB({token,cid,it,res,allowed}){
  res.kind='B';const f=it.fields;
@@ -186,6 +199,7 @@ export async function undo({token,company,results,onStep=async()=>{}}){
   const deal=d?.status===200?d.data?.deal:null;
   if(!deal){o.state='skipped';o.reason='取引が見つかりません（すでに消されたか、権限がありません）';await onStep(out);continue;}
   if(deal.company_id!==cid){o.state='skipped';o.reason='取引の事業所が確かめられないため、消しません';await onStep(out);continue;}
+  if(r.kind==='R'||r.snapshot?.existing){o.state='skipped';o.reason='前からある取引との消込は、自動では外しません。freee の画面で消込を外してください';await onStep(out);continue;}
   if(changed(deal,r)){o.state='skipped';o.reason='取引が登録したときから変わっているため、消しません（人が修正した可能性）';await onStep(out);continue;}
   const x=r.kind==='C'||r.kind==='B'?await call('DELETE',`/api/1/deals/${r.dealIds[0]}`,{token,query:{company_id:cid},allowed,owned:new Set(r.dealIds)})
    :await call('POST',`/api/1/wallet_txns/${r.txnId}/reset`,{token,body:{company_id:cid},allowed});

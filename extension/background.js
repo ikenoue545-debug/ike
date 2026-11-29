@@ -242,6 +242,7 @@ async function writeMessage(msg){
       it={kind:'B',txnId:r.id,date:r.date,amount:r.amount,side:'expense',fields:r.fields,settle};
      }else{
       const t=byId.get(r.id);it={txnId:r.id,date:t.date,amount:t.amount,side:t.entry_side,walletable_type:t.walletable_type,walletable_id:t.walletable_id,fields:r.fields};
+      if(r.kind==='R')Object.assign(it,{kind:'R',target:{deal_id:r.target.deal_id}});
      }
      if(r.evidence){
       const f=msg.files?.[r.id];

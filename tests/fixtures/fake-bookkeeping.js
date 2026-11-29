@@ -30,11 +30,16 @@ function build(){
  open(12,'credit_card','2026-11-21',680,'ｶｸｳｺｰﾋｰ');
  open(11,'bank_account','2026-11-10',3300,'ｶｸｳﾂｳｼﾝ ｵﾌﾟｼｮﾝ');
  open(11,'bank_account','2026-11-18',44000,'ｶｸｳｾﾐﾅｰ ｻﾝｶﾋ');
+ // 売掛金の入金（未決済の売上と消し込む案）と、源泉徴収後らしい入金
+ deals.push({id:did++,company_id:CID,issue_date:'2026-10-31',due_date:'2026-11-30',amount:220000,due_amount:220000,type:'income',partner_id:304,partner_code:null,ref_number:'INV-0031',status:'unsettled',deal_origin_name:'手動',
+  details:[{id:did*10,account_item_id:206,tax_code:129,partner_id:304,item_id:null,section_id:null,tag_ids:[],amount:220000,vat:20000,description:'',entry_side:'credit'}],payments:[],receipts:[]});
+ open(11,'bank_account','2026-11-28',220000,'ﾌﾘｺﾐ ｶｸｳｼﾖｳｼﾞ','income');
+ open(11,'bank_account','2026-11-26',89790,'ﾌﾘｺﾐ ｶｸｳﾃﾞｻﾞｲﾝ','income');
  return {
   walletables,txns,deals,
-  account_items:[{id:201,name:'通信費',available:true},{id:202,name:'地代家賃',available:true},{id:203,name:'支払手数料',available:true},{id:204,name:'消耗品費',available:true},{id:205,name:'会議費',available:true}],
-  taxes:[{code:136,name:'purchase_with_tax_10',name_ja:'課対仕入10%',available:true},{code:21,name:'non_taxable',name_ja:'対象外',available:true}],
-  partners:[{id:301,company_id:CID,name:'架空通信株式会社',shortcut1:'ｶｸｳﾂｳｼﾝ',available:true},{id:302,company_id:CID,name:'架空不動産',available:true},{id:303,company_id:CID,name:'架空商店',available:true}],
+  account_items:[{id:201,name:'通信費',available:true},{id:202,name:'地代家賃',available:true},{id:203,name:'支払手数料',available:true},{id:204,name:'消耗品費',available:true},{id:205,name:'会議費',available:true},{id:206,name:'売上高',available:true}],
+  taxes:[{code:136,name:'purchase_with_tax_10',name_ja:'課対仕入10%',available:true},{code:21,name:'non_taxable',name_ja:'対象外',available:true},{code:129,name:'sales_with_tax_10',name_ja:'課税売上10%',available:true}],
+  partners:[{id:301,company_id:CID,name:'架空通信株式会社',shortcut1:'ｶｸｳﾂｳｼﾝ',available:true},{id:302,company_id:CID,name:'架空不動産',available:true},{id:303,company_id:CID,name:'架空商店',available:true},{id:304,company_id:CID,name:'架空商事株式会社',available:true}],
   items:[],sections:[{id:401,company_id:CID,name:'架空部門',available:true}],
   user_matchers:[{id:501,description:'ｱﾏｿﾞﾝ',condition:0,entry_side_str:'expense',act:1,account_item_name:'消耗品費',tax_name:'課対仕入10%'}],
  };

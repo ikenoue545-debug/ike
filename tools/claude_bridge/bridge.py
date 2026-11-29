@@ -176,7 +176,7 @@ def auth_hint(text: str) -> str | None:
 
 def supports_restricted(claude: str) -> bool:
     try:
-        out = subprocess.run([claude, '--help'], capture_output=True, text=True, timeout=30, env=child_env())
+        out = subprocess.run([claude, '--help'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, env=child_env())
         return '--restricted' in (out.stdout or '')
     except Exception:
         return False
@@ -207,7 +207,7 @@ class Extractor:
                 (work / name).write_bytes(d['bytes'])
                 names.append(name)
             prompt = PROMPT.format(files='\n'.join('- ' + n for n in names))
-            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8',
+            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                cwd=str(work), timeout=TIMEOUT, env=child_env())
             if p.returncode != 0:
                 raise RuntimeError(auth_hint((p.stderr or '') + (p.stdout or '')) or ('Claude Code が止まりました：' + (p.stderr or p.stdout or '').strip()[:300]))
@@ -461,6 +461,12 @@ def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None
 
 
 def main(argv=None):
+    # Windows のコマンドプロンプト（cp932）や、出力をつないだときに、表せない字で止まらないようにする
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(errors='replace')
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description='自計化レビュー ⇄ Claude Code の中継役（証憑照合）')
     ap.add_argument('--port', type=int, default=PORT)
     ap.add_argument('--new-code', action='store_true', help='ペアリングコードを作り直す')

@@ -41,9 +41,12 @@ async function makeDocs(dir){
 }
 async function startBridge(root){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'evb-'));
- const launcher=path.join(tmp,'claude');fs.writeFileSync(launcher,`#!/bin/sh\nexec python3 ${path.join(ROOT,'tools/claude_bridge/tests/fake_claude.py')} "$@"\n`);fs.chmodSync(launcher,0o755);
- const env={...process.env,XDG_CONFIG_HOME:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1'};
- const proc=spawn('python3',[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root],{env,stdio:['ignore','pipe','pipe']});
+ // Windows では sh が使えないので、架空の claude の起動役は .cmd にする。設定フォルダは APPDATA
+ const win=process.platform==='win32',py=win?'python':'python3',fake=path.join(ROOT,'tools/claude_bridge/tests/fake_claude.py');
+ const launcher=path.join(tmp,win?'claude.cmd':'claude');
+ if(win)fs.writeFileSync(launcher,`@${py} "${fake}" %*\r\n`);else{fs.writeFileSync(launcher,`#!/bin/sh\nexec python3 ${fake} "$@"\n`);fs.chmodSync(launcher,0o755);}
+ const env={...process.env,XDG_CONFIG_HOME:tmp,APPDATA:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1'};
+ const proc=spawn(py,[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root],{env,stdio:['ignore','pipe','pipe']});
  let out='';proc.stdout.on('data',d=>out+=d);proc.stderr.on('data',d=>{if(process.env.EV_DEBUG)process.stderr.write(d);});
  for(let i=0;i<100&&!/Ctrl\+C/.test(out);i++)await new Promise(r=>setTimeout(r,100));
  return {proc,code:fs.readFileSync(path.join(tmp,'jikeika-claude-bridge','pairing-code'),'utf8').trim()};

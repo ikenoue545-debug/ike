@@ -32,7 +32,7 @@ function build(proposals,masters,walletables){
    suggested:p.level==='human'?Object.fromEntries(FIELDS.map(k=>[k,null])):f,
    fields:p.level==='human'?Object.fromEntries(FIELDS.map(k=>[k,null])):{...f},
    spread:(p.spread||[]).map(s=>({names:s.names,count:s.count,recent:s.recent})),
-   edited:false,status:'open',by:null,at:null,evidence:null};
+   edited:false,status:'open',by:null,at:null,evidence:null,...(p.kind==='R'?{kind:'R',target:p.target}:{})};
  });
 }
 /* ---------- 立替経費（B）：明細に合わなかった証憑から作る行。日付・金額は Claude の読み取りなので、人が証憑を見て確かめる ---------- */
@@ -76,6 +76,7 @@ function setField(row,field,value,M){
 }
 /** 確認済みにできない理由（できるなら null） */
 function cannotCheck(row,M){
+ if(row.kind==='R')return row.target?.deal_id?null:'消し込む取引が決まっていません';   // 入金・支払の消込：科目は既存の取引のまま
  if(row.kind==='B'){
   if(!realDate(row.date))return '日付が決まっていません（証憑を見て入れてください）';
   if(!(Number.isSafeInteger(row.amount)&&row.amount>0))return '金額が決まっていません（証憑を見て入れてください）';

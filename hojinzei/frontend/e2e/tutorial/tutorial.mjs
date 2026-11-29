@@ -50,12 +50,11 @@ try {
   });
   await scene("02_home", async () => {
     await wait(1500);
-    await page.click('[data-testid="carousel-next"]');
   });
   await scene("03_flow", async () => {
     await page.locator('[data-testid="flow"]').scrollIntoViewIfNeeded();
     await wait(1800);
-    await page.locator('[data-testid="flow"] button').nth(0).click();
+    await page.locator('[data-testid="flow"] button').nth(1).click();
     await wait(2200);
     await page.click('[data-testid="flow-clear"]');
   });

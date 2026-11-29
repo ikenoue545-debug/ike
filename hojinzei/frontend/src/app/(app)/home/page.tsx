@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, download } from "@/lib/api";
 import { Badge, Button, ErrorBox, Spinner, cx, ripple } from "@/components/ui";
-import { Accordion, Autocomplete, Bars, Carousel, Dropdown, FlowLine, Modal, PullToRefresh, RadioGroup, Ring, Stat, normalizeJa, withReading, type Suggest } from "@/components/fx";
+import { Accordion, Autocomplete, Dropdown, Modal, PullToRefresh, RadioGroup, normalizeJa, withReading, type Suggest } from "@/components/fx";
 
 type App = {
   id: string; title: string; step: string; kind: "html" | "download" | "page"; summary: string; how: string[]; doc: string;
@@ -16,7 +16,6 @@ type Kind = "all" | App["kind"];
 type Sort = "flow" | "name" | "ready";
 
 const KIND_LABEL: Record<App["kind"], string> = { html: "別のタブ", download: "ダウンロード", page: "この画面の中" };
-const KIND_COLOR: Record<App["kind"], string> = { html: "var(--neon-cyan)", download: "var(--neon-violet)", page: "var(--neon-pink)" };
 const STEP_COLOR = ["var(--neon-cyan)", "#38bdf8", "var(--neon-violet)", "var(--neon-pink)", "#fb923c", "var(--neon-lime)"];
 
 export default function HomePage() {
@@ -28,14 +27,12 @@ export default function HomePage() {
   const [step, setStep] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [detail, setDetail] = useState<App | null>(null);
-  const [stamp, setStamp] = useState<string>("");
 
   const load = useCallback(async () => {
     try {
       const d = await api<Apps>("/apps");
       setData(d);
       setErr(null);
-      setStamp(new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       return d;
     } catch (e) {
       setErr(String((e as Error).message || e));
@@ -78,45 +75,28 @@ export default function HomePage() {
   }, [apps, kind, step, q, sort]);
   const suggest: Suggest[] = apps.map((a) => ({ id: a.id, label: a.title, sub: `${a.step}・${a.summary}`, group: KIND_LABEL[a.kind], keywords: a.id }));
 
-  const slides = [
-    <Slide key="s1" eyebrow="ひとつの入口" title="記帳から年末調整まで、ひとつの入口" tone="var(--neon-cyan)"
-      body="記帳 → 記帳のレビュー → 月次のレビュー → 決算・申告 → 年末調整。事務所の会計アプリを、月の流れの順に並べました。" />,
-    <Slide key="s2" eyebrow="ファイルで受け渡し" title="アプリの間は、ファイルで受け渡し" tone="var(--neon-violet)"
-      body={`受け渡しは ${data?.handoffs.length ?? 0} 本。外部のサーバーは通しません。外部への通信は、各アプリに書いた freee の公式 API などだけです。`} />,
-    <Slide key="s3" eyebrow="人が確かめる" title="最後は、人が確かめてから" tone="var(--neon-pink)"
-      body="申告の提出と、会計ソフトへの登録は、必ず人が確かめてから行います。アプリは下ごしらえと点検までを受け持ちます。" />,
-    <Slide key="s4" eyebrow="未決定" title={`事務所で決めること：${data?.pending.length ?? 0} 件`} tone="var(--neon-lime)"
-      body="決まるまでは、架空データと開発用テスト事業所だけで使ってください（本番の顧問先データでは使わない）。" />,
-  ];
-
+  const count = (k: Kind) => (k === "all" ? apps.length : apps.filter((a) => a.kind === k).length);
   return (
     <PullToRefresh onRefresh={load}>
-      <div className="space-y-6">
-        {/* ヒーロー */}
-        <section className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
-          <div className="fx-rise flex flex-col justify-center" data-ptr-handle>
-                        <h1 className="mt-2 text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
-              ホーム<span className="text-slate-600">（会計アプリ）</span>
-            </h1>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600">
-              事務所の会計アプリを、月の流れの順に並べています。番号を押すとその段だけを表示します。下に引っ張る（マウスは上でホイールを上へ）と最新の状態に更新します。
-            </p>
-            <div className="fx-mono mt-3 flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--neon-lime)] shadow-[0_0_8px_var(--neon-lime)]" />
-              最終更新 {stamp || "--:--:--"}
-            </div>
+      <div className="space-y-4">
+        {/* 見出しと数字（1行） */}
+        <section className="flex flex-wrap items-end justify-between gap-3" data-ptr-handle>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">ホーム</h1>
+            <p className="text-sm text-slate-600">記帳から年末調整まで、事務所の会計アプリを月の流れの順に並べています。</p>
           </div>
-          <div className="fx-rise" style={{ ["--i" as string]: 2 }}>
-            <Carousel slides={slides} label="会計アプリの特徴" testid="carousel" />
-          </div>
+          {data ? (
+            <dl className="flex gap-5 text-sm" data-testid="stats">
+              <Num label="アプリ" value={apps.length} testid="stat-apps" />
+              <Num label="すぐ使える" value={ready} />
+              <Num label="未決定" value={data.pending.length} tone="text-amber-700" />
+            </dl>
+          ) : null}
         </section>
 
         {data?.pending?.length ? (
-          <div className="fx-rise fx-scan flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="home-pending" style={{ ["--i" as string]: 3 }}>
-            <span className="fx-eyebrow !text-amber-700">未決定</span>
-            <b>事務所で決めること：</b>
-            {data.pending.map((p) => <span key={p} className="rounded-full border border-amber-300 px-2 py-0.5 text-xs">{p}</span>)}
-            <span className="text-xs">決まるまでは架空データと開発用テスト事業所だけで使ってください。</span>
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="home-pending">
+            <b>事務所で決めること（未決定）：</b>{data.pending.join("、")}。決まるまでは架空データと開発用テスト事業所だけで使ってください。
           </div>
         ) : null}
 
@@ -125,79 +105,49 @@ export default function HomePage() {
 
         {data ? (
           <>
-            {/* インフォグラフィック */}
-            <section className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="stats">
-              <Stat value={apps.length} label="アプリ" unit="件" tone="cyan" i={0} testid="stat-apps" />
-              <Stat value={ready} label="すぐ使える" unit="件" tone="lime" i={1} testid="stat-ready" />
-              <Stat value={data.handoffs.length} label="受け渡し" unit="本" tone="violet" i={2} />
-              <Stat value={data.pending.length} label="未決定" unit="件" tone="pink" i={3} />
-            </section>
-
-            <section className="fx-rise fx-glass rounded-2xl p-5" style={{ ["--i" as string]: 4 }}>
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                                    <h2 className="text-sm font-semibold text-slate-900">月の流れ</h2>
-                </div>
-                {step ? <button className="text-xs text-cyan-700 hover:underline" onClick={() => setStep(null)} data-testid="flow-clear">すべての段を表示</button> : null}
-              </div>
-              <FlowLine steps={steps.map((s) => ({ key: s, label: s, count: apps.filter((a) => a.step === s).length }))} active={step ?? undefined}
-                onPick={(k) => setStep((x) => (x === k ? null : k))} />
-              <div className="mt-6 grid gap-6 border-t border-slate-200 pt-5 md:grid-cols-2">
-                <Ring label="アプリの開き方" size={140}
-                  parts={(["html", "download", "page"] as const).map((k) => ({ value: apps.filter((a) => a.kind === k).length, color: KIND_COLOR[k], label: KIND_LABEL[k] }))}
-                  center={<><span className="fx-mono text-2xl font-semibold text-slate-900">{apps.length}</span><span className="text-[11px] text-slate-500">アプリ</span></>} />
-                <Bars rows={steps.map((s, k) => ({ label: s, value: apps.filter((a) => a.step === s).length, color: STEP_COLOR[k % STEP_COLOR.length] }))} />
-              </div>
-            </section>
-
-            {/* 絞り込み */}
-            <section className="fx-rise fx-glass relative z-20 grid gap-4 rounded-2xl p-4 lg:grid-cols-[1fr_auto_auto] lg:items-end" style={{ ["--i" as string]: 5 }}>
-              <div>
-                <div className="fx-eyebrow mb-1.5">探す</div>
+            {/* 絞り込み（1か所にまとめる） */}
+            <section className="fx-glass relative z-20 space-y-3 rounded-xl p-3">
+              <div className="grid gap-3 lg:grid-cols-[1fr_auto_auto] lg:items-end">
                 <Autocomplete items={suggest} placeholder="アプリを探す（例：きちょう、年調、freee）" value={q} onChange={setQ} testid="app-search"
                   onPick={(s) => { const a = apps.find((x) => x.id === s.id); if (a) setDetail(a); }} />
+                <RadioGroup name="kind" label="開き方" value={kind} onChange={setKind}
+                  options={[{ value: "all", label: "すべて", count: count("all") }, ...(["html", "download", "page"] as const).map((k) => ({ value: k, label: KIND_LABEL[k], count: count(k) }))]} />
+                <Dropdown label="並べ方" value={sort} onChange={setSort} testid="sort"
+                  options={[{ value: "flow", label: "月の流れの順" }, { value: "name", label: "名前の順" }, { value: "ready", label: "使えるものを先に" }]} />
               </div>
-              <RadioGroup name="kind" label="開き方" value={kind} onChange={setKind}
-                options={[{ value: "all", label: "すべて", count: apps.length }, ...(["html", "download", "page"] as const).map((k) => ({ value: k, label: KIND_LABEL[k], count: apps.filter((a) => a.kind === k).length }))]} />
-              <Dropdown label="並べ方" value={sort} onChange={setSort} testid="sort"
-                options={[{ value: "flow", label: "月の流れの順", hint: "記帳 → 年末調整" }, { value: "name", label: "名前の順", hint: "五十音" }, { value: "ready", label: "使えるものを先に", hint: "権限・ファイルあり" }]} />
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="flow">
+                <span className="mr-1 text-xs text-slate-500">月の流れ：</span>
+                <button onClick={() => setStep(null)} data-testid="flow-clear"
+                  className={cx("rounded-full border px-3 py-1 text-xs", !step ? "border-cyan-200 bg-cyan-100 text-cyan-800" : "border-slate-300 text-slate-600 hover:border-cyan-200")}>すべて</button>
+                {steps.map((s) => (
+                  <button key={s} onClick={() => setStep((x) => (x === s ? null : s))} aria-pressed={step === s}
+                    className={cx("rounded-full border px-3 py-1 text-xs", step === s ? "border-cyan-200 bg-cyan-100 text-cyan-800" : "border-slate-300 text-slate-600 hover:border-cyan-200")}>
+                    {s}<span className="ml-1 text-slate-500">{apps.filter((a) => a.step === s).length}</span>
+                  </button>
+                ))}
+              </div>
             </section>
 
-            {/* アプリのカード */}
-            <ol className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="home-steps" key={`${kind}-${sort}-${step}`}>
+            {/* アプリ（必要なことだけ。詳しくはモーダル） */}
+            <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="home-steps">
               {shown.map((a, k) => (
                 <li key={a.id} className="fx-rise" style={{ ["--i" as string]: k }}>
                   <AppCard a={a} busy={busy} get={get} onDetail={() => setDetail(a)} color={STEP_COLOR[steps.indexOf(a.step) % STEP_COLOR.length]} />
                 </li>
               ))}
-              {!shown.length ? <li className="col-span-full rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">条件に合うアプリはありません。</li> : null}
+              {!shown.length ? <li className="col-span-full rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">条件に合うアプリはありません。</li> : null}
             </ol>
 
-            {/* 受け渡しと注意 */}
-            <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-              <div className="fx-glass rounded-2xl p-4">
-                                <h2 className="mb-3 text-sm font-semibold text-slate-900">アプリの間の受け渡し（ファイル。外部のサーバーは通しません）</h2>
-                <div data-testid="home-handoffs">
-                  <Accordion testid="handoffs" multiple
-                    items={data.handoffs.map((h, i) => ({
-                      id: `h${i}`,
-                      title: <span className="flex flex-wrap items-center gap-2">{h.from}<span className="fx-mono text-cyan-700">──▶</span>{h.to}</span>,
-                      meta: h.what,
-                      body: (
-                        <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-xs">
-                          <dt className="text-slate-500">渡すもの</dt><dd>{h.what}</dd>
-                          <dt className="text-slate-500">やり方</dt><dd>{h.how}</dd>
-                          <dt className="text-slate-500">人の確認</dt><dd>{h.check}</dd>
-                        </dl>
-                      ),
-                    }))} />
-                </div>
-              </div>
-              <div className="fx-glass rounded-2xl p-4">
-                                <h2 className="mb-3 text-sm font-semibold text-slate-900">使うときの注意</h2>
-                <Accordion testid="notes" multiple={false} defaultOpen={["n0"]}
-                  items={data.notes.map((n, i) => ({ id: `n${i}`, title: n.length > 28 ? `${n.slice(0, 28)}…` : n, body: n }))} />
-              </div>
+            {/* 受け渡しと注意（閉じておく） */}
+            <section className="fx-glass rounded-xl p-3" data-testid="home-handoffs">
+              <Accordion testid="more" items={[
+                { id: "h0", title: `アプリの間の受け渡し（${data.handoffs.length}本・ファイルで。外部のサーバーは通しません）`, body: (
+                  <ul className="space-y-1.5 text-xs">
+                    {data.handoffs.map((h, i) => <li key={i}><b>{h.from} → {h.to}</b>：{h.what}（{h.how}。人の確認：{h.check}）</li>)}
+                  </ul>
+                ) },
+                { id: "n0", title: "使うときの注意", body: <ul className="list-disc space-y-1 pl-4 text-xs">{data.notes.map((n, i) => <li key={i}>{n}</li>)}</ul> },
+              ]} />
             </section>
           </>
         ) : null}
@@ -229,13 +179,11 @@ export default function HomePage() {
   );
 }
 
-function Slide({ eyebrow, title, body, tone }: { eyebrow: string; title: string; body: string; tone: string }) {
+function Num({ label, value, tone, testid }: { label: string; value: number; tone?: string; testid?: string }) {
   return (
-    <div className="fx-glass fx-scan relative h-48 overflow-hidden rounded-2xl p-6">
-      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-40 blur-3xl" style={{ background: tone }} />
-      <div className="fx-eyebrow" style={{ color: tone }}>{eyebrow}</div>
-      <h3 className="mt-2 text-lg font-semibold text-slate-900">{title}</h3>
-      <p className="mt-2 text-sm leading-relaxed text-slate-600">{body}</p>
+    <div className="text-right" data-testid={testid}>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className={cx("fx-mono text-xl font-bold", tone ?? "text-slate-900")}>{value}</dd>
     </div>
   );
 }

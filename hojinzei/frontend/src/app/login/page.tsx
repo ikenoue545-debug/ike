@@ -49,7 +49,6 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <div className="fx-pop fx-glass fx-glow fx-edge fx-scan relative w-full max-w-sm overflow-hidden rounded-3xl p-7">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[var(--neon-violet)] opacity-30 blur-3xl" />
         <div className="mb-6 flex items-center gap-3">
           <span className="fx-pulse flex h-10 w-10 items-center justify-center rounded-2xl font-bold text-[#04111f]"
             style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>

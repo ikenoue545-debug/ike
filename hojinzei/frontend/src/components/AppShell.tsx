@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <nav className="ml-2 hidden gap-0.5 xl:flex">
-            {nav.map((n) => (
+            {nav.filter((n) => !["RULE", "USER"].includes(n.code)).map((n) => (
               <Link key={n.href} href={n.href}
                 className={cx("relative whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] transition", n.active ? "text-cyan-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
                 {n.label}
@@ -128,8 +128,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* ハンバーガーメニュー：左から滑り出す */}
       <div className={cx("fixed inset-0 z-40 transition", menu ? "pointer-events-auto" : "pointer-events-none")} aria-hidden={!menu}>
-        <div className={cx("absolute inset-0 bg-[#0a1228]/50 backdrop-blur-sm transition-opacity duration-300", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
-        <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]", menu ? "translate-x-0" : "-translate-x-full")}
+        <div className={cx("absolute inset-0 bg-[#0a1228]/50 transition-opacity duration-150", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
+        <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-200 ease-out", menu ? "translate-x-0" : "-translate-x-full")}
           data-testid="drawer" aria-label="メニュー">
           <div className="mb-4 flex items-center justify-between">
             <span className="fx-eyebrow">メニュー</span>

@@ -26,7 +26,7 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
  if(await p.$('#inboxDialog[open]'))await p.click('#inboxDialog .dialogfoot [data-inbox="close"]');
  await p.waitForFunction(()=>!window.LedgerApp.isAnalyzing(),null,{timeout:60000});
  const h=await p.evaluate(()=>window.ReviewHandoff.build());
- await check('schema と集計の方法',()=>{assert.strictEqual(h.schema,'ike-review-handoff/1');assert.strictEqual(h.journal_digest.method,'account-month-v1');});
+ await check('schema と集計の方法',()=>{assert.strictEqual(h.schema,'ike-review-handoff/1');assert.strictEqual(h.journal_digest.method,'account-month-v2');});
  await check('会社名・期間（最初の月の1日〜最後の月の末日）',()=>{assert.strictEqual(h.company.name.normalize('NFKC'),'株式会社あおば商会(架空)'.normalize('NFKC'),h.company.name);assert.strictEqual(h.company.period_start,'2025-10-01');assert.strictEqual(h.company.period_end,'2026-09-30');});
  await check('最終確認をしていないので complete は false・確認者は空',()=>{assert.strictEqual(h.final_review.complete,false);assert.strictEqual(h.final_review.reviewer,'');assert.ok(h.open.tasks>=0);});
  await check('行数と、科目×月の借貸の合計が一致（貸借一致）',()=>{const c=h.journal_digest.cells;assert.ok(h.journal_digest.rows>0&&c.length>0);const dr=c.reduce((a,x)=>a+x[2],0),cr=c.reduce((a,x)=>a+x[3],0);assert.strictEqual(dr,cr);});
@@ -34,6 +34,20 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
   const head=rows[0],cols=head.map((x,i)=>/取引先|摘要/.test(x)?i:-1).filter(i=>i>=0),vals=[...new Set(rows.slice(1).flatMap(r=>cols.map(i=>r[i])).filter(Boolean))];
   assert.ok(vals.length>0,'取引先・摘要の値が見つからない');for(const x of vals)assert.ok(!txt.includes(x),'入っている：'+x);});
  await check('ハッシュが中身と合う（同じ方法で計算し直す）',async()=>{const again=await p.evaluate(async c=>{const t=new TextEncoder().encode(JSON.stringify(c));return [...new Uint8Array(await crypto.subtle.digest('SHA-256',t))].map(b=>b.toString(16).padStart(2,'0')).join('');},h.journal_digest.cells);assert.strictEqual(again,h.journal_digest.sha256);});
+ await check('税区分・税額の入った行を数える（freee の仕訳帳の税金額の列を読む）',()=>{const t=h.journal_digest.tax_lines;assert.ok(t&&t.category>0&&t.amount>0,JSON.stringify(t));});
+ await check('正規化の共通テストベクトル（決算側と同じ）',async()=>{
+  const V=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','handoff','norm_vectors.json'),'utf8'));
+  const r=await p.evaluate(async V=>{const H=window.ReviewHandoff,ng=[];
+   for(const [a,b] of V.account)if(H.normAccount(a)!==b)ng.push('科目 '+a);
+   for(const [a,b] of V.tax)if(H.normTax(a)!==b)ng.push('税区分 '+a);
+   for(const [a,b] of V.company)if(H.normCompany(a)!==b)ng.push('会社 '+a);
+   for(const [a,b] of V.tax_amount)if(H.taxAmount(a)!==b)ng.push('税額 '+a);
+   const L=V.line_key.line,ls=H.lines([{date:L.date,debit:'',debitAmount:0,credit:L.account,creditAmount:L.amount,creditTax:L.tax,creditTaxAmount:L.tax_amount}]);
+   if(JSON.stringify(ls[0])!==V.line_key.json)ng.push('行 '+JSON.stringify(ls[0]));
+   const t=new TextEncoder().encode(JSON.stringify(ls[0])),hx=[...new Uint8Array(await crypto.subtle.digest('SHA-256',t))].map(b=>b.toString(16).padStart(2,'0')).join('');
+   if(hx!==V.line_key.sha256)ng.push('行のハッシュ');return ng;},V);
+  assert.deepStrictEqual(r,[]);});
+ await check('読めない税額は止める',async()=>{const m=await p.evaluate(()=>{try{window.ReviewHandoff.taxAmount('12a');return 'ok';}catch(e){return e.message;}});assert.ok(/税額を読めない/.test(m),m);});
  // 画面：最終確認の欄に書き出しのボタンが出て、押すとファイルが保存される
  await p.evaluate(()=>{const b=[...document.querySelectorAll('button,a')].find(x=>/対応|レビュー対応/.test(x.textContent)&&x.dataset.page);if(b)b.click();});
  await check('最終確認の欄のボタンでファイルが保存される',async()=>{

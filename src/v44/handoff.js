@@ -4,15 +4,35 @@
  *   company        … 会社名・対象期間（対象期間の最初の月の1日〜最後の月の末日）
  *   final_review   … 最終確認が有効か（アプリ自身の判定 ReviewResponseWorkflow.build の readiness.finalComplete）・確認者・日時
  *   open           … 未完了の対応の件数・チェックシートの未完了の項目数
- *   journal_digest … 当期の仕訳帳の集計（account-month-v1）：科目×月の借方・貸方の合計（仕訳帳 CSV の金額列そのまま）、
- *                    行数、行ごとのハッシュ（日付・借貸・科目・金額）を並べ替えてつないだもののハッシュ
+ *   journal_digest … 当期の仕訳帳の集計（account-month-v2）：科目×月の借方・貸方の合計（仕訳帳 CSV の金額列そのまま）、
+ *                    行数、行ごとのハッシュ（日付・借貸・科目・金額・税区分・税額）を並べ替えてつないだもののハッシュ、
+ *                    税区分・税額の入った行の数（片方に列がないときに「照合不能」と分かるように）
  * 取引先・摘要・品目・部門・メモは入れない。通信はしない（ファイルを保存するだけ）。
- * 決算側（hojinzei/backend/autopilot/handoff.py）は同じ方法で集計して比べる。科目名は NFKC のあと空白を除いて比べる。
+ * 決算側（hojinzei/backend/autopilot/handoff.py）は同じ方法で集計して比べる。正規化の決まりは両方で同じ：
+ *   科目名・税区分 … NFKC のあと空白を除く。会社名 … それに加えて「（架空）」を除く
+ *   税額 … 空欄・「-」は null、それ以外は整数円（カンマ・円・¥を除く。△・▲・-・かっこは負）
+ * 共通のテストベクトル tests/fixtures/handoff/norm_vectors.json を JS と Python の両方のテストで確かめる。
  */
 (function(root){
 'use strict';
-const SCHEMA='ike-review-handoff/1',METHOD='account-month-v1';
+const SCHEMA='ike-review-handoff/1',METHOD='account-month-v2';
 const normAccount=s=>String(s||'').normalize('NFKC').replace(/\s+/gu,'');
+const normTax=normAccount;
+const normCompany=s=>normAccount(s).replace(/[（(]架空[）)]/gu,'');
+/** 税額（決算側の parse_amount と同じ）。空欄は null。読めない値は止める */
+function taxAmount(v){
+ if(v===null||v===undefined)return null;
+ if(typeof v==='number'){if(!Number.isSafeInteger(v))throw Error('税額が整数ではない行があります');return v;}
+ let t=String(v).normalize('NFKC').trim().replace(/[¥円 ]/gu,'');
+ if(['','-','—','―'].includes(t))return null;
+ let neg=false;
+ if('-−▲△'.includes(t[0])){neg=true;t=t.slice(1);}
+ if(t.startsWith('(')&&t.endsWith(')')){neg=true;t=t.slice(1,-1);}
+ t=t.replace(/[,，]/gu,'');
+ if(!/^\d+$/.test(t))throw Error('税額を読めない行があります（'+v+'）');
+ const n=Number(t);if(!Number.isSafeInteger(n))throw Error('税額が大きすぎます');
+ return neg?-n:n;
+}
 const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function sha256(text){
  if(!root.crypto?.subtle)throw Error('この画面ではハッシュを計算できません（ブラウザの暗号の機能が使えない）');
@@ -26,21 +46,22 @@ function lines(rows){
  const out=[];
  for(const r of rows||[]){
   const date=String(r.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
-  for(const [side,acc,amt] of [['debit',r.debit,r.debitAmount],['credit',r.credit,r.creditAmount]]){
+  for(const [side,acc,amt,tax,tamt] of [['debit',r.debit,r.debitAmount,r.debitTax,r.debitTaxAmount],['credit',r.credit,r.creditAmount,r.creditTax,r.creditTaxAmount]]){
    const a=normAccount(acc),n=Number(amt);
    if(!a||!Number.isFinite(n)||n===0)continue;
    if(!Number.isSafeInteger(n))throw Error('金額が整数ではない行があります（'+date+' '+a+'）');
-   out.push([date,side,a,n]);
+   out.push([date,side,a,n,normTax(tax),taxAmount(tamt)]);
   }
  }
  return out;
 }
 async function digest(rows){
  const ls=lines(rows),sums=new Map();
+ const tax_lines={category:ls.filter(l=>l[4]).length,amount:ls.filter(l=>l[5]!==null).length};
  for(const [date,side,acc,n] of ls){const k=acc+'\u0000'+date.slice(0,7),v=sums.get(k)||[0,0];v[side==='debit'?0:1]+=n;sums.set(k,v);}
  const cells=[...sums.entries()].map(([k,v])=>{const [a,m]=k.split('\u0000');return [a,m,v[0],v[1]];}).sort((x,y)=>cmp(x[0],y[0])||cmp(x[1],y[1]));
  const hs=[];for(const l of ls)hs.push(await sha256(JSON.stringify(l)));hs.sort(cmp);
- return {method:METHOD,rows:ls.length,cells,sha256:await sha256(JSON.stringify(cells)),lines_sha256:await sha256(hs.join('\n'))};
+ return {method:METHOD,rows:ls.length,cells,sha256:await sha256(JSON.stringify(cells)),lines_sha256:await sha256(hs.join('\n')),tax_lines};
 }
 /** 今の会社・集計結果から引継ぎを作る。集計中・集計結果がないときは作らない（古い判定で書き出さない） */
 async function build(){
@@ -77,5 +98,5 @@ document.addEventListener('click',async e=>{
  catch(err){root.ReviewAppBridge?.toast?.(String(err.message||err));}
  finally{b.disabled=false;}
 });
-root.ReviewHandoff=Object.freeze({build,fileName,digest,lines,normAccount,buttonHTML,SCHEMA,METHOD});
+root.ReviewHandoff=Object.freeze({build,fileName,digest,lines,normAccount,normTax,normCompany,taxAmount,buttonHTML,SCHEMA,METHOD});
 })(window);

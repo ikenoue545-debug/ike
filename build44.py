@@ -87,6 +87,13 @@ PATCHES = [
 
 # (説明, 元の文字列, 新しい文字列, 個数)：画面側と Worker 用の写しの両方にある文字列を、決まった個数だけ置き換える
 PATCHES_N = [
+    # v4.6 U2（Codex 実装会議②#3）：決算への引継ぎの行ごとのハッシュに税額を入れるため、仕訳帳の借方・貸方の税金額の列も読む（任意の列）
+    ('journal fields: tax amount', "debitTax:['借方税区分'],creditTax:['貸方税区分']",
+     "debitTax:['借方税区分'],creditTax:['貸方税区分'],debitTaxAmount:['借方税金額','借方消費税額','借方税額'],creditTaxAmount:['貸方税金額','貸方消費税額','貸方税額']", 2),
+    ('journal item: tax amount', "debitTax:get(raw,'debitTax'),creditTax:get(raw,'creditTax')}",
+     "debitTax:get(raw,'debitTax'),creditTax:get(raw,'creditTax'),debitTaxAmount:get(raw,'debitTaxAmount'),creditTaxAmount:get(raw,'creditTaxAmount')}", 2),
+    ('labels: tax amount', "debitTax:'借方税区分',creditTax:'貸方税区分'",
+     "debitTax:'借方税区分',creditTax:'貸方税区分',debitTaxAmount:'借方税金額（任意）',creditTaxAmount:'貸方税金額（任意）'", 2),
     # F02：少額減価償却資産の特例の期限（2029/3/31までの取得。措法67の5・28の2）。設計書 §1.5.1 IT-SHOKYAKU-40
     ('LAW: small asset end', "smallAsset:'2026-04-01',", "smallAsset:'2026-04-01',smallAssetEnd:'2029-04-01',", 2),
     ('assetText: limit after expiry', "limit=e.date>=LAW.smallAsset?400000:300000",

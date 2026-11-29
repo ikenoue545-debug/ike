@@ -63,7 +63,7 @@ jobs:
           A=$P/apps
           for f in "dist/自計化レビュー_v4.4b.html" "kicho-review/dist/記帳レビュー_v0.2.0.html" extension/*.js extension/*.css extension/*.html \
                    extension/manifest.json extension/README.md kicho/README.md kicho/gas/* tools/freee_fetch/*.py tools/claude_bridge/README.md \
-                   tools/claude_bridge/bridge.py "tools/claude_bridge/Claude照合を起動.bat"; do
+                   tools/claude_bridge/bridge.py tools/claude_bridge/freee_agent.py tools/claude_bridge/freee_guard.py "tools/claude_bridge/Claude照合を起動.bat"; do
             mkdir -p "$A/$(dirname "$f")"; cp "$f" "$A/$f"
           done
           ls $P $P/backend | head -30

@@ -33,7 +33,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 PORT = 47615
 MAX_BODY = 48 * 1024 * 1024          # 1回の要求の上限（base64 込み）
 MAX_DOCS = 8                         # 1回で Claude に読ませる証憑の数
@@ -42,6 +42,8 @@ TIMEOUT = 900                        # Claude の1回の作業の上限（秒）
 EXT = {'pdf': 'application/pdf', 'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'gif': 'image/gif'}
 # file:// で開いたアプリは Origin が "null"。開発用に http://127.0.0.1 から開く場合は --allow-origin で足す
 DEFAULT_ORIGINS = ('null',)
+# v0.2：会計アプリ（統合）の「Claude で記帳」画面（この PC の http://127.0.0.1:3000）。ペアリングコードは同じく必須
+APP_ORIGINS = ('http://127.0.0.1:3000', 'http://localhost:3000')
 # v4.6：拡張機能（Review Link）の登録案の画面からも使う。拡張機能の Origin は chrome-extension://<32文字の ID>。ペアリングコードは同じく必須
 EXT_ORIGIN = re.compile(r'chrome-extension://[a-p]{32}')
 KINDS = ('receipt', 'invoice', 'statement', 'other', 'unreadable')
@@ -346,7 +348,7 @@ def load_extension_id(new: str | None = None) -> str | None:
     return None
 
 
-def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple, root: Path | None = None, ext_id: str | None = None):
+def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple, root: Path | None = None, ext_id: str | None = None, agent=None):
     hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def allowed(o):
@@ -410,6 +412,29 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
                 self.send_header('Access-Control-Allow-Private-Network', 'true')
             self.end_headers()
 
+        def _freee(self, raw):
+            # Claude で記帳：①聞く（読み取りだけ）③登録（人が承認した1件だけ）。中身（取引先名・金額）は記録しない
+            if agent is None or not agent.companies:
+                return self._send(503, {'ok': False, 'reason': 'freee の事業所が登録されていません（中継役を --freee-company <事業所ID> 付きで1回起動してください）'})
+            try:
+                payload = json.loads(raw.decode('utf-8'))
+            except (ValueError, UnicodeDecodeError):
+                return self._send(400, {'ok': False, 'reason': 'JSON が読めません'})
+            if not agent.lock.acquire(blocking=False):
+                return self._send(409, {'ok': False, 'reason': '前の作業が終わっていません'})
+            try:
+                if self.path == '/v1/freee/ask':
+                    return self._send(200, {'ok': True, **agent.run(payload, child_env())})
+                return self._send(200, {'ok': True, **agent.register(payload, child_env())})
+            except ValueError as e:
+                return self._send(400, {'ok': False, 'reason': str(e)})
+            except subprocess.TimeoutExpired:
+                return self._send(504, {'ok': False, 'reason': 'Claude の作業が時間内に終わりませんでした（登録のときは、freee で登録されたかを確かめてください）'})
+            except (RuntimeError, OSError) as e:
+                return self._send(502, {'ok': False, 'reason': str(e)})
+            finally:
+                agent.lock.release()
+
         def do_GET(self):
             from urllib.parse import urlsplit, parse_qs
             u = urlsplit(self.path)
@@ -425,10 +450,12 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
                 except (ValueError, OSError) as e:
                     return self._send(400, {'ok': False, 'reason': str(e) if isinstance(e, ValueError) else 'フォルダを読めませんでした'})
             self._send(200, {'ok': True, 'version': VERSION, 'claude': bool(extractor), 'busy': bool(extractor and extractor.lock.locked()),
-                             'maxDocs': MAX_DOCS, 'maxDocBytes': MAX_DOC_BYTES, 'folder': root.name if root else None})
+                             'maxDocs': MAX_DOCS, 'maxDocBytes': MAX_DOC_BYTES, 'folder': root.name if root else None,
+                             'freee': {'enabled': bool(agent and agent.companies), 'companies': sorted(agent.companies) if agent else [],
+                                       'model': agent.model if agent else None, 'busy': bool(agent and agent.lock.locked())}})
 
         def do_POST(self):
-            if self.path not in ('/v1/extract', '/v1/folder/files'):
+            if self.path not in ('/v1/extract', '/v1/folder/files', '/v1/freee/ask', '/v1/freee/register'):
                 return self._send(404, {'ok': False, 'reason': 'ありません'})
             if not self._guard():
                 return
@@ -441,6 +468,8 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             if n <= 0 or n > MAX_BODY:
                 return self._send(413, {'ok': False, 'reason': '送る量が多すぎます'})
             raw = self.rfile.read(n)
+            if self.path.startswith('/v1/freee/'):
+                return self._freee(raw)
             if self.path == '/v1/folder/files':
                 if root is None:
                     return self._send(409, {'ok': False, 'reason': '証憑のフォルダが登録されていません'})
@@ -472,12 +501,34 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
     return H
 
 
-def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None, root=None, ext_id=None):
+def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None, root=None, ext_id=None,
+          companies=None, freee_model=None, freee_server=None):
     code = code or load_code()
     claude = claude if claude is not None else find_claude()
     ex = Extractor(claude, model) if claude else None
-    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins), root, ext_id))
+    agent = None
+    if claude and companies:
+        from freee_agent import DEFAULT_MODEL, DEFAULT_SERVER, FreeeAgent
+        agent = FreeeAgent(claude, set(companies), freee_model or DEFAULT_MODEL, freee_server or DEFAULT_SERVER,
+                           restricted=ex.restricted if ex else False, log_dir=config_dir())
+    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins), root, ext_id, agent))
+    httpd.agent = agent
     return httpd, code, ex
+
+
+def load_companies(new: list | None = None) -> list:
+    """Claude で記帳してよい freee の事業所 ID（--freee-company で登録）。最初は開発用テスト事業所だけにする。"""
+    f = config_dir() / 'freee-companies'
+    if new:
+        ids = sorted({int(x) for x in new})
+        if any(i <= 0 for i in ids):
+            raise ValueError('事業所 ID は正の整数です')
+        config_dir().mkdir(parents=True, exist_ok=True)
+        f.write_text(','.join(map(str, ids)), encoding='ascii')
+        return ids
+    if f.exists():
+        return sorted({int(x) for x in re.findall(r'\d+', f.read_text(encoding='ascii'))})
+    return []
 
 
 def main(argv=None):
@@ -493,12 +544,17 @@ def main(argv=None):
     ap.add_argument('--model', help='Claude Code に渡すモデル名（省略時は Claude Code の設定のまま）')
     ap.add_argument('--allow-origin', action='append', default=[], help='開発用：file:// 以外から開くときの Origin')
     ap.add_argument('--extension-id', help='Review Link（拡張機能）の ID（a〜p の32文字）。1回入れると覚え、その拡張機能からだけ受け付ける')
+    ap.add_argument('--freee-company', action='append', type=int, help='Claude で記帳してよい freee の事業所 ID（いくつでも。1回入れると覚える。最初は開発用テスト事業所だけ）')
+    ap.add_argument('--freee-model', default='claude-opus-5-5', help='Claude で記帳に使うモデル（既定 claude-opus-5-5＝Opus 5.5）')
+    ap.add_argument('--freee-server', default='freee', help='Claude Code に登録した freee の MCP サーバーの名前（既定 freee）')
     ap.add_argument('--evidence-root', help='証憑を入れている Google ドライブ（パソコン版で同期）のフォルダ。1回入れると覚える。中継役はこの中だけ読む')
     a = ap.parse_args(argv)
     code = load_code(new=a.new_code)
     root = load_root(a.evidence_root) if a.evidence_root else load_root()
     ext_id = load_extension_id(a.extension_id) if a.extension_id else load_extension_id()
-    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + tuple(a.allow_origin), a.model, root, ext_id)
+    companies = load_companies(a.freee_company)
+    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + APP_ORIGINS + tuple(a.allow_origin), a.model, root, ext_id,
+                            companies, a.freee_model, a.freee_server)
     print('自計化レビュー ⇄ Claude Code 中継役', VERSION)
     print('  待ち受け: http://127.0.0.1:%d （この PC の中だけ）' % a.port)
     print('  Claude Code:', ex.claude if ex else '見つかりません（https://claude.com/claude-code から入れて、claude を起動して /login）')
@@ -506,6 +562,8 @@ def main(argv=None):
     print('    ' + code)
     print('  証憑のフォルダ:', root if root else '未登録（--evidence-root <フォルダ> で登録）')
     print('  受け付ける拡張機能:', ('chrome-extension://' + ext_id) if ext_id else '未登録（拡張機能からは使えません。登録案の画面に出る ID を --extension-id で1回登録）')
+    print('  Claude で記帳（freee）:', ('事業所 %s・モデル %s・MCP サーバー %s' % (companies, a.freee_model, a.freee_server)) if httpd.agent
+          else '未登録（--freee-company <事業所ID> で登録。最初は開発用テスト事業所だけ）')
     print('  止めるときは Ctrl+C')
     try:
         httpd.serve_forever()

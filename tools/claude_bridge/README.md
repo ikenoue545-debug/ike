@@ -1,4 +1,4 @@
-# Claude 照合の中継役（証憑照合・試作 v4.5）
+# Claude 中継役（証憑照合・Claude で記帳）
 
 自計化レビューの「証憑照合」で、現物資料（領収書・請求書の ZIP）を **この PC の Claude Code** に読ませるための小さな中継役です。
 API キーは使わず、**自分の Claude のプラン（Pro / Max / Team など）でログインした Claude Code** をそのまま使います。追加の料金はかからず、プランの利用枠を使います。
@@ -55,3 +55,29 @@ python tools\claude_bridge\bridge.py --evidence-root "G:\マイドライブ\証�
 - 拡張機能（Review Link）の登録案の画面からも使えます（Origin が `chrome-extension://…` のもの。ペアリングコードは同じく必須）
 - 窓口：`GET /v1/folder?path=<フォルダ>`（中のフォルダと PDF・画像の一覧）、`POST /v1/folder/files`（{path, names}。1回8件・1件10MBまで。中身を base64 で返す）
 - ドライブの「ストリーミング」設定では、読むときにダウンロードが走ります（時間がかかることがあります）
+
+
+## Claude で記帳（Opus 5.5 × freee・v0.2）
+
+会計アプリ（統合）の **「Claude で記帳」** 画面から使います。この PC の Claude Code（**Opus 5.5**）が freee 公式の MCP で freee 会計を読み、気になる点と振替伝票の登録案を出します。
+**あなたが画面で案を確かめて承認したものだけ**を、Opus 5.5 が freee に登録します。API キーは使わず、プランの利用枠の中で動きます（追加料金なし）。
+
+### はじめに（1回だけ）
+1. Claude Code に freee 公式の MCP を登録する（コマンドプロンプトで）：
+   `claude mcp add --transport http --scope user freee https://mcp.freee.co.jp/mcp`
+   → `claude` を起動して `/mcp` → freee を選んでログイン（freee の画面で許可）。freee 公式以外の URL は入れないでください。
+2. 中継役に、記帳してよい事業所を登録して起動する（最初は **開発用テスト事業所だけ**）：
+   `py -3 bridge.py --freee-company <事業所ID>`（2回目からは「Claude照合を起動.bat」だけで覚えています）
+3. 会計アプリの「Claude で記帳」で、黒い画面のペアリングコードを入れて「つなぐ」
+
+### 守り（仕組みで止める）
+| 止めるもの | どこで |
+|---|---|
+| 許可していない事業所を読む・登録する | フック（freee_guard.py）：company_id が登録した事業所でなければ止める |
+| 「聞く」ときの書き込み（登録・更新・削除・ファイル送信・事業所の切り替え） | 許可する道具に入れない＋禁止の道具に入れる＋フック（三重） |
+| 承認した中身と違う登録 | 送る JSON は中継役が登録案から作り、フックが承認した JSON と1文字でも違えば止める（Claude が書き換えても送れない） |
+| 同じ案の2回目 | 1回の登録で POST は1回だけ。送った記録（設定フォルダの freee-registered.jsonl）がある案は送らない |
+| コマンド実行・ファイル・Web | Claude Code の組み込みの道具を渡さない（--tools ""） |
+| 人事労務（個人情報） | 読めるのは freee 会計（service: accounting）だけ |
+
+登録の結果が分からないとき（途中で止まったなど）は「結果を freee で確認」と出し、2回目は送りません。freee の画面で振替伝票を確かめてください。

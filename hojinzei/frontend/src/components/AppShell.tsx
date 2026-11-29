@@ -52,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/home", label: "ホーム", code: "HOME", desc: "アプリの一覧と月の流れ", active: pathname.startsWith("/home") },
     { href: "/", label: "顧問先一覧", code: "CLNT", desc: "法人税申告のドラフト", active: pathname === "/" || pathname.startsWith("/companies") || pathname.startsWith("/years") },
     ...(ctx?.user.role !== "staff" ? [{ href: "/office", label: "事務所ボード", code: "BORD", desc: "全顧問先の状況", active: pathname.startsWith("/office") }] : []),
+    { href: "/claude", label: "Claude で記帳", code: "OPUS", desc: "Opus 5.5 が freee を読み、承認した案だけ登録", active: pathname.startsWith("/claude") },
     { href: "/autopilot", label: "全自動（決算・年調）", code: "AUTO", desc: "決算・年末調整の下ごしらえ", active: pathname.startsWith("/autopilot") },
     { href: "/rules", label: "税率・法令", code: "RULE", desc: "税率表と法令の確認", active: pathname.startsWith("/rules") },
     ...(ctx?.user.role === "admin" ? [{ href: "/admin/users", label: "利用者", code: "USER", desc: "利用者と権限", active: pathname.startsWith("/admin") }] : []),
@@ -93,33 +94,33 @@ export function AppShell({ children }: { children: ReactNode }) {
               style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>
             <span className="leading-tight">
               <span className="fx-eyebrow block text-[9px]">ACCOUNTING OS</span>
-              <span className="fx-title block text-sm font-semibold">会計アプリ（統合）</span>
+              <span className="fx-title block whitespace-nowrap text-sm font-semibold">会計アプリ（統合）</span>
             </span>
           </Link>
-          <nav className="ml-4 hidden gap-1 xl:flex">
+          <nav className="ml-2 hidden gap-0.5 xl:flex">
             {nav.map((n) => (
               <Link key={n.href} href={n.href}
-                className={cx("relative rounded-lg px-3 py-1.5 text-sm transition", n.active ? "text-cyan-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
+                className={cx("relative whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] transition", n.active ? "text-cyan-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
                 {n.label}
                 {n.active ? <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[var(--neon-cyan)] shadow-[0_0_10px_var(--neon-cyan)]" /> : null}
               </Link>
             ))}
           </nav>
           <button onClick={() => setSearch(true)} data-testid="global-search"
-            className="ml-auto flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-cyan-200 hover:text-slate-800">
+            className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-cyan-200 hover:text-slate-800">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-            <span className="hidden sm:inline">画面・アプリを探す</span>
+            <span className="hidden 2xl:inline">画面・アプリを探す</span>
             <kbd className="fx-mono rounded border border-slate-300 px-1 text-[10px]">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-3 text-sm">
             {ctx && (
-              <span className="hidden items-center gap-2 text-slate-700 md:flex">
+              <span className="hidden items-center gap-2 whitespace-nowrap text-slate-700 md:flex">
                 <span className="h-2 w-2 rounded-full bg-[var(--neon-lime)] shadow-[0_0_8px_var(--neon-lime)]" />
                 {ctx.user.display_name}
-                <span className="text-xs text-slate-500">（{ROLE_LABEL[ctx.user.role]}）</span>
+                <span className="hidden text-xs text-slate-500 2xl:inline">（{ROLE_LABEL[ctx.user.role]}）</span>
               </span>
             )}
-            <button onClick={logout} className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
+            <button onClick={logout} className="whitespace-nowrap rounded-lg px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
               ログアウト
             </button>
           </div>

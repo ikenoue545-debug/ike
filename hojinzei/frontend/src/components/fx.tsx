@@ -5,6 +5,7 @@
    外部のライブラリは使わない。キーボードと読み上げに対応し、動きを減らす設定では動きを止める（globals.css）。 */
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "./ui";
 
@@ -50,8 +51,9 @@ export function Modal({ open, onClose, title, eyebrow, children, footer, wide }:
     document.body.style.overflow = "hidden";
     return () => { window.clearTimeout(t); document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus?.(); };
   }, [open]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // 画面切り替えの動き（transform）の中に置くと重なり順が閉じ込められるため、body の直下に出す
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center" data-testid="modal">
       <div className="fx-fade absolute inset-0 bg-[rgb(2_6_16/0.72)] backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
@@ -68,7 +70,8 @@ export function Modal({ open, onClose, title, eyebrow, children, footer, wide }:
         <div className="px-5 py-4">{children}</div>
         {footer ? <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

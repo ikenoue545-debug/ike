@@ -17,7 +17,7 @@ def test_list_requires_login_and_shows_every_app(client):
     staff = login(client, 'staff@t.example')
     d = client.get('/api/apps', headers=staff).json()
     ids = {a['id'] for a in d['apps']}
-    assert {'review-link', 'kicho-gas', 'freee-fetch', 'kicho-review', 'jikeika-review', 'claude-bridge', 'kessan', 'nencho', 'office'} <= ids
+    assert {'review-link', 'kicho-gas', 'freee-fetch', 'kicho-review', 'jikeika-review', 'claude-bridge', 'claude-kicho', 'kessan', 'nencho', 'office'} <= ids
     by = {a['id']: a for a in d['apps']}
     assert by['jikeika-review']['available'] and by['jikeika-review']['url'].endswith('/apps/jikeika-review')
     assert by['jikeika-review']['version'] == '4.4b' and len(by['jikeika-review']['sha256']) == 64

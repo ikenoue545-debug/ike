@@ -86,6 +86,14 @@ test('CSV：BOM 付き・名前で出す・式として読まれる文字を無�
  assert.strictEqual(csv.trim().split('\r\n').length,1+rows.length);
 });
 
+test('UI 部品（ui-kit.js）：文字は HTML として入れない・通信しない・確認は window.confirm ではなくモーダル',()=>{
+ const ui=fs.readFileSync(path.join(ROOT,'extension/ui-kit.js'),'utf8'),pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
+ assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest/.test(ui));
+ assert.ok(!/[^.\w]confirm\(/.test(pg),'proposals.js は window.confirm を使わない');
+ for(const k of ['modal','hamburger','breadcrumbs','carousel','accordion','radios','pulldown','autocomplete','pullToRefresh','countUp','donut','meter'])assert.match(ui,new RegExp(k+'[,}]'));
+ const html=fs.readFileSync(path.join(ROOT,'extension/proposals.html'),'utf8');for(const f of ['ds.css','ds-ui.css','ui-kit.js'])assert.ok(html.includes(f),f);
+});
+
 test('画面：freee から来た文字列を HTML として入れない（innerHTML などを使わない）。書き込みの操作がない',()=>{
  const src=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(src));

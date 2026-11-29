@@ -3,12 +3,12 @@
    - 人の修正と状態は proposalEdits（事業所ごと）に保存する。明細の中身は保存し直さない
    - 摘要など freee から来た文字列は textContent でだけ出す（HTML として解釈しない） */
 'use strict';
-const PM=globalThis.ProposalsModel;
+const PM=globalThis.ProposalsModel,UI=globalThis.UIKit;
 const $=s=>document.querySelector(s);
 const E=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return e;};
 const get=async(k,d)=>(await chrome.storage.local.get(k))[k]??d;
 const yen=v=>Number(v).toLocaleString('ja-JP')+'円';
-let heroRunning=false;
+let heroRunning=false,lastStep='',listAnimated=false,animateNow=true;
 let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null,company=null,drivePath=null,heroBusy='',heroMsg=null;
 // 証憑（v4.6 段階3・試作）：読み込んだファイルはこの画面のメモリにだけ置く（保存しない）。印（SHA-256）→ {name,mime,bytes,url,facts}
 const EC=globalThis.ReviewEvidenceCore,PC=globalThis.ReviewProposalCore,ev={files:new Map(),unmatched:[],busy:'',err:'',drive:null,skippedNames:[]};
@@ -124,7 +124,7 @@ function viewEvidence(v){
  const code=E('input',{id:'bridgeCode',type:'password',placeholder:'ペアリングコード',size:18,autocomplete:'off'});
  const pick=E('input',{type:'file',id:'evFiles',multiple:true,accept:'.pdf,.png,.jpg,.jpeg,.webp,.gif,.zip',onchange:e=>readEvidence([...e.target.files])});
  const yenF=f=>Number.isFinite(f?.total)?yen(f.total):'金額不明';
- v.append(E('div',{className:'card',id:'evidence'},E('h1',{},'証憑を読み込む（Google ドライブ・ファイル → この PC の Claude で読む）'),
+ v.append(UI.accordion({title:'証憑（Google ドライブ・ファイル）',sub:ev.files.size?`${ev.files.size}件を読み込み済み`:'まだ読み込んでいません',open:!!ev.files.size||!!ev.drive,id:'evidence'},E('div',{},
   E('p',{},'領収書・請求書（PDF・画像・ZIP）を選ぶと、この PC の Claude が日付・金額・取引先を読み、合う明細に付けます。金額・日付は明細のものを使い、Claude の読み取りは照合と表示にだけ使います。ファイルはこの画面の中だけに置きます（保存しません）。'),
   E('div',{className:'row'},code,E('button',{id:'saveCode',textContent:'コードを保存',onclick:async()=>{await chrome.storage.local.set({bridgeCode:code.value.trim()});code.value='';ev.err='';render();}}),pick),
   E('div',{className:'row'},E('button',{id:'driveOpen',textContent:'Google ドライブのフォルダから読む',onclick:()=>driveOpen(ev.drive?.path||'')}),E('span',{className:'muted',textContent:'（中継役に登録した証憑のフォルダの中だけ）'})),
@@ -133,10 +133,13 @@ function viewEvidence(v){
     E('button',{className:'btn',id:'driveRead',disabled:!ev.drive.files.length||!!ev.busy,textContent:`このフォルダの証憑 ${ev.drive.files.length}件を Claude で読む`,onclick:readDriveFolder})),
    E('div',{className:'row'},...ev.drive.dirs.map(n=>E('button',{textContent:'📁 '+n,onclick:()=>driveOpen((ev.drive.path?ev.drive.path+'/':'')+n)}))),
    ev.drive.files.length?E('p',{className:'muted',textContent:ev.drive.files.map(f=>f.name).join('・')}):E('p',{className:'muted',textContent:'このフォルダに証憑（PDF・画像）はありません'})):null,
+  ev.files.size?UI.carousel([...ev.files.values()].map(f=>{const r=rows.find(x=>x.evidence?.hash===f.hash);
+   return {node:/^image\//.test(f.mime)?E('img',{src:f.url,alt:f.name}):E('a',{href:f.url,target:'_blank',className:'ui-doc',textContent:'PDF'}),
+    caption:`${f.name}　${f.facts?.date||'日付不明'}・${Number.isFinite(f.facts?.total)?yen(f.facts.total):'金額不明'}　→ ${r?(r.kind==='B'?'立替経費の行':'明細 '+r.date+' '+r.description):'明細に付いていません'}`};}),{label:'読み込んだ証憑'}):null,
   ev.busy?E('p',{id:'evBusy',textContent:ev.busy}):null,errBox(ev.err),
   ev.skippedNames.length?E('p',{className:'muted',textContent:'読み込まなかったファイル：'+ev.skippedNames.join('・')}):null,
   ev.unmatched.length?E('div',{},E('p',{className:'muted',textContent:`読めなかった・証憑ではなさそうなファイル ${ev.unmatched.length}件（一覧に入れていません）`}),
-   E('ul',{className:'why'},...ev.unmatched.map(f=>E('li',{textContent:`${f.name}：${f.facts?.date||'日付不明'}・${yenF(f.facts)}・${f.facts?.counterparty||'取引先不明'}`})))):null));
+   E('ul',{className:'why'},...ev.unmatched.map(f=>E('li',{textContent:`${f.name}：${f.facts?.date||'日付不明'}・${yenF(f.facts)}・${f.facts?.counterparty||'取引先不明'}`})))):null)));
 }
 function evidenceCell(r){
  if(!r.evidence)return null;
@@ -163,7 +166,10 @@ function rowEl(r){
   r.kind==='B'?E('td',{className:'num'},'出 ',E('input',{value:r.amount??'',size:9,inputMode:'numeric',placeholder:'金額',onchange:async e=>{try{PM.setBValue(r,'amount',e.target.value);flash='';}catch(x){flash=x.message;}await persist();render();}}),' 円')
    :E('td',{className:'num'},(r.side==='income'?'入 ':'出 ')+yen(r.amount)),
   E('td',{},E('span',{className:'lv '+r.level,textContent:PM.LEVEL[r.level]})),
-  E('td',{},...fields.map(f=>E('div',{className:'fld'},E('span',{className:'muted',textContent:PM.LABEL[f]}),selectFor(r,f)))),
+  E('td',{},UI.autocomplete({placeholder:'科目・取引先を入力して探す',label:'勘定科目・取引先を探す',
+    options:[...M.account_item_id.map(x=>({...x,f:'account_item_id',hint:'勘定科目'})),...M.partner_id.map(x=>({...x,f:'partner_id',hint:'取引先'}))],
+    onPick:async o=>{try{PM.setField(r,o.f,o.id,M);flash='';UI.toast(`${PM.LABEL[o.f]}を「${o.name}」にしました`,'info');}catch(x){flash=x.message;}await persist();render();}}),
+   ...fields.map(f=>E('div',{className:'fld'},E('span',{className:'muted',textContent:PM.LABEL[f]}),selectFor(r,f)))),
   E('td',{},why,evidenceCell(r),r.kind==='B'?E('label',{className:'verify'},E('input',{type:'checkbox',checked:!!r.verified,onchange:async e=>{PM.setBVerified(r,e.target.checked);await persist();render();}}),' 証憑の画像を見て、日付・金額・取引先を確かめた'):null),
   E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')+(wst&&registered().has(r.id)?'・freee に登録済み':'')}),
    E('div',{className:'row'},r.status!=='checked'?act('確認','checked'):null,r.status!=='hold'?act('保留','hold'):null,r.status!=='open'?act('戻す','open'):null)));
@@ -176,16 +182,18 @@ function viewList(v,job){
  const list=rows.filter(r=>(filter.level==='all'||r.level===filter.level)&&(filter.status==='all'||r.status===filter.status));
  v.append(E('div',{className:'ds-section-title',textContent:'明細と登録案'}));
  v.append(E('div',{className:'ds-row'},
-  sel('status',[['all','状態：すべて'],['open','未確認'],['checked','確認済み'],['hold','保留']]),
+  UI.radios('status',[['all','すべて',rows.length],['open','未確認',rows.filter(r=>r.status==='open').length],['checked','確認済み',rows.filter(r=>r.status==='checked').length],['hold','保留',rows.filter(r=>r.status==='hold').length]],filter.status,v=>{filter.status=v;render();},{label:'状態で絞り込む'}),
   sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める'],['tatekae','立替']]),
+  UI.pulldown('道具',[{label:'CSV で保存',run:()=>document.getElementById('csv')?.click()},{label:'freee からもう一度読む',run:()=>refreshFromFreee()},{label:'この PC の明細の写しを消す',danger:true,run:()=>document.getElementById('drop')?.click()}]),
   E('span',{className:'ds-muted',textContent:`${list.length}件を表示（全 ${rows.length}件）`}),
   E('span',{style:'flex:1'}),who,
   E('button',{className:'btn',id:'bulk',textContent:`「高」で修正していない ${bulk}件をまとめて確認`,disabled:!bulk,onclick:async()=>{PM.bulkCheck(rows,M,reviewer||null);await persist();render();}})));
  if(flash)v.append(errBox(flash));
- v.append(E('div',{className:'tablewrap'},E('table',{id:'list'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（修正できます）','理由・証憑','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl)))));
+ v.append(E('div',{className:'tablewrap'},E('table',{id:'list',className:listAnimated?'':'anim'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（修正できます）','理由・証憑','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl)))));
+ listAnimated=true;
  if(!list.length)v.append(E('p',{className:'muted',textContent:'条件に合う明細はありません'}));
  v.append(E('div',{className:'ds-section-title',textContent:'内訳と道具'}));
- v.append(E('details',{className:'ds-fold',open:false},E('summary',{},'内訳・まとめての操作・CSV',E('small',{textContent:`未処理 ${s.total}件・確認済み ${s.byStatus.checked}件・合計 ${yen(s.checkedAmount)}`})),E('div',{className:'ds-fold__body'},
+ v.append(UI.accordion({title:'内訳と道具',sub:`未処理 ${s.total}件・確認済み ${s.byStatus.checked}件・合計 ${yen(s.checkedAmount)}`},E('div',{},
   E('p',{},`明細 ${set.from} 〜 ${set.to}・作成 ${new Date(set.at).toLocaleString('ja-JP')}・API ${set.calls}回・過去の明細と取引の突き合わせ ${set.link.linked}/${set.link.txns}件（一意でない ${set.link.ambiguous}件は学習に使っていません）`),
   E('div',{className:'stats'},...[['未処理の明細',s.total],['高',s.byLevel.high],['中',s.byLevel.mid],['低',s.byLevel.low],['人が決める',s.byLevel.human],['立替',s.byLevel.tatekae||0],['修正した',s.edited],['確認済み',s.byStatus.checked]].map(([k,n])=>E('div',{},E('b',{textContent:String(n)}),E('span',{textContent:k})))),
   skipped?E('p',{className:'err',textContent:`前に保存した修正のうち ${skipped}件は、明細が変わったかマスタにないため当てませんでした`}):null,
@@ -232,7 +240,7 @@ function viewWrite(v){
    const c=k=>e.results.filter(r=>r.state===k).length,u=(e.undone||[]).filter(x=>x.state==='undone').length;
    return E('div',{className:'card'},E('div',{className:'row'},E('b',{textContent:`${new Date(e.at).toLocaleString('ja-JP')}　${e.count}件`}),
      E('span',{className:'muted',textContent:`登録 ${c('done')}・送らなかった ${c('skipped')}・失敗 ${c('failed')}・要確認 ${c('unknown')}${u?`・取り消し ${u}`:''}${e.by?`・確認：${e.by}`:''}`}),
-     c('done')>u?E('button',{textContent:'この登録を取り消す',onclick:async()=>{if(!confirm('この登録で作った取引の消込を外し、取引を消します（人が修正した取引は消しません）。よろしいですか？'))return;const r=await chrome.runtime.sendMessage({type:'write/undo',runId:e.runId,confirmId:String(set.company.id)});wflash=r?.ok?'':r?.reason;await loadWrite();render();}}):null),
+     c('done')>u?E('button',{textContent:'この登録を取り消す',onclick:async()=>{if(!await UI.modal({title:'この登録を取り消しますか？',body:'この登録で作った取引の消込を外し、取引を消します。人が修正した取引は消しません。証憑はファイルボックスに残ります。',ok:'取り消す',tone:'danger',details:[['事業所',`${set.company.name}（ID ${set.company.id}）`],['登録した日時',new Date(e.at).toLocaleString('ja-JP')],['件数',`${c('done')-u}件`]]}))return;const r=await chrome.runtime.sendMessage({type:'write/undo',runId:e.runId,confirmId:String(set.company.id)});wflash=r?.ok?'':r?.reason;await loadWrite();render();}}):null),
     E('ul',{className:'why'},...e.results.filter(r=>r.state!=='done').map(r=>E('li',{textContent:`明細 ${r.txnId}：${S[r.state]||r.state} ${r.reason||''}`})),...(e.undone||[]).filter(x=>x.state!=='undone').map(x=>E('li',{textContent:`取り消し 明細 ${x.txnId}：${S[x.state]||x.state} ${x.reason||''}`}))));
   })));
 }
@@ -242,7 +250,8 @@ function readyRows(){
 /** 確認済みを登録する（「登録する」ボタンとヒーローの共通）。confirmId は人が確かめた事業所ID */
 async function registerReady(confirmId){
  const ready=readyRows(),total=ready.reduce((s,r)=>s+r.amount,0);if(!ready.length)return;
- if(!confirm(`${set.company.name}（事業所ID ${set.company.id}）に、${ready.length}件・合計${yen(total)}の取引を登録します。よろしいですか？`)){render();return;}
+ if(!await UI.modal({title:'freee に登録しますか？',body:'送る直前に明細を読み直し、変わっていれば送りません。登録したものは、あとで取り消せます。',ok:`${ready.length}件を登録する`,
+  details:[['事業所',`${set.company.name}（ID ${set.company.id}）`],['件数',`${ready.length}件（証憑付き ${ready.filter(r=>r.evidence).length}件・立替 ${ready.filter(r=>r.kind==='B').length}件）`],['合計',yen(total)]]})){render();return;}
  wflash='登録しています…';heroBusy='freee に登録しています';render();
  try{
  // 証憑のファイルは大きくなりうるので、証憑付きは5件ずつに分けて送る（1回の受け渡しを小さくする）
@@ -253,7 +262,7 @@ async function registerReady(confirmId){
   const files={};for(const x of g)if(x.evidence){const f=ev.files.get(x.evidence.hash);files[x.id]={name:f.name,mime:f.mime,b64:await b64(f.bytes)};}
   const r=await chrome.runtime.sendMessage({type:'write/register',confirmId,txnIds:g.map(x=>x.id),files});if(!r?.ok)msgs.push(r?.reason);
  }
- wflash=msgs.filter(Boolean).join('／');
+ wflash=msgs.filter(Boolean).join('／');UI.toast(msgs.length?'登録で止まったものがあります。記録を見てください':'freee に登録しました',msgs.length?'err':'ok');
  }catch(e){wflash='登録の途中で止まりました：'+e.message+'（登録の記録を見て、freee の画面で確かめてください）';}
  finally{heroBusy='';await loadWrite().catch(()=>{});render();}
 }
@@ -267,14 +276,14 @@ function nextStep(job){
   if(job?.state==='running')return {i:1,title:'freee から明細を読んでいます',lead:`${job.step}（API ${job.calls}回）`,busy:true};
   if(!company)return {i:0,title:'まず freee につなぎます',lead:'下の「開発用テスト事業所で試す」にトークンを貼ってつなぐか、ポップアップで freee にログインしてください。',label:'つなぐ欄へ',run:()=>document.getElementById('testConnect')?.scrollIntoView({behavior:'smooth'})};
   return {i:1,title:`「${company.name}」の記帳を始めます`,lead:'未処理の明細と過去24か月の取引・マスタを freee から読み（読み取りだけ）、明細ごとに科目・税区分・取引先の案を作ります。',label:'明細を読んで案を作る',
-   run:async()=>{if(!confirm(`「${company.name}」（事業所ID ${company.id}）の明細を読みます。よろしいですか？`))return;const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(company.id)});heroMsg=r?.ok?null:{t:'err',m:r?.reason||'始められませんでした'};render();}};
+   run:async()=>{if(!await UI.modal({title:'明細を読みますか？',body:'freee から読むだけです（書き込みはしません）。',ok:'読む',details:[['事業所',company.name],['事業所ID',String(company.id)],['読む範囲','未処理の明細・過去24か月の取引・マスタ']]}))return;const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(company.id)});heroMsg=r?.ok?null:{t:'err',m:r?.reason||'始められませんでした'};render();}};
  }
  if(heroBusy)return {i:2,title:heroBusy,lead:ev.busy||'',busy:true};
  if(drivePath!==null&&!ev.files.size&&!ev.skipDrive)return {i:2,title:'証憑を読みます',lead:`Google ドライブのフォルダ「${drivePath||'（いちばん上）'}」の領収書・請求書を、この PC の Claude が読み、合う明細に付けます。明細に合わないものは立替経費の行になります。`,
   label:'ドライブの証憑を読む',run:async()=>{heroBusy='証憑を読んでいます';render();await driveOpen(drivePath);if(ev.drive)await readDriveFolder();if(ev.err)throw Error(ev.err);},alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
  const bulk=PM.bulkCheckable(rows,M).filter(r=>!reg.has(r.id));
  if(bulk.length)return {i:3,title:`確度「高」の ${bulk.length}件をまとめて確認できます`,lead:'過去に同じ摘要で毎回同じ登録をしている明細です。まとめて確認済みにします（あとで1件ずつ戻せます）。',label:`「高」${bulk.length}件をまとめて確認`,
-  run:async()=>{for(const r of bulk)PM.setStatus(r,'checked',M,reviewer||null);await persist();}};
+  run:async()=>{for(const r of bulk)PM.setStatus(r,'checked',M,reviewer||null);await persist();UI.toast(`「高」${bulk.length}件を確認済みにしました`);}};
  const open=rows.filter(r=>r.status==='open'&&!reg.has(r.id));
  if(open.length)return {i:3,title:`人が決める明細が ${open.length}件あります`,lead:'「中」「低」「人が決める」「立替」は1件ずつ見て、科目・税区分を選んで「確認」を押してください。',label:`${open.length}件を確認する`,
   run:()=>{filter={level:'all',status:'open'};render();setTimeout(()=>document.getElementById('list')?.scrollIntoView({behavior:'smooth'}),0);}};
@@ -290,25 +299,56 @@ function nextStep(job){
  return {i:5,done:true,title:'この事業所の記帳は終わりました',lead:hold?`保留にした明細が ${hold}件あります。`:'未処理の明細はすべて確認・登録しました。'};
 }
 function viewHero(v,job){
- const n=nextStep(job);
+ const n=nextStep(job),key=n.title;animateNow=key!==lastStep;lastStep=key;
  const noDrive=set&&drivePath===null&&!ev.files.size;
  v.append(E('ol',{className:'ds-steps'},...STEPS.map((t,i)=>E('li',{className:i===2&&noDrive&&n.i>2?'is-skip':i<n.i||n.done?'is-done':i===n.i?'is-now':'','data-n':String(i+1),textContent:i===2&&noDrive&&n.i>2?t+'（設定なし）':t}))));
- v.append(E('section',{className:'ds-hero'+(n.done?' ds-hero--done':''),id:'hero',role:'status','aria-live':'polite'},
+ v.append(E('section',{className:'ds-hero'+(n.done?' ds-hero--done':'')+(animateNow?' is-new':''),id:'hero',role:'status','aria-live':'polite'},
   (set||company)?E('div',{className:'ds-hero__company',textContent:`${(set?.company||company).name}（事業所ID ${(set?.company||company).id}）`}):null,
   E('div',{className:'ds-hero__title',textContent:n.title}),
   n.lead?E('p',{className:'ds-hero__lead',textContent:n.lead}):null,
   n.busy?E('div',{className:'ds-progress'},E('i')):null,
   n.label?E('button',{className:'ds-btn ds-btn--primary ds-btn--lg',id:'heroGo',textContent:n.label,onclick:async e=>{if(heroRunning)return;heroRunning=true;e.target.disabled=true;heroMsg=null;try{await n.run();}catch(x){heroMsg={t:'err',m:x.message};}finally{heroRunning=false;heroBusy='';render();}}}):null,
   n.alt?E('div',{className:'ds-hero__sub'},E('button',{className:'ds-btn ds-btn--ghost',textContent:n.alt.label,disabled:heroRunning,onclick:n.alt.run})):null,
-  heroMsg?E('div',{className:'ds-alert ds-alert--'+heroMsg.t,textContent:heroMsg.m}):null));
+  heroMsg?E('div',{className:'ds-alert ds-alert--'+heroMsg.t,textContent:heroMsg.m}):null,
+  set&&rows.length?dashboard():null));
+}
+/* インフォグラフィック：確度の内訳（ドーナツ図）と、記帳の進み具合（帯グラフ）、数字はカウントアップ */
+function dashboard(){
+ const reg=wst?registered():new Set(),lv=PM.summary(rows).byLevel,C={high:'#0f8a5f',mid:'#1463d6',low:'#c27a12',human:'#c2323f',tatekae:'#5b3fb0'};
+ const done=rows.filter(r=>reg.has(r.id)).length,checked=rows.filter(r=>r.status==='checked'&&!reg.has(r.id)).length,hold=rows.filter(r=>r.status==='hold').length,open=rows.length-done-checked-hold;
+ const inst=!animateNow,kpi=(label,val,fmt)=>{const b=E('b',{textContent:'0'});UI.countUp(b,val,{format:fmt||(v=>v.toLocaleString('ja-JP')),instant:inst});return E('div',{className:'ui-kpi'},b,E('span',{textContent:label}));};
+ const center=E('div',{},E('b',{}),E('span',{textContent:'明細'}));UI.countUp(center.firstChild,rows.length,{instant:inst});
+ return E('div',{className:'ui-dash'},
+  UI.donut([{label:'高',value:lv.high,color:C.high},{label:'中',value:lv.mid,color:C.mid},{label:'低',value:lv.low,color:C.low},{label:'人が決める',value:lv.human,color:C.human},{label:'立替',value:lv.tatekae||0,color:C.tatekae}],{center,label:'確度の内訳',instant:inst}),
+  E('div',{},E('div',{className:'ui-kpis'},kpi('未処理の明細',rows.length),kpi('確認済みの合計',rows.filter(r=>r.status==='checked').reduce((s,r)=>s+(r.amount||0),0),v=>v.toLocaleString('ja-JP')+'円'),kpi('証憑の付いた明細',rows.filter(r=>r.evidence).length)),
+   UI.meter([{label:'登録済み',value:done,color:'#0f8a5f'},{label:'確認済み',value:checked,color:'#1463d6'},{label:'保留',value:hold,color:'#c27a12'},{label:'未確認',value:Math.max(0,open),color:'#c3cfdf'}],{label:'記帳の進み具合',instant:inst})));
+}
+/* プルトゥリフレッシュ・ドロワーの「もう一度読む」：freee から読み直す（人が確かめてから） */
+async function refreshFromFreee(){
+ const c=set?.company||company;if(!c)return UI.toast('先に freee につないでください','err');
+ if(!await UI.modal({title:'freee からもう一度読みますか？',body:'今の明細の写しを捨てて、freee から読み直します。修正と確認の記録は残ります。',ok:'読み直す',details:[['事業所',`${c.name}（ID ${c.id}）`]]}))return;
+ await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();
+ const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(c.id)});
+ if(!r?.ok)UI.toast(r?.reason||'読み直せませんでした','err');else UI.toast('freee から読み直しています','info');
+ render();
 }
 async function loadWrite(){wst=await chrome.runtime.sendMessage({type:'write/status'});if(!wst?.ok)wst=null;}
 
 async function render(){
  const v=$('#view'),job=await get('proposalJob',null),y=window.scrollY;v.replaceChildren();
+ const n0=nextStep(job),co=set?.company||company;
+ v.append(UI.breadcrumbs([{label:'Review Link'},...(co?[{label:co.name}]:[]),{label:'記帳',run:()=>window.scrollTo({top:0,behavior:'smooth'})},{label:STEPS[Math.min(n0.i,4)]+(n0.done?'（完了）':'')}]));
  viewHero(v,job);
  if(!set){viewStart(v,job);viewTestConnect(v);}else viewList(v,job);
  window.scrollTo(0,y);
 }
 chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet||ch.apiCompany){await load();render();}else if(ch.proposalJob)render();});
+function initChrome(){
+ const go=sel=>()=>{const el=document.querySelector(sel);if(el){if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({behavior:'smooth'});}};
+ const menu=UI.hamburger([{icon:'⌂',label:'記帳の流れ（いちばん上）',run:()=>window.scrollTo({top:0,behavior:'smooth'})},{icon:'≡',label:'明細と登録案',run:go('#list')},{icon:'🧾',label:'証憑',run:go('#evidence')},
+  {icon:'⇪',label:'freee に登録・記録',run:go('#write')},{icon:'↻',label:'freee からもう一度読む',run:()=>refreshFromFreee()},{icon:'⚙',label:'開発用テスト事業所につなぐ',run:go('#testConnect')}]);
+ document.querySelector('header')?.prepend(menu);
+ UI.pullToRefresh(()=>refreshFromFreee());
+}
+initChrome();
 load().then(loadWrite).then(render);

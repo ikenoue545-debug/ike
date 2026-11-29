@@ -44,6 +44,7 @@ const results=[];const check=async(label,fn)=>{try{await fn();results.push(['OK'
   await check('登録ボタンに確認済みの件数と合計が出る',async()=>assert.match(ready,/確認済みの \d+件（[\d,]+円）を登録する/));
   await p.type('#wConfirm','1',{delay:OUT?120:0});await wait(600);
   await p.click('#wRegister');
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');   // 確認はモーダル（事業所・件数・合計を見せる）
   await p.waitForFunction(()=>/登録 \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await p.locator('#write .card').first().scrollIntoViewIfNeeded();
   await caption('登録しました。明細から取引を作り、その明細で消し込んでいます。記録に件数と確認した人が残ります');
@@ -65,13 +66,14 @@ const results=[];const check=async(label,fn)=>{try{await fn();results.push(['OK'
   });
   await caption('「この登録を取り消す」で消込を外すと、取引は freee が消します（人が直した取引は消しません）');
   await p.getByRole('button',{name:'この登録を取り消す'}).click();
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');
   await p.waitForFunction(()=>/取り消し \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await check('取り消すと明細は未処理に戻り、取引は消える',async()=>{
    assert.equal(D.txns.filter(t=>t.date>='2026-11-01'&&t.status===2).length,0);assert.equal(D.deals.filter(d=>d.fromTxn).length,0);
    assert.ok(H.apiLog.filter(x=>x.endsWith('/reset')).length===n);
   });
   await caption('取り消した明細は、確認し直せばもう一度登録できます。本物の関与先には、freee の確認が済むまで登録しません');
-  await check('確認のダイアログが2回（登録・取り消し）出た',async()=>assert.equal(dialogs,2));
+  await check('確認のモーダルが2回（登録・取り消し）出た',async()=>assert.equal(dialogs,2));
   await check('ページのエラーなし',async()=>assert.deepEqual(errors,[]));
  }finally{
   if(OUT){const video=p.video();await p.close();const src=await video.path();await close();fs.mkdirSync(OUT,{recursive:true});const dest=path.join(OUT,'登録_段階2_デモ.webm');fs.copyFileSync(src,dest);fs.rmSync(vdir,{recursive:true,force:true});console.log('録画：'+dest);}

@@ -318,7 +318,11 @@ def run_client(client: Client, today: date, store: FileStore, freee_token: Optio
     except (ImportErrorJa, KeyError, ValueError, OSError) as e:
         row.update(status='import_error', error=f'{type(e).__name__ if not isinstance(e, ImportErrorJa) else ""}{e}'.strip())
     finally:
-        if row.get('status') and row['status'] != 'waiting':
+        if row.get('status') == 'import_error':
+            # 読めなかった回は、前回のパッケージとの結び付き（承認後の変更の判定に使う）を消さない
+            if prev:
+                store.set_state(client.code, {**prev, 'last_error': row.get('error'), 'run_at': datetime.now(timezone.utc).isoformat(timespec='seconds')})
+        elif row.get('status') and row['status'] != 'waiting':
             store.set_state(client.code, {k: row.get(k) for k in ('package_id', 'input_hash', 'status', 'period_end', 'changed_after_approval')}
                             | {'run_at': datetime.now(timezone.utc).isoformat(timespec='seconds')})
     return _finish(row)

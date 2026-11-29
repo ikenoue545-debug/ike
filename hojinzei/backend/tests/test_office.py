@@ -270,6 +270,24 @@ def test_office_changed_after_approval(office_dir, tmp_path):
     assert st.load(r['package_id'])['meta']['supersedes'] == pid
 
 
+def test_office_error_keeps_link_to_approved(office_dir, tmp_path):
+    st = store(tmp_path)
+    b = office.run_office(office_dir / '登録簿.json', st, TODAY, only={'A001'})
+    pid = b['clients'][0]['package_id']
+    rec = st.load(pid)
+    pkg = rec['package']
+    rec['package'] = approval.approve(pkg, office.AUTOPILOT_PREPARER, 'r', [f['fingerprint'] for f in pkg['findings'] if f['severity'] == 'warning'],
+                                      pkg['hashes']['package'], require_expert_review=False)
+    st.save(pid, rec)
+    a = office_dir / 'clients' / 'A001'
+    shutil.copy(a / '仕訳帳_2025-10_2026-09.csv', a / '仕訳帳_重複.csv')
+    assert office.run_office(office_dir / '登録簿.json', st, TODAY, only={'A001'})['clients'][0]['status'] == 'import_error'
+    (a / '仕訳帳_重複.csv').unlink()
+    j = a / '仕訳帳_2025-10_2026-09.csv'
+    j.write_bytes(j.read_bytes() + b'\n')
+    assert office.run_office(office_dir / '登録簿.json', st, TODAY, only={'A001'})['clients'][0]['status'] == 'changed_after_approval'
+
+
 def test_office_import_errors(office_dir, tmp_path):
     shutil.copy(office_dir / 'clients' / 'C003' / '仕訳帳_2025-11_2026-10.csv', office_dir / 'clients' / 'C003' / '仕訳帳_古い.csv')
     b = office.run_office(office_dir / '登録簿.json', store(tmp_path), TODAY, only={'C003'})

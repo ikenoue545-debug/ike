@@ -6,6 +6,7 @@
 - 使い方：[docs/02_使い方.md](docs/02_使い方.md)
 - 対応範囲（対応済み・未対応）と検証結果：[docs/03_対応範囲と検証結果.md](docs/03_対応範囲と検証結果.md)
 - 税制改正時の更新方法：[docs/04_税制改正時の更新方法.md](docs/04_税制改正時の更新方法.md)
+- 決算・申告・年末調整の全自動化：[設計書](docs/05_決算申告の全自動化_設計書.md)・[実装記録と検証結果](docs/06_全自動化_実装記録と検証結果.md)
 - DB 定義：[backend/db/schema.sql](backend/db/schema.sql)（`app/models.py` から生成）
 
 ## できること（この版）
@@ -14,6 +15,8 @@
 | --- | --- |
 | Phase 1 | 顧問先管理、法人基本情報（法人番号の検査、本店所在地から地方税の申告先の候補）、CSV・Excel の取込（列の自動マッピングと確認）、試算表の表示と科目分類、整合性の検証（各科目の増減・貸借・BS と PL の利益・仕訳帳との照合）、必要資料のチェックリスト |
 | Phase 2 | 税務調整（規則による候補の抽出、採用／理由付きの不要、確認済み）、別表四・五(一)・五(二)・一（本表・次葉一・次葉二）、法人税額・地方法人税額・防衛特別法人税額、別表六(一)・七(一)・十五、自動連動と再計算、欄の上書き（理由・履歴）、承認（重大エラーがあれば不可）、翌期への引継ぎ、Excel・CSV 出力 |
+
+| 全自動化 | freee（CSV・API）と TKC（CSV）の会計データから、決算書・消費税・法人税・地方税のドラフトと確認リストを一度に作る（画面「全自動（決算・年調）」、または `python -m autopilot kessan`）。年末調整（令和8年分）の計算と TPS9000 読込用 CSV（`python -m autopilot nencho`）。提出・登録は人が行い、承認は作成者と別の人 |
 
 申告書の行番号は国税庁「令和8年4月1日以後終了事業年度等分」の様式に合わせています。税率などのルールは版で管理し、根拠資料と適用期間を持ちます（画面「税率・法令」）。
 
@@ -116,6 +119,7 @@ TEST_DATABASE_URL=postgresql+psycopg://hojinzei:hojinzei_dev@localhost:5432/hoji
 cd ../frontend
 npx tsc --noEmit && npx eslint src && npm run build
 cd .. && scripts/e2e.sh                             # 画面の通し確認（Playwright と Chromium が必要）
+E2E_SCRIPT=e2e/autopilot_demo.mjs E2E_OUT=demo scripts/e2e.sh   # 全自動化のデモ（動画を demo/ に保存）
 ```
 
 計算を意図して変えたときは、`UPDATE_GOLDEN=1 .venv/bin/python -m pytest tests/test_engine_regression.py` で回帰テストの期待値を作り直し、差分を人が確認してからコミットします。

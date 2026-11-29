@@ -160,3 +160,34 @@ def test_refund_case():
     # ② 78,000、④ 390,000 → ⑧ 312,000、⑲ 312,000×22/78＝88,000、㉖ −400,000
     assert v(r, 'sz1:8:v') == 312_000 and v(r, 'sz1:9:v') == 0
     assert v(r, 'sz1:19:v') == 88_000 and v(r, 'sz1:26:v') == -400_000
+
+
+def test_niwari_period_containing_start_date():
+    """令和5年10月1日を含む課税期間（2023-04-01〜2024-03-31）も2割特例の対象（附則第51条の2第1項）"""
+    inp = ShohizeiInput('架空', date(2023, 4, 1), date(2024, 3, 31), method='niwari', niwari=OK,
+                        lines=[L(date(2023, 11, 1), 'sales_taxable', 1_100_000, '10')])
+    assert 'SZ_NIWARI_PERIOD' not in codes(compute_shohizei(inp))
+
+
+def test_simplified_choice_is_human():
+    """75%特例を使うかは事業者が選ぶ。選ばなければ最も有利な候補を仮に使い要確認、選べばその率（原則65%）"""
+    lines = [L(date(2025, 6, 1), 'sales_taxable', 6_600_000, '10', business_type='3'),
+             L(date(2025, 6, 1), 'sales_taxable', 2_200_000, '10', business_type='5')]
+    base = dict(method='simplified', simplified_base_period_sales=30_000_000, confirmations=Confirmations(simplified_notice_effective=True), lines=lines)
+    r = compute_shohizei(ShohizeiInput('架空', date(2025, 4, 1), date(2026, 3, 31), **base))
+    assert 'SZ_SIMPLIFIED_CHOICE' in codes(r, 'warning')
+    r = compute_shohizei(ShohizeiInput('架空', date(2025, 4, 1), date(2026, 3, 31), simplified_choice='原則計算', **base))
+    assert '65.0000%' in r.cells['f53:rate:C']['text'] and v(r, 'sz1:4:v') == 405_600
+    assert 'SZ_SIMPLIFIED_CHOICE' not in codes(r)
+    r = compute_shohizei(ShohizeiInput('架空', date(2025, 4, 1), date(2026, 3, 31), simplified_choice='存在しない', **base))
+    assert 'SZ_SIMPLIFIED_CHOICE_INVALID' in codes(r, 'critical')
+
+
+def test_food_rate_after_2027_04_blocks():
+    """令和9年4月1日以後の飲食料品（軽減税率）の取引は、新しい税率が未登録なので止める"""
+    inp = ShohizeiInput('架空', date(2027, 1, 1), date(2027, 12, 31),
+                        lines=[L(date(2027, 3, 31), 'sales_taxable', 1_080_000, '8'), L(date(2027, 4, 1), 'sales_taxable', 1_080_000, '8')])
+    r = compute_shohizei(inp)
+    assert 'SZ_FOOD_RATE_CHANGED' in codes(r, 'critical')
+    ok = ShohizeiInput('架空', date(2026, 4, 1), date(2027, 3, 31), lines=[L(date(2027, 3, 31), 'sales_taxable', 1_080_000, '8')])
+    assert 'SZ_FOOD_RATE_CHANGED' not in codes(compute_shohizei(ok))

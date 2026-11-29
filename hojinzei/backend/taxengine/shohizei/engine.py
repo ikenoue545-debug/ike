@@ -23,6 +23,7 @@ from ..rules.registry import RuleRegistry, default_registry
 from .model import ShohizeiInput, TaxLine
 
 RATES = ('8', '10')
+FOOD_RATE_CHANGE = date(2027, 4, 1)
 COL = {'8': 'A', '10': 'B'}
 COL_LABEL = {'A': '6.24%適用分', 'B': '7.8%適用分', 'C': '合計'}
 # 税率（国税分）と税込の分母
@@ -101,6 +102,13 @@ def compute_shohizei(inp: ShohizeiInput, registry: Optional[RuleRegistry] = None
                 and ln.rate not in RATES]
     if bad_rate:
         find('SZ_RATE_UNKNOWN', 'critical', '税率が分からない明細があります', f'{len(bad_rate)} 件（10% か 8% 以外）。', '税区分を確認してください。')
+    # 飲食料品の税率は令和9年4月1日から2年間引き下げられる（国税庁「飲食料品に係る2年間の消費税率引下げに関するQ&A」令和8年9月）。
+    # その期間の税率はまだルールに登録していないので、計算を止める。
+    food_new = [ln for ln in inp.lines if ln.rate == '8' and ln.on >= FOOD_RATE_CHANGE]
+    if food_new:
+        find('SZ_FOOD_RATE_CHANGED', 'critical', '令和9年4月1日以後の軽減税率の取引があります',
+             f'{len(food_new)} 件。飲食料品の税率が引き下げられる期間の税率は、このシステムにまだ登録していません。',
+             '税率のルールを追加するまで、別の方法で計算してください。')
     period_out = [ln for ln in inp.lines if not (inp.start <= ln.on <= inp.end)]
     if period_out:
         find('SZ_LINE_OUT_OF_PERIOD', 'critical', '課税期間の外の日付の明細があります', f'{len(period_out)} 件。', '取込の期間を確認してください。')
@@ -419,9 +427,20 @@ def _simplified(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, find) -> di
                         eff = (Fraction(tax_by_type[i]) * rates[i] + Fraction(total_t - tax_by_type[i]) * rates[j]) / total_t
                         cands.append((eff, f'特例（第{i}種・第{j}種で75%以上）'))
     eff, how = max(cands, default=(Fraction(0), '売上なし'), key=lambda x: x[0])
-    ctx.text('f53:rate:C', f'{float(eff) * 100:.4f}%（{how}）', label='適用するみなし仕入率', formula='原則計算と75%特例のうち最も有利なもの', basis=B['simplified'], unit='rate')
-    if len(cands) > 1:
-        find('SZ_SIMPLIFIED_CHOICE', 'info', 'みなし仕入率の計算方法を比べました', '、'.join(f'{h} {float(e) * 100:.2f}%' for e, h in cands), '')
+    listing = '、'.join(f'{h} {float(e) * 100:.2f}%' for e, h in cands)
+    if inp.simplified_choice:
+        chosen = [c for c in cands if c[1] == inp.simplified_choice]
+        if chosen:
+            eff, how = chosen[0]
+        else:
+            find('SZ_SIMPLIFIED_CHOICE_INVALID', 'critical', '選んだみなし仕入率の計算方法が、この課税期間では使えません',
+                 f'選んだもの：{inp.simplified_choice}。使えるもの：{listing}', '使える方法から選び直してください。')
+    elif len(cands) > 1:
+        # 75%特例を使うかは事業者が選ぶ（消費税法施行令第57条第3項）。システムは最も有利な候補を仮に使い、人の確認を求める
+        find('SZ_SIMPLIFIED_CHOICE', 'warning', 'みなし仕入率の計算方法を選んでください（最も有利なものを仮に使っています）',
+             listing, '設定 simplified_choice に使う方法の名前を入れるか、このままでよければ確認済みにしてください。')
+    ctx.text('f53:rate:C', f'{float(eff) * 100:.4f}%（{how}）', label='適用するみなし仕入率',
+             formula='人が選んだ方法' if inp.simplified_choice else '原則計算と75%特例のうち最も有利なもの（仮）', basis=B['simplified'], unit='rate')
     out = {}
     for r in RATES:
         c = COL[r]
@@ -432,7 +451,8 @@ def _simplified(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, find) -> di
 
 
 def _niwari(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, find) -> dict[str, int]:
-    rule = reg.find('niwari_special', inp.start)
+    # 適用期間（令和5年10月1日〜令和8年9月30日）の日を1日でも含む課税期間が対象（平成28年改正法附則第51条の2第1項）
+    rule = reg.find('niwari_special', inp.start) or reg.find('niwari_special', inp.end)
     if rule is None:
         find('SZ_NIWARI_PERIOD', 'critical', '2割特例を適用できない課税期間です',
              f'法人の2割特例は 2026年9月30日の属する課税期間までです（課税期間 {inp.start}〜{inp.end}）。', '原則課税又は簡易課税で計算してください。')

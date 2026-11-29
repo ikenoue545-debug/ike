@@ -1,6 +1,8 @@
 """消費税の計算の入力。仕訳を標準の税区分に読み替えた明細（TaxLine）と、会社の選択・届出の情報。"""
 from __future__ import annotations
 
+from typing import Optional
+
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
@@ -74,6 +76,7 @@ class ShohizeiInput:
     interim_local: int = 0  # 中間納付譲渡割額
     niwari: NiwariAnswers = field(default_factory=NiwariAnswers)
     simplified_base_period_sales: Yen = None  # 簡易課税：基準期間の課税売上高
+    simplified_choice: Optional[str] = None  # 簡易課税：人が選んだみなし仕入率の計算方法（候補の名前）。None なら最も有利な候補を仮に使い要確認
     confirmations: Confirmations = field(default_factory=Confirmations)
     # 帳簿の仮受消費税・仮払消費税（税抜経理の決算整理の候補に使う）
     book_output_tax: Yen = None

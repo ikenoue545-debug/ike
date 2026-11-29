@@ -216,7 +216,7 @@ def run(snap: LedgerSnapshot, settings: dict[str, Any], adopted: Optional[set[st
                           accounting=cs.get('accounting', 'exclusive'), sales_calc=cs.get('sales_calc', 'warimodoshi'),
                           purchase_calc=cs.get('purchase_calc', 'warimodoshi'), allocation=cs.get('allocation', ''), lines=tax_lines,
                           interim_national=cs.get('interim_national', 0), interim_local=cs.get('interim_local', 0),
-                          niwari=NiwariAnswers(**cs.get('niwari', {})), simplified_base_period_sales=cs.get('simplified_base_period_sales'),
+                          niwari=NiwariAnswers(**cs.get('niwari', {})), simplified_base_period_sales=cs.get('simplified_base_period_sales'), simplified_choice=cs.get('simplified_choice'),
                           confirmations=Confirmations(**cs.get('confirmations', {})),
                           book_output_tax=_tb_balance(snap, '仮受消費税', '仮受消費税等'), book_input_tax=_tb_balance(snap, '仮払消費税', '仮払消費税等'),
                           book_interim_paid=(cs.get('interim_national', 0) + cs.get('interim_local', 0)) if cs.get('interim_in_suspense', True) else 0)

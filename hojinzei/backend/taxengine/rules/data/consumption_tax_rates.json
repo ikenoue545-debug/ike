@@ -9,7 +9,7 @@
    "valid_from": "2019-10-01",
    "valid_to": null,
    "applies_to": "令和元年10月1日以後の課税資産の譲渡等",
-   "conditions": "標準税率7.8%（地方消費税込み10%）、軽減税率6.24%（同8%）。地方消費税は消費税額の22/78",
+   "conditions": "標準税率7.8%（地方消費税込み10%）、軽減税率6.24%（同8%）。地方消費税は消費税額の22/78。令和9年4月1日から2年間の飲食料品の税率引下げは未登録（その期間の軽減税率の取引はエンジンが重大エラーで止める）",
    "values": {
     "standard": "0.078",
     "reduced": "0.0624",
@@ -35,6 +35,12 @@
      "title": "課税仕入れに係る消費税額の計算",
      "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6391.htm",
      "provisions": "消費税法第30条、施行令第46条",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "飲食料品に係る2年間の消費税率引下げに関するQ&A（令和8年9月）",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf",
+     "provisions": "令和8年度改正（飲食料品の税率引下げ）",
      "checked": "2026-11-29"
     }
    ],

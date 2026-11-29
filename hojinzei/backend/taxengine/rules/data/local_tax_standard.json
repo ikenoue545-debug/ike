@@ -1,0 +1,130 @@
+{
+ "id": "local_tax_standard",
+ "title": "法人住民税・事業税・特別法人事業税の標準税率",
+ "basis": "fy_start",
+ "description": "自治体の超過税率は含まない（自治体ごとの税率表で確認する）。外形標準課税の対象外の普通法人・1つの都道府県・市町村だけに事務所がある法人。",
+ "versions": [
+  {
+   "version": "2019-10",
+   "valid_from": "2019-10-01",
+   "valid_to": null,
+   "applies_to": "令和元年10月1日以後に開始する事業年度",
+   "conditions": "道府県民税法人税割1.0%・市町村民税法人税割6.0%、事業税所得割（軽減税率）年400万円以下3.5%・800万円以下5.3%・超7.0%、特別法人事業税37%",
+   "values": {
+    "pref_corp_rate": "0.01",
+    "muni_corp_rate": "0.06",
+    "enterprise_brackets": [
+     [
+      4000000,
+      "0.035"
+     ],
+     [
+      8000000,
+      "0.053"
+     ],
+     [
+      null,
+      "0.07"
+     ]
+    ],
+    "special_enterprise_rate": "0.37",
+    "pref_kintowari": [
+     [
+      10000000,
+      20000
+     ],
+     [
+      100000000,
+      50000
+     ],
+     [
+      1000000000,
+      130000
+     ],
+     [
+      5000000000,
+      540000
+     ],
+     [
+      null,
+      800000
+     ]
+    ],
+    "muni_kintowari": [
+     [
+      10000000,
+      50000,
+      120000
+     ],
+     [
+      100000000,
+      130000,
+      150000
+     ],
+     [
+      1000000000,
+      160000,
+      400000
+     ],
+     [
+      5000000000,
+      410000,
+      1750000
+     ],
+     [
+      null,
+      410000,
+      3000000
+     ]
+    ],
+    "muni_employee_threshold": 50
+   },
+   "sources": [
+    {
+     "title": "地方税法（道府県民税の法人税割の標準税率）",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=325AC0000000226",
+     "provisions": "地方税法第51条第1項",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "地方税法（市町村民税の法人税割の標準税率）",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=325AC0000000226",
+     "provisions": "地方税法第314条の4第1項",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "地方税法（均等割の標準税率）",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=325AC0000000226",
+     "provisions": "地方税法第52条第1項、第312条第1項",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "地方税法（事業税の標準税率）",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=325AC0000000226",
+     "provisions": "地方税法第72条の24の7第1項",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "特別法人事業税及び特別法人事業譲与税に関する法律",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=431AC0000000004",
+     "provisions": "同法第7条・第9条",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "地方税法（端数計算：課税標準1,000円未満・税額100円未満の切捨て）",
+     "url": "https://elaws.e-gov.go.jp/document?lawid=325AC0000000226",
+     "provisions": "地方税法第20条の4の2",
+     "checked": "2026-11-29"
+    }
+   ],
+   "notes": [
+    "均等割は事務所等を有していた月数で按分（1月未満は1月。地方税法第52条第3項）",
+    "事業税の所得の区分（400万円・800万円）は事業年度の月数で按分（地方税法第72条の24の7第11項）"
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

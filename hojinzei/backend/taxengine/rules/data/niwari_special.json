@@ -1,0 +1,40 @@
+{
+ "id": "niwari_special",
+ "title": "2割特例（適格請求書発行事業者となる小規模事業者の税額控除の経過措置）",
+ "basis": "fy_start",
+ "description": "法人は 2023-10-01〜2026-09-30 の日の属する課税期間。控除対象仕入税額＝（売上税額−返還等）×80%。",
+ "versions": [
+  {
+   "version": "2023-10",
+   "valid_from": "2023-10-01",
+   "valid_to": "2026-09-30",
+   "applies_to": "法人（課税期間の初日で判定：2026-09-30 以前に開始する課税期間は、その日を含む）",
+   "conditions": "基準期間の課税売上高1,000万円以下等、インボイス登録がなければ免税事業者となる者",
+   "values": {
+    "ratio": "0.8",
+    "base_limit": 10000000
+   },
+   "sources": [
+    {
+     "title": "2割特例（インボイス発行事業者となる小規模事業者に対する負担軽減措置）",
+     "url": "https://www.nta.go.jp/publication/pamph/shohi/kaisei/202304/01.htm",
+     "provisions": "平成28年改正法附則第51条の2",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "令和8年度税制改正（2割特例の終了と3割特例は個人事業者のみ）",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm",
+     "provisions": "平成28年改正法附則第51条の2（令和8年度改正後）",
+     "checked": "2026-11-29"
+    }
+   ],
+   "notes": [
+    "課税期間の初日が 2023-10-01 前でも、2023-10-01 以後の期間を含む課税期間は対象になりうる（登録日以後の期間）。この版は初日で選ぶため、その場合は要確認として扱う"
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

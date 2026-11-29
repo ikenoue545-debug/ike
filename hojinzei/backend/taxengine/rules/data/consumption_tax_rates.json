@@ -1,0 +1,50 @@
+{
+ "id": "consumption_tax_rates",
+ "title": "消費税・地方消費税の税率",
+ "basis": "fy_end",
+ "description": "課税標準額に対する消費税額（消費税法第29条）と地方消費税（地方税法第72条の83）。",
+ "versions": [
+  {
+   "version": "2019-10",
+   "valid_from": "2019-10-01",
+   "valid_to": null,
+   "applies_to": "令和元年10月1日以後の課税資産の譲渡等",
+   "conditions": "標準税率7.8%（地方消費税込み10%）、軽減税率6.24%（同8%）。地方消費税は消費税額の22/78",
+   "values": {
+    "standard": "0.078",
+    "reduced": "0.0624",
+    "gross_standard": "110",
+    "gross_reduced": "108",
+    "local_ratio": "22/78",
+    "tsumiage_ratio": "78/100"
+   },
+   "sources": [
+    {
+     "title": "消費税の税率",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6303.htm",
+     "provisions": "消費税法第29条、地方税法第72条の83",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "課税標準額に対する消費税額の計算",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6383.htm",
+     "provisions": "消費税法第45条、施行令第62条（積上げ計算）",
+     "checked": "2026-11-29"
+    },
+    {
+     "title": "課税仕入れに係る消費税額の計算",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6391.htm",
+     "provisions": "消費税法第30条、施行令第46条",
+     "checked": "2026-11-29"
+    }
+   ],
+   "notes": [
+    "端数：課税標準額は1,000円未満切捨て（国税通則法第118条）、差引税額・地方消費税の納税額は100円未満切捨て（同第119条）"
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

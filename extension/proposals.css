@@ -1,44 +1,50 @@
-/* 登録案の画面：明るい配色。文字は日本語の書体を先に（中国語の字形にならないように） */
-:root{--bg:#f6f8fb;--panel:#ffffff;--line:#dbe3ee;--ink:#1f2a37;--muted:#5b6778;--accent:#0f6fd1;--accent2:#0a8f6a;--red:#c62f3f;--amber:#a36100;--soft:#eef4fb}
-*{box-sizing:border-box}
-html{font-family:"Yu Gothic UI","Yu Gothic","游ゴシック","Meiryo","メイリオ","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
-body{margin:0;font:14px/1.6 inherit;font-family:inherit;color:var(--ink);background:var(--bg);min-height:100vh}
+/* 登録案の画面。色・文字・余白は ds.css（デザインシステム）の値だけを使う。ここは画面に固有の並びと、古い部品名を ds の見た目に合わせる対応だけ */
 .bg{display:none}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;gap:16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.brand{display:flex;gap:10px;align-items:center}.brand b{font-size:17px}.brand small{display:block;color:var(--muted);font-size:12px}
-.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3b8ef0,#20b486);display:grid;place-items:center}
+header{display:flex;justify-content:space-between;align-items:center;padding:var(--ds-3) var(--ds-6);gap:var(--ds-4);background:var(--ds-surface);border-bottom:1px solid var(--ds-border);position:sticky;top:0;z-index:5}
+.brand{display:flex;gap:10px;align-items:center}.brand b{font-size:var(--ds-fs-lg)}.brand small{display:block;color:var(--ds-ink-3);font-size:var(--ds-fs-xs)}
+.logo{width:30px;height:30px;border-radius:var(--ds-r);background:linear-gradient(135deg,#3b8ef0,#20b486);display:grid;place-items:center}
 .logo i{width:12px;height:12px;border:2px solid #fff;border-radius:3px;transform:rotate(45deg)}
-.safe{border:1px solid #9fd8c4;background:#e9f8f2;color:var(--accent2);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
-main{padding:16px 24px 48px;max-width:1500px;margin:0 auto}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.card .card{background:var(--soft);box-shadow:none}
-h1{font-size:17px;margin:0 0 8px}p{margin:0 0 8px;color:var(--muted)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
-button,.btn{font:inherit;font-size:13px;border-radius:8px;padding:6px 12px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
-button:hover{border-color:#a9bbd3;background:#f8fbff}
-.btn{border:0;background:var(--accent);color:#fff;font-weight:700}.btn:hover{background:#0b5cb0}
+.safe{border:1px solid #b2e0cc;background:var(--ds-success-soft);color:var(--ds-success);border-radius:var(--ds-r-pill);padding:4px 12px;font-size:var(--ds-fs-xs);font-weight:700}
+main{padding:var(--ds-5) var(--ds-6) 64px;max-width:1440px;margin:0 auto}
+html{scroll-padding-top:120px}
+
+/* 古い部品名 → ds の見た目 */
+.card{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-r-lg);padding:var(--ds-5);margin-bottom:var(--ds-4);box-shadow:var(--ds-shadow)}
+.card .card{background:var(--ds-surface-2);box-shadow:none;padding:var(--ds-4)}
+.card.test{border-color:#f0d29f;background:var(--ds-warn-soft)}
+h1{font-size:var(--ds-fs-lg);margin:0 0 var(--ds-2)}p{margin:0 0 var(--ds-2);color:var(--ds-ink-2)}
+.row{display:flex;gap:var(--ds-2);align-items:center;flex-wrap:wrap;margin:var(--ds-2) 0}
+button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:var(--ds-fs-sm);font-weight:600;padding:7px 13px;border-radius:var(--ds-r);border:1px solid var(--ds-border-strong);background:var(--ds-surface);color:var(--ds-ink);cursor:pointer}
+button:hover{background:var(--ds-surface-2)}
 button:disabled{opacity:.45;cursor:default}
-input,select{font:inherit;font-size:13px;background:#fff;color:var(--ink);border:1px solid #c7d3e3;border-radius:6px;padding:4px 6px}
+.btn{background:var(--ds-surface);border-color:var(--ds-primary);color:var(--ds-primary)}   /* 主ボタンはヒーローの1つだけ。ほかの「強い」ボタンは枠付きの青 */
+.btn:hover{background:var(--ds-primary-soft)}
+input,select{font:inherit;font-size:var(--ds-fs-sm);background:#fff;color:var(--ds-ink);border:1px solid var(--ds-border-strong);border-radius:var(--ds-r-sm);padding:6px 8px}
 input[type=file]{border:0;padding:0}
-select{max-width:190px}
-.err{color:var(--red);white-space:pre-wrap;margin-top:6px}
-.stats{display:flex;gap:22px;flex-wrap:wrap;margin:8px 0}.stats b{font-size:20px;display:block}.stats span{color:var(--muted);font-size:12px}
-table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-th,td{padding:8px 10px;border-bottom:1px solid #edf1f6;vertical-align:top;text-align:left}
-th{font-size:12px;color:var(--muted);font-weight:600;background:#f1f5fa;position:sticky;top:58px}
+select{max-width:200px}
+.err{background:var(--ds-danger-soft);border:1px solid #f0bcc2;color:#a02633;border-radius:var(--ds-r);padding:var(--ds-2) var(--ds-3);white-space:pre-wrap;margin-top:var(--ds-2);font-size:var(--ds-fs-sm)}
+.muted{color:var(--ds-ink-3)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:var(--ds-3);margin:var(--ds-3) 0}
+.stats>div{background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-r);padding:var(--ds-3)}
+.stats b{font-size:var(--ds-fs-xl);display:block;font-variant-numeric:tabular-nums;line-height:1.2}.stats span{color:var(--ds-ink-3);font-size:var(--ds-fs-xs)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-r-lg);overflow:hidden;box-shadow:var(--ds-shadow)}
+th,td{padding:10px 12px;border-bottom:1px solid #edf1f6;vertical-align:top;text-align:left}
+th{font-size:var(--ds-fs-xs);color:var(--ds-ink-3);font-weight:600;background:var(--ds-surface-2)}
 tr:hover td{background:#fbfdff}
 td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.lv{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap}
-.lv.high{background:#e3f6ee;color:#0a7a5a}.lv.mid{background:#e6f0fc;color:#0f5fb5}
-.lv.low{background:#fff3df;color:#94590a}.lv.human{background:#fde8ea;color:#b02a39}.lv.tatekae{background:#efe9fb;color:#5b3fb0}
-.st{font-size:12px;white-space:nowrap}.st.checked{color:var(--accent2);font-weight:700}.st.hold{color:var(--amber)}
-.why{color:var(--muted);font-size:12px;max-width:340px;padding-left:18px;margin:0}.why li{margin:0 0 2px}
+.lv{display:inline-block;border-radius:var(--ds-r-pill);padding:2px 10px;font-size:var(--ds-fs-xs);font-weight:700;white-space:nowrap}
+.lv.high{background:var(--ds-success-soft);color:var(--ds-success)}.lv.mid{background:var(--ds-primary-soft);color:var(--ds-primary)}
+.lv.low{background:var(--ds-warn-soft);color:var(--ds-warn)}.lv.human{background:var(--ds-danger-soft);color:var(--ds-danger)}.lv.tatekae{background:var(--ds-violet-soft);color:var(--ds-violet)}
+.st{font-size:var(--ds-fs-xs);white-space:nowrap}.st.checked{color:var(--ds-success);font-weight:700}.st.hold{color:var(--ds-warn)}
+.why{color:var(--ds-ink-3);font-size:var(--ds-fs-xs);max-width:340px;padding-left:18px;margin:0}.why li{margin:0 0 2px}
 .edited{outline:2px solid #f0b44c}
-tr.checked td{background:#f2fbf7}
-.desc{font-family:"BIZ UDGothic","MS Gothic",Consolas,monospace;font-size:13px;word-break:break-all;max-width:260px}
-.muted{color:var(--muted)}
-.verify{display:block;margin-top:6px;font-size:12px;color:#5b3fb0;font-weight:600}.evbox{margin-top:6px}.thumb{max-width:150px;max-height:120px;border-radius:6px;border:1px solid var(--line);display:block;margin-bottom:4px;background:#fff}
-/* 開発用テスト事業所で試す */
-.card.test{border-color:#f0cf96;background:#fffaf0}
-html{scroll-padding-top:120px}   /* 上に固定した見出し・表の見出しの下に隠れないように */
-th{position:static}   /* 表の見出しを固定すると、上の固定見出しと重なって明細の行を隠すため、固定しない */
+tr.checked td{background:#f3fbf7}
+.desc{font-family:var(--ds-mono);font-size:var(--ds-fs-sm);word-break:break-all;max-width:260px}
+.verify{display:block;margin-top:6px;font-size:var(--ds-fs-xs);color:var(--ds-violet);font-weight:700}
+.evbox{margin-top:6px}.thumb{max-width:150px;max-height:120px;border-radius:var(--ds-r-sm);border:1px solid var(--ds-border);display:block;margin-bottom:4px;background:#fff}
+/* 表：日付は折り返さない、案は「項目名｜選ぶ欄」の2列 */
+#list td:first-child{white-space:nowrap}
+.fld{display:grid;grid-template-columns:64px minmax(140px,1fr);gap:6px;align-items:center;margin-bottom:4px}
+.fld select{max-width:none;width:100%}
+#list td:last-child .row{margin-top:6px}
+.tablewrap{overflow-x:auto;border-radius:var(--ds-r-lg)}#list{min-width:980px}

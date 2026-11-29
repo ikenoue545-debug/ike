@@ -8,24 +8,25 @@ const $=s=>document.querySelector(s);
 const E=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return e;};
 const get=async(k,d)=>(await chrome.storage.local.get(k))[k]??d;
 const yen=v=>Number(v).toLocaleString('ja-JP')+'円';
-let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null;
+let heroRunning=false;
+let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null,company=null,drivePath=null,heroBusy='',heroMsg=null;
 // 証憑（v4.6 段階3・試作）：読み込んだファイルはこの画面のメモリにだけ置く（保存しない）。印（SHA-256）→ {name,mime,bytes,url,facts}
 const EC=globalThis.ReviewEvidenceCore,PC=globalThis.ReviewProposalCore,ev={files:new Map(),unmatched:[],busy:'',err:'',drive:null,skippedNames:[]};
 const BRIDGE='http://127.0.0.1:47615';
 
 async function load(){
  // 読み終えるまで set・M・rows を書き換えない（読み込みの途中で描き直しが走っても、ちぐはぐな組み合わせを見せない）
- let s=await get('proposalSet',null);const who=await get('reviewer','');
+ let s=await get('proposalSet',null);const who=await get('reviewer','');company=await get('apiCompany',null);
  if(s&&!(Date.parse(s.at)>=Date.now()-7*864e5)){await chrome.storage.local.remove(['proposalSet','proposalJob']);s=null;}   // 7日たった取得結果は使わない（本体も消す）
  if(!s){set=null;rows=[];M=null;reviewer=who;return;}
  const m=PM.masterLists(s.masters),r=PM.build(s.proposals,s.masters,s.masters.walletables),st=(await get('settleSettings',{}))[s.company.id]||null;
  const all=await get('proposalEdits',{}),sk=PM.restore(r,all[s.company.id],m);
- set=s;M=m;rows=r;settle=st;skipped=sk;reviewer=who;
+ set=s;M=m;rows=r;settle=st;skipped=sk;reviewer=who;drivePath=(await get('drivePaths',{}))[s.company.id]??null;
 }
 async function persist(){
  const all=await get('proposalEdits',{});all[set.company.id]=PM.saved(rows);await chrome.storage.local.set({proposalEdits:all});
 }
-const errBox=t=>t?E('div',{className:'err',id:'err'},t):null;
+const errBox=t=>t?E('div',{className:'err',id:'err',role:'alert'},t):null;
 
 function viewStart(v,job){
  const id=E('input',{id:'confirmId',placeholder:'事業所ID',size:10});
@@ -86,6 +87,7 @@ async function driveOpen(path){
 }
 async function readDriveFolder(){
  const d=ev.drive;if(!d?.files.length)return;
+ if(set){const all=await get('drivePaths',{});all[set.company.id]=d.path;await chrome.storage.local.set({drivePaths:all});drivePath=d.path;}
  ev.err='';ev.skippedNames=[];ev.busy='ドライブから取り出しています';render();
  try{
   const list=d.files.slice(0,200);if(d.files.length>200)ev.skippedNames.push(`このフォルダは${d.files.length}件あるため、はじめの200件だけ読みました`);
@@ -161,7 +163,7 @@ function rowEl(r){
   r.kind==='B'?E('td',{className:'num'},'出 ',E('input',{value:r.amount??'',size:9,inputMode:'numeric',placeholder:'金額',onchange:async e=>{try{PM.setBValue(r,'amount',e.target.value);flash='';}catch(x){flash=x.message;}await persist();render();}}),' 円')
    :E('td',{className:'num'},(r.side==='income'?'入 ':'出 ')+yen(r.amount)),
   E('td',{},E('span',{className:'lv '+r.level,textContent:PM.LEVEL[r.level]})),
-  E('td',{},...fields.map(f=>E('div',{},E('span',{className:'muted',textContent:PM.LABEL[f]+' '}),selectFor(r,f)))),
+  E('td',{},...fields.map(f=>E('div',{className:'fld'},E('span',{className:'muted',textContent:PM.LABEL[f]}),selectFor(r,f)))),
   E('td',{},why,evidenceCell(r),r.kind==='B'?E('label',{className:'verify'},E('input',{type:'checkbox',checked:!!r.verified,onchange:async e=>{PM.setBVerified(r,e.target.checked);await persist();render();}}),' 証憑の画像を見て、日付・金額・取引先を確かめた'):null),
   E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')+(wst&&registered().has(r.id)?'・freee に登録済み':'')}),
    E('div',{className:'row'},r.status!=='checked'?act('確認','checked'):null,r.status!=='hold'?act('保留','hold'):null,r.status!=='open'?act('戻す','open'):null)));
@@ -171,24 +173,30 @@ function viewList(v,job){
  const s=PM.summary(rows),bulk=PM.bulkCheckable(rows,M).length;
  const who=E('input',{id:'reviewer',value:reviewer,placeholder:'確認する人の名前',size:14,onchange:async e=>{reviewer=e.target.value.trim().slice(0,40);await chrome.storage.local.set({reviewer});}});
  const sel=(key,opts)=>{const e=E('select',{},...opts.map(([v,t])=>E('option',{value:v,textContent:t})));e.value=filter[key];e.onchange=()=>{filter[key]=e.value;render();};return e;};
- v.append(E('div',{className:'card'},
-  E('h1',{},`${set.company.name}（事業所ID ${set.company.id}）`),
+ const list=rows.filter(r=>(filter.level==='all'||r.level===filter.level)&&(filter.status==='all'||r.status===filter.status));
+ v.append(E('div',{className:'ds-section-title',textContent:'明細と登録案'}));
+ v.append(E('div',{className:'ds-row'},
+  sel('status',[['all','状態：すべて'],['open','未確認'],['checked','確認済み'],['hold','保留']]),
+  sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める'],['tatekae','立替']]),
+  E('span',{className:'ds-muted',textContent:`${list.length}件を表示（全 ${rows.length}件）`}),
+  E('span',{style:'flex:1'}),who,
+  E('button',{className:'btn',id:'bulk',textContent:`「高」で修正していない ${bulk}件をまとめて確認`,disabled:!bulk,onclick:async()=>{PM.bulkCheck(rows,M,reviewer||null);await persist();render();}})));
+ if(flash)v.append(errBox(flash));
+ v.append(E('div',{className:'tablewrap'},E('table',{id:'list'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（修正できます）','理由・証憑','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl)))));
+ if(!list.length)v.append(E('p',{className:'muted',textContent:'条件に合う明細はありません'}));
+ v.append(E('div',{className:'ds-section-title',textContent:'内訳と道具'}));
+ v.append(E('details',{className:'ds-fold',open:false},E('summary',{},'内訳・まとめての操作・CSV',E('small',{textContent:`未処理 ${s.total}件・確認済み ${s.byStatus.checked}件・合計 ${yen(s.checkedAmount)}`})),E('div',{className:'ds-fold__body'},
   E('p',{},`明細 ${set.from} 〜 ${set.to}・作成 ${new Date(set.at).toLocaleString('ja-JP')}・API ${set.calls}回・過去の明細と取引の突き合わせ ${set.link.linked}/${set.link.txns}件（一意でない ${set.link.ambiguous}件は学習に使っていません）`),
-  E('div',{className:'stats'},...[['未処理の明細',s.total],['高',s.byLevel.high],['中',s.byLevel.mid],['低',s.byLevel.low],['人が決める',s.byLevel.human],['修正した',s.edited],['確認済み',s.byStatus.checked],['確認済みの合計',yen(s.checkedAmount)]].map(([k,n])=>E('div',{},E('b',{textContent:String(n)}),E('span',{textContent:k})))),
+  E('div',{className:'stats'},...[['未処理の明細',s.total],['高',s.byLevel.high],['中',s.byLevel.mid],['低',s.byLevel.low],['人が決める',s.byLevel.human],['立替',s.byLevel.tatekae||0],['修正した',s.edited],['確認済み',s.byStatus.checked]].map(([k,n])=>E('div',{},E('b',{textContent:String(n)}),E('span',{textContent:k})))),
   skipped?E('p',{className:'err',textContent:`前に保存した修正のうち ${skipped}件は、明細が変わったかマスタにないため当てませんでした`}):null,
-  E('div',{className:'row'},who,
-   E('button',{className:'btn',id:'bulk',textContent:`「高」で修正していない ${bulk}件をまとめて確認`,disabled:!bulk,onclick:async()=>{PM.bulkCheck(rows,M,reviewer||null);await persist();render();}}),
+  E('div',{className:'row'},
    E('button',{id:'csv',textContent:'CSVで保存',onclick:async()=>{const url=URL.createObjectURL(new Blob([PM.toCSV(rows,M)],{type:'text/csv'}));try{await chrome.downloads.download({url,filename:`登録案_${set.company.id}_${set.to}.csv`,saveAs:true});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}}),
    E('button',{id:'remake',textContent:'freee からもう一度読む',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
    E('button',{id:'drop',textContent:'取得結果を消す',title:'この PC に置いた明細の写しを消します（修正と確認の記録は残ります）',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
-   sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める']]),
-   sel('status',[['all','状態：すべて'],['open','未確認'],['checked','確認済み'],['hold','保留']])),
-  E('p',{className:'muted',textContent:'「低」「人が決める」「立替」はまとめて確認できません。1件ずつ見てください。確認済みにした行は、下の「freee に登録する」で登録できます。'}),
-  job?.state==='running'?E('p',{},`読み取り中：${job.step}`):null,errBox(flash)));
- const list=rows.filter(r=>(filter.level==='all'||r.level===filter.level)&&(filter.status==='all'||r.status===filter.status));
+  ),
+  E('p',{className:'muted',textContent:'「低」「人が決める」「立替」はまとめて確認できません。1件ずつ見てください。'}),
+  job?.state==='running'?E('p',{},`読み取り中：${job.step}`):null)));
  viewEvidence(v);
- v.append(E('table',{id:'list'},E('thead',{},E('tr',{},...['日付・口座','摘要','金額','確度','案（修正できます）','理由','状態'].map(t=>E('th',{textContent:t})))),E('tbody',{},...list.map(rowEl))));
- if(!list.length)v.append(E('p',{className:'muted',textContent:'条件に合う明細はありません'}));
  viewWrite(v);
 }
 
@@ -216,18 +224,7 @@ function viewWrite(v){
   wst.hasToken?E('div',{className:'row'},E('span',{className:'st checked',textContent:`書き込み用のトークン：入っています（事業所ID ${wst.tokenCompany}。ブラウザを閉じると消えます）`}),E('button',{id:'wForget',textContent:'トークンを消す',onclick:async()=>{await chrome.runtime.sendMessage({type:'write/forget'});await loadWrite();render();}}))
    :E('div',{className:'row'},tok,E('button',{id:'wSetToken',textContent:'トークンを入れる',onclick:async()=>{const r=await chrome.runtime.sendMessage({type:'write/setToken',token:tok.value,confirmId:cid.value});tok.value='';wflash=r?.ok?'':r?.reason;await loadWrite();render();}})),
   E('div',{className:'row'},cid,
-   E('button',{className:'btn',id:'wRegister',disabled:!ready.length||!wst.hasToken||wst.busy,textContent:`確認済みの ${ready.length}件（${yen(total)}）を登録する`,onclick:async e=>{
-    if(!confirm(`${set.company.name}（事業所ID ${set.company.id}）に、${ready.length}件・合計${yen(total)}の取引を登録します。よろしいですか？`))return;
-    e.target.disabled=true;wflash='登録しています…';render();
-    // 証憑のファイルは大きくなりうるので、証憑付きは5件ずつに分けて送る（1回の受け渡しを小さくする）
-    const plain=ready.filter(x=>!x.evidence),withFile=ready.filter(x=>x.evidence),groups=[...(plain.length?[plain]:[])];
-    for(let i=0;i<withFile.length;i+=5)groups.push(withFile.slice(i,i+5));
-    const msgs=[];
-    for(const g of groups){
-     const files={};for(const x of g)if(x.evidence){const f=ev.files.get(x.evidence.hash);files[x.id]={name:f.name,mime:f.mime,b64:await b64(f.bytes)};}
-     const r=await chrome.runtime.sendMessage({type:'write/register',confirmId:cid.value,txnIds:g.map(x=>x.id),files});if(!r?.ok)msgs.push(r?.reason);
-    }
-    wflash=msgs.filter(Boolean).join('／');await loadWrite();render();}})),
+   E('button',{className:'btn',id:'wRegister',disabled:!ready.length||!wst.hasToken||wst.busy,textContent:`確認済みの ${ready.length}件（${yen(total)}）を登録する`,onclick:async e=>{e.target.disabled=true;await registerReady(cid.value);}})),
   needFile.length?E('p',{className:'err',textContent:`証憑のファイルをもう一度読み込むと送れる明細が ${needFile.length}件あります（ファイルはこの画面を閉じると消えるため）`}):null,
   settleCard(),
   errBox(wflash),
@@ -239,12 +236,79 @@ function viewWrite(v){
     E('ul',{className:'why'},...e.results.filter(r=>r.state!=='done').map(r=>E('li',{textContent:`明細 ${r.txnId}：${S[r.state]||r.state} ${r.reason||''}`})),...(e.undone||[]).filter(x=>x.state!=='undone').map(x=>E('li',{textContent:`取り消し 明細 ${x.txnId}：${S[x.state]||x.state} ${x.reason||''}`}))));
   })));
 }
+function readyRows(){
+ const reg=registered();return rows.filter(r=>r.status==='checked'&&!reg.has(r.id)&&!PM.cannotCheck(r,M)&&(!r.evidence||ev.files.has(r.evidence.hash)));
+}
+/** 確認済みを登録する（「登録する」ボタンとヒーローの共通）。confirmId は人が確かめた事業所ID */
+async function registerReady(confirmId){
+ const ready=readyRows(),total=ready.reduce((s,r)=>s+r.amount,0);if(!ready.length)return;
+ if(!confirm(`${set.company.name}（事業所ID ${set.company.id}）に、${ready.length}件・合計${yen(total)}の取引を登録します。よろしいですか？`)){render();return;}
+ wflash='登録しています…';heroBusy='freee に登録しています';render();
+ try{
+ // 証憑のファイルは大きくなりうるので、証憑付きは5件ずつに分けて送る（1回の受け渡しを小さくする）
+ const plain=ready.filter(x=>!x.evidence),withFile=ready.filter(x=>x.evidence),groups=[...(plain.length?[plain]:[])];
+ for(let i=0;i<withFile.length;i+=5)groups.push(withFile.slice(i,i+5));
+ const msgs=[];
+ for(const g of groups){
+  const files={};for(const x of g)if(x.evidence){const f=ev.files.get(x.evidence.hash);files[x.id]={name:f.name,mime:f.mime,b64:await b64(f.bytes)};}
+  const r=await chrome.runtime.sendMessage({type:'write/register',confirmId,txnIds:g.map(x=>x.id),files});if(!r?.ok)msgs.push(r?.reason);
+ }
+ wflash=msgs.filter(Boolean).join('／');
+ }catch(e){wflash='登録の途中で止まりました：'+e.message+'（登録の記録を見て、freee の画面で確かめてください）';}
+ finally{heroBusy='';await loadWrite().catch(()=>{});render();}
+}
+
+/* ---------- ヒーロー：「次にやること」を1つだけ出し、ボタン1つで進める（最終のねらいは、ボタン一つで記帳が終わること） ----------
+   つなぐ → freee から読む → 証憑を読む → 確認する → 登録する。人が決めるところ（事業所の確かめ・「低」「人が決める」「立替」の確認・登録の最後の確認）は、人に返す */
+const STEPS=['つなぐ','明細を読む','証憑を読む','確認する','登録する'];
+function nextStep(job){
+ const reg=wst&&set?registered():new Set();
+ if(!set){
+  if(job?.state==='running')return {i:1,title:'freee から明細を読んでいます',lead:`${job.step}（API ${job.calls}回）`,busy:true};
+  if(!company)return {i:0,title:'まず freee につなぎます',lead:'下の「開発用テスト事業所で試す」にトークンを貼ってつなぐか、ポップアップで freee にログインしてください。',label:'つなぐ欄へ',run:()=>document.getElementById('testConnect')?.scrollIntoView({behavior:'smooth'})};
+  return {i:1,title:`「${company.name}」の記帳を始めます`,lead:'未処理の明細と過去24か月の取引・マスタを freee から読み（読み取りだけ）、明細ごとに科目・税区分・取引先の案を作ります。',label:'明細を読んで案を作る',
+   run:async()=>{if(!confirm(`「${company.name}」（事業所ID ${company.id}）の明細を読みます。よろしいですか？`))return;const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(company.id)});heroMsg=r?.ok?null:{t:'err',m:r?.reason||'始められませんでした'};render();}};
+ }
+ if(heroBusy)return {i:2,title:heroBusy,lead:ev.busy||'',busy:true};
+ if(drivePath!==null&&!ev.files.size&&!ev.skipDrive)return {i:2,title:'証憑を読みます',lead:`Google ドライブのフォルダ「${drivePath||'（いちばん上）'}」の領収書・請求書を、この PC の Claude が読み、合う明細に付けます。明細に合わないものは立替経費の行になります。`,
+  label:'ドライブの証憑を読む',run:async()=>{heroBusy='証憑を読んでいます';render();await driveOpen(drivePath);if(ev.drive)await readDriveFolder();if(ev.err)throw Error(ev.err);},alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
+ const bulk=PM.bulkCheckable(rows,M).filter(r=>!reg.has(r.id));
+ if(bulk.length)return {i:3,title:`確度「高」の ${bulk.length}件をまとめて確認できます`,lead:'過去に同じ摘要で毎回同じ登録をしている明細です。まとめて確認済みにします（あとで1件ずつ戻せます）。',label:`「高」${bulk.length}件をまとめて確認`,
+  run:async()=>{for(const r of bulk)PM.setStatus(r,'checked',M,reviewer||null);await persist();}};
+ const open=rows.filter(r=>r.status==='open'&&!reg.has(r.id));
+ if(open.length)return {i:3,title:`人が決める明細が ${open.length}件あります`,lead:'「中」「低」「人が決める」「立替」は1件ずつ見て、科目・税区分を選んで「確認」を押してください。',label:`${open.length}件を確認する`,
+  run:()=>{filter={level:'all',status:'open'};render();setTimeout(()=>document.getElementById('list')?.scrollIntoView({behavior:'smooth'}),0);}};
+ const ready=readyRows();
+ if(ready.length&&wst&&!wst.hasToken)return {i:4,title:`確認済みの ${ready.length}件を登録できます`,lead:'freee に書き込むためのトークンを入れてください（開発用テスト事業所のみ）。',label:'トークンを入れる欄へ',run:()=>document.getElementById('write')?.scrollIntoView({behavior:'smooth'})};
+ if(ready.length&&wst)return {i:4,title:`確認済みの ${ready.length}件（${yen(ready.reduce((s,r)=>s+r.amount,0))}）を freee に登録します`,lead:'送る直前に明細を読み直し、変わっていれば送りません。登録したものは、あとで取り消せます。',label:`${ready.length}件を freee に登録`,run:()=>registerReady(String(set.company.id))};
+ const need=rows.filter(r=>r.status==='checked'&&r.evidence&&!ev.files.has(r.evidence.hash)&&!reg.has(r.id));
+ if(need.length)return {i:4,title:`証憑をもう一度読むと登録できる明細が ${need.length}件あります`,lead:'証憑のファイルは画面を閉じると消えるため、もう一度読み込んでください。',label:'証憑を読み込む欄へ',run:()=>document.getElementById('evidence')?.scrollIntoView({behavior:'smooth'})};
+ const unsure=(wst?.log||[]).filter(e=>e.company.id===set.company.id).flatMap(e=>e.results.filter(r=>['unknown','sending'].includes(r.state)&&!(e.undone||[]).some(u=>u.txnId===r.txnId&&u.state==='undone')));
+ if(unsure.length)return {i:4,title:`結果を確かめる必要がある登録が ${unsure.length}件あります`,lead:'通信が切れるなどして、freee に登録できたか分からないものです。もう一度は送りません。freee の画面で管理番号（v46-…）の取引を確かめてください。',label:'登録の記録を見る',run:()=>document.getElementById('write')?.scrollIntoView({behavior:'smooth'})};
+ if(!wst&&rows.some(r=>r.status==='checked'))return {i:4,title:'登録の状態を読めませんでした',lead:'画面を開き直してください。',label:'もう一度読む',run:async()=>{await loadWrite();}};
+ const hold=rows.filter(r=>r.status==='hold').length;
+ return {i:5,done:true,title:'この事業所の記帳は終わりました',lead:hold?`保留にした明細が ${hold}件あります。`:'未処理の明細はすべて確認・登録しました。'};
+}
+function viewHero(v,job){
+ const n=nextStep(job);
+ const noDrive=set&&drivePath===null&&!ev.files.size;
+ v.append(E('ol',{className:'ds-steps'},...STEPS.map((t,i)=>E('li',{className:i===2&&noDrive&&n.i>2?'is-skip':i<n.i||n.done?'is-done':i===n.i?'is-now':'','data-n':String(i+1),textContent:i===2&&noDrive&&n.i>2?t+'（設定なし）':t}))));
+ v.append(E('section',{className:'ds-hero'+(n.done?' ds-hero--done':''),id:'hero',role:'status','aria-live':'polite'},
+  (set||company)?E('div',{className:'ds-hero__company',textContent:`${(set?.company||company).name}（事業所ID ${(set?.company||company).id}）`}):null,
+  E('div',{className:'ds-hero__title',textContent:n.title}),
+  n.lead?E('p',{className:'ds-hero__lead',textContent:n.lead}):null,
+  n.busy?E('div',{className:'ds-progress'},E('i')):null,
+  n.label?E('button',{className:'ds-btn ds-btn--primary ds-btn--lg',id:'heroGo',textContent:n.label,onclick:async e=>{if(heroRunning)return;heroRunning=true;e.target.disabled=true;heroMsg=null;try{await n.run();}catch(x){heroMsg={t:'err',m:x.message};}finally{heroRunning=false;heroBusy='';render();}}}):null,
+  n.alt?E('div',{className:'ds-hero__sub'},E('button',{className:'ds-btn ds-btn--ghost',textContent:n.alt.label,disabled:heroRunning,onclick:n.alt.run})):null,
+  heroMsg?E('div',{className:'ds-alert ds-alert--'+heroMsg.t,textContent:heroMsg.m}):null));
+}
 async function loadWrite(){wst=await chrome.runtime.sendMessage({type:'write/status'});if(!wst?.ok)wst=null;}
 
 async function render(){
  const v=$('#view'),job=await get('proposalJob',null),y=window.scrollY;v.replaceChildren();
+ viewHero(v,job);
  if(!set){viewStart(v,job);viewTestConnect(v);}else viewList(v,job);
  window.scrollTo(0,y);
 }
-chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet){await load();render();}else if(ch.proposalJob)render();});
+chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local')return;if(ch.proposalSet||ch.apiCompany){await load();render();}else if(ch.proposalJob)render();});
 load().then(loadWrite).then(render);

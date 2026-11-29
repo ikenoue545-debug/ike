@@ -1,0 +1,46 @@
+{
+ "id": "filing_deadlines",
+ "title": "申告・届出・納付の期限と、休日の繰り延べ（事務所ボード用）",
+ "basis": "fy_end",
+ "description": "確定申告・中間申告・法定調書・給与支払報告書・源泉所得税の期限と、期限が休日に当たるときの繰り延べ。祝日は内閣府「国民の祝日」の表（春分・秋分は官報で公表された年だけを確定とする）。",
+ "versions": [
+  {
+   "version": "2026-11",
+   "valid_from": "2021-04-01",
+   "valid_to": null,
+   "applies_to": "内国法人（普通法人）",
+   "conditions": "申告期限の延長の特例・消費税の申告期限の延長の届出の有無は顧問先の登録簿で指定する",
+   "values": {
+    "final_months": 2,
+    "consumption_extension_months": 1,
+    "interim_corporate_threshold": 100000,
+    "interim_consumption_bands": [[480000, 1], [4000000, 3], [48000000, 11]],
+    "year_end_filing": "01-31",
+    "withholding_monthly_day": 10,
+    "withholding_special_day": 20,
+    "new_year_closed": ["12-29", "12-30", "12-31", "01-01", "01-02", "01-03"],
+    "equinox": {"2025": ["03-20", "09-23"], "2026": ["03-20", "09-23"], "2027": ["03-21", "09-23"]},
+    "equinox_estimated": {"2028": ["03-20", "09-22"], "2029": ["03-20", "09-23"]}
+   },
+   "sources": [
+    {"title": "法人税法", "url": "https://laws.e-gov.go.jp/law/340AC0000000034", "provisions": "第71条（中間申告）・第74条（確定申告）・第75条の2（申告期限の延長の特例）", "checked": "2026-11-29"},
+    {"title": "消費税法", "url": "https://laws.e-gov.go.jp/law/363AC0000000108", "provisions": "第42条（中間申告）・第45条（確定申告）・第45条の2（法人の確定申告書の提出期限の特例）", "checked": "2026-11-29"},
+    {"title": "国税通則法・同施行令", "url": "https://laws.e-gov.go.jp/law/337AC0000000066", "provisions": "第10条第2項（期限の特例）、施行令第2条第2項", "checked": "2026-11-29"},
+    {"title": "所得税法", "url": "https://laws.e-gov.go.jp/law/340AC0000000033", "provisions": "第183条・第216条（源泉所得税の納期限と納期の特例）、第226条（源泉徴収票の提出）", "checked": "2026-11-29"},
+    {"title": "地方税法", "url": "https://laws.e-gov.go.jp/law/325AC0000000226", "provisions": "第20条の5第2項（期限の特例）、第317条の6（給与支払報告書）", "checked": "2026-11-29"},
+    {"title": "国民の祝日について（内閣府）", "url": "https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html", "provisions": "国民の祝日に関する法律第2条・第3条", "checked": "2026-11-29"}
+   ],
+   "notes": [
+    "期限の延長月数（法人税）は、会計監査人の監査などで2か月以上になることがある。登録簿の corporate_extension_months で指定する",
+    "消費税の延長は、法人税の申告期限の延長の特例を受けていて、消費税の申告期限の延長の届出を出している法人だけ（令和3年3月31日以後に終了する事業年度から）",
+    "消費税の中間申告の回数は、直前の課税期間の確定消費税額（国税）を年税額に換算した額で決まる。48万円以下でも任意の中間申告（6月中間）を届け出ている場合がある",
+    "毎月の中間申告（11回）の最初の1か月分は、2か月目の分と同じ期限（消費税法第42条第1項かっこ書）",
+    "春分・秋分の日は前年2月の官報で公表される。equinox_estimated の年は推定のため、その年の期限は要確認"
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

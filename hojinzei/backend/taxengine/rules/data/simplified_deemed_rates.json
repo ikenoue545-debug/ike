@@ -1,0 +1,38 @@
+{
+ "id": "simplified_deemed_rates",
+ "title": "簡易課税のみなし仕入率",
+ "basis": "fy_start",
+ "description": "消費税法第37条、施行令第57条。",
+ "versions": [
+  {
+   "version": "2019-10",
+   "valid_from": "2019-10-01",
+   "valid_to": null,
+   "applies_to": "簡易課税制度選択届出書を提出し、基準期間の課税売上高5,000万円以下",
+   "conditions": "第一種90% 第二種80% 第三種70% 第四種60% 第五種50% 第六種40%",
+   "values": {
+    "rates": {
+     "1": "0.9",
+     "2": "0.8",
+     "3": "0.7",
+     "4": "0.6",
+     "5": "0.5",
+     "6": "0.4"
+    },
+    "base_limit": 50000000
+   },
+   "sources": [
+    {
+     "title": "簡易課税制度",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm",
+     "provisions": "消費税法第37条、施行令第57条",
+     "checked": "2026-11-29"
+    }
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

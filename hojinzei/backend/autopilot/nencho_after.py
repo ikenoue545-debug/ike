@@ -78,12 +78,15 @@ def run(raw_input: dict, result: dict, withholding_special: Optional[bool] = Non
     base_months = set(range(7, 13)) if special else {12}
     withheld_base = 0
     refund = shortfall = 0
+    paid_months: set[int] = set()
+    blocked: list[str] = []
     for r in result['employees']:
         e = raw_by.get(str(r['code']), {})
         pays = [p for p in e.get('payments', []) if str(p.get('paid_on', '')).startswith(str(year))]
         pay = sum(int(p.get('gross', 0)) for p in pays)
         withheld_this = sum(int(p.get('tax_withheld', 0)) for p in pays)
         withheld_base += sum(int(p.get('tax_withheld', 0)) for p in pays if int(str(p['paid_on'])[5:7]) in base_months)
+        paid_months |= {int(str(p['paid_on'])[5:7]) for p in pays}
         adjusted = r['status'] == 'adjusted'
         prior_w = sum(int(j.get('tax_withheld', 0)) for j in e.get('prior_jobs', []))
         if adjusted:
@@ -94,6 +97,7 @@ def run(raw_input: dict, result: dict, withholding_special: Optional[bool] = Non
         else:
             tax = withheld_this
         if r['status'] == 'blocked':
+            blocked.append(f'{r["code"]} {r["name"]}')
             findings.append(_f('AFTER_BLOCKED', 'critical', '年末調整が止まっている人がいます（集計に入れていません）', f'{r["code"]} {r["name"]}：{r.get("status_reason", "")}',
                                '年末調整の重大エラーを先に直してください。', r['code']))
             continue
@@ -137,10 +141,22 @@ def run(raw_input: dict, result: dict, withholding_special: Optional[bool] = Non
     if total['pay'] != by_adj[True]['pay'] + by_adj[False]['pay'] or total['tax'] != by_adj[True]['tax'] + by_adj[False]['tax']:
         findings.append(_f('AFTER_SUM', 'critical', '集計の検算が合いません', '区分ごとの合計が総額と一致しません。', '開発者に連絡してください。'))
     due = withheld_base + shortfall - refund
+    # 見込みの理由（会議②#5）：年調が止まっている人の過不足が入っていない、支払のない月がある、超過額が残る
+    review: list[str] = []
+    if blocked:
+        review.append(f'年末調整が止まっている人（{"、".join(blocked)}）の過不足が入っていません（源泉徴収税額だけ入れています）')
+    no_pay = sorted(base_months - paid_months)
+    if no_pay:
+        review.append(f'給与の支払が入力にない月があります（{"・".join(f"{m}月" for m in no_pay)}）。支払がなかった月か、入力の漏れかを確かめてください')
+        findings.append(_f('AFTER_PAY_MONTHS', 'warning', '納付の集計の対象の月に、給与の支払が入力にない月があります',
+                           '、'.join(f'{m}月' for m in no_pay), '支払がなかった月か、入力の漏れかを確かめてください。'))
+    if due < 0:
+        review.append(f'年末調整の超過額が {-due:,} 円残ります。翌月以降の源泉所得税への充当・還付の請求の額は計算していません')
     payment = {'withholding_special': special, 'period': f'{year}年7月〜12月' if special else f'{year}年12月',
                'withheld_salary': withheld_base, 'nencho_shortfall': shortfall, 'nencho_refund': refund,
-               'due': max(0, due), 'refund_carry': max(0, -due),
-               'note': '給与分だけの計算です（報酬・退職手当などの源泉は入っていません）。超過額が源泉を超えるときは、翌月以降に充当するか還付の請求をします（要確認）'}
+               'due': max(0, due), 'refund_carry': max(0, -due), 'confirmed': not review, 'review': review,
+               'note': '給与分だけの計算です（報酬・退職手当などの源泉は入っていません）。納付書に書く前に、給与の支払の記録（7〜12月分または12月分）と照らしてください。'
+                       '超過額が残るときは「納付額」ではなく繰越額（要確認）です'}
     if due < 0:
         findings.append(_f('AFTER_REFUND_CARRY', 'warning', '年末調整の超過額が、納付する源泉所得税より多くなります',
                            f'{-due:,} 円が残ります。', '翌月以降の源泉所得税に充当するか、還付の請求をするかを決めてください。'))

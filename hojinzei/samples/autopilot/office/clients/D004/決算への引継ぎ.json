@@ -18,7 +18,7 @@
   "manual": 0
  },
  "journal_digest": {
-  "method": "account-month-v1",
+  "method": "account-month-v2",
   "rows": 124,
   "cells": [
    [
@@ -461,6 +461,10 @@
    ]
   ],
   "sha256": "f1ea7ce237596f95b5cbe84054e54d8caaccadf56e37bb15ae0ab889265b96d2",
-  "lines_sha256": "10411d6875dc0bdcddf1ee0e7c8137c2f91f97b7b264b1705dfd381675064ed2"
+  "lines_sha256": "62cac18fdce57f7f4f1d43b454310ce8c09cb0ecbd7e53c60fa4643bc0b40a96",
+  "tax_lines": {
+   "category": 45,
+   "amount": 30
+  }
  }
 }

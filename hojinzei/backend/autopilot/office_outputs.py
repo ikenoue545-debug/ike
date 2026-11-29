@@ -46,7 +46,7 @@ def board_html(board: dict) -> str:
         pay = a.get('payment') or {}
         nrows.append(f'<tr><td>{_e(r["code"])}</td><td>{_e(r["name"])}</td><td><span class="b" style="background:{COLOR.get(r["status"], "#757575")}">{_e(r["status_label"])}</span></td>'
                      f'<td>{_e(r.get("year", ""))}</td><td class="n">{_e((r.get("totals") or {}).get("employees", ""))}</td>'
-                     f'<td class="n">{_yen(pay.get("due"))}</td><td class="n">{_yen(pay.get("refund_carry"))}</td><td>{_e(r.get("due", ""))}</td><td>{_e(r["next_action"])}</td></tr>')
+                     f'<td class="n">{_yen(pay.get("due"))}{"" if pay.get("confirmed", True) else "<br><small class=u>見込み（要確認）</small>"}</td><td class="n">{_yen(pay.get("refund_carry"))}</td><td>{_e(r.get("due", ""))}</td><td>{_e(r["next_action"])}</td></tr>')
     up = ''.join(f'<li><b>{_e(d["due"])}</b> {_e(d["name"])}：{_e(d["title"])}</li>' for d in board.get('upcoming', [])[:30])
     counts = '　'.join(f'{_e(k)} {v}' for k, v in board['counts'].items() if v)
     return f'''<!doctype html><html lang="ja"><meta charset="utf-8"><title>事務所ボード {board["today"]}</title>
@@ -113,8 +113,10 @@ def nencho_after_xlsx(after: dict) -> bytes:
     ws4 = wb.create_sheet('1月の納付')
     p = after['payment']
     for k, label in (('period', '対象'), ('withheld_salary', '給与の源泉徴収税額'), ('nencho_shortfall', '年末調整の不足額'), ('nencho_refund', '年末調整の超過額'),
-                     ('due', '納付する額'), ('refund_carry', '残る超過額（翌月以降に充当・還付）'), ('note', '注意')):
+                     ('due', '納付する額' if p.get('confirmed', True) else '納付する額（見込み・要確認）'), ('refund_carry', '残る超過額（翌月以降に充当・還付。要確認の繰越額）'), ('note', '注意')):
         ws4.append([label, p[k]])
+    for why in p.get('review', []):
+        ws4.append(['要確認', outputs._safe(why)])
     ws5 = wb.create_sheet('確認リスト')
     ws5.append(['区分', '項目', '内容', '対応'])
     for f in after['findings']:

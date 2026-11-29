@@ -27,6 +27,7 @@ COLS = {
     'depreciation': ('当期償却額', '当期償却費', '普通償却額', '償却額'),
     'closing': ('期末帳簿価額', '期末簿価', '期末残高', '未償却残高'),
     'method': ('償却方法',),
+    'asset_no': ('資産番号', '資産コード', '管理番号', '固定資産番号'),
 }
 REQUIRED = ('name', 'depreciation')
 DEP_ACCOUNTS = ('減価償却費', '一括償却資産償却', '少額減価償却資産償却')
@@ -66,7 +67,7 @@ def read(name: str, raw: bytes) -> list[dict]:
         nm = (g('name') or '').strip()
         if not nm or nm.startswith(('合計', '計')):
             continue
-        rec = {'name': nm, 'account': (g('account') or '').strip(), 'method': (g('method') or '').strip()}
+        rec = {'name': nm, 'account': (g('account') or '').strip(), 'method': (g('method') or '').strip(), 'asset_no': (g('asset_no') or '').strip(), 'cols': sorted(mapping)}
         for k in ('cost', 'opening', 'additions', 'disposals', 'depreciation', 'closing'):
             v = g(k)
             rec[k] = importer.parse_amount(v) if (v or '').strip() else None
@@ -88,8 +89,20 @@ def check(snap: LedgerSnapshot, attachment: Optional[tuple[str, bytes]]) -> tupl
     except importer.ImportErrorJa as e:
         return [_f('FA_INVALID', 'warning', '固定資産台帳を読めません', str(e), '列名を確認するか、台帳を出力し直してください。')], None
     out = [_f('FA_PROFILE', 'warning', '固定資産台帳の列の対応が仮の版です', f'版：{PROFILE}。', '取込結果の資産数・当期償却額の合計を、元の台帳と突き合わせてください。')]
-    roll_bad, zero_new = [], []
+    roll_bad, zero_new, lacking = [], [], []
+    # 同じ資産の行が2つ（会議②#9）：資産番号があれば番号で、なければ名前・科目・取得日・取得価額の組で
+    seen: dict[tuple, int] = {}
     for a in assets:
+        k = ('no', a['asset_no']) if a['asset_no'] else ('row', a['name'], normalize(a['account']), str(a.get('acquired_on') or ''), a['cost'])
+        seen[k] = seen.get(k, 0) + 1
+    dups = [f'{k[1]}（{n} 行）' for k, n in seen.items() if n > 1]
+    if dups:
+        out.append(_f('FA_DUP', 'warning', '固定資産台帳に同じ資産の行が2つ以上あります', '、'.join(dups[:10]) + (f' ほか {len(dups) - 10} 件' if len(dups) > 10 else ''),
+                      '台帳の重複（出力のし直し・合計行の混入）を確認してください。重複のまま当期償却額を合計しています。'))
+    for a in assets:
+        miss = [label for k, label in (('opening', '期首簿価'), ('depreciation', '当期償却額'), ('closing', '期末簿価')) if a[k] is None and k in a['cols']]
+        if a['depreciation'] is None or miss:
+            lacking.append(f'{a["name"]}（{"・".join(miss or ["当期償却額"])}）')
         if None not in (a['opening'], a['closing'], a['depreciation']):
             expect = (a['opening'] or 0) + (a['additions'] or 0) - (a['disposals'] or 0) - (a['depreciation'] or 0)
             if expect != a['closing']:
@@ -97,6 +110,9 @@ def check(snap: LedgerSnapshot, attachment: Optional[tuple[str, bytes]]) -> tupl
         acq = a.get('acquired_on')
         if isinstance(acq, date) and snap.period_start <= acq <= snap.period_end and not a['depreciation']:
             zero_new.append(a['name'])
+    if lacking:
+        out.append(_f('FA_MISSING', 'warning', '金額の欄が空の資産があります（検算から外しています）', '、'.join(lacking[:10]) + (f' ほか {len(lacking) - 10} 件' if len(lacking) > 10 else ''),
+                      '空欄が0円の意味か、出力の漏れかを台帳で確かめてください。'))
     if roll_bad:
         out.append(_f('FA_ROLL', 'warning', '期首簿価・増減・償却と期末簿価が合わない資産があります', '、'.join(roll_bad[:10]) + (f' ほか {len(roll_bad) - 10} 件' if len(roll_bad) > 10 else ''),
                       '台帳の除却・売却・減損の入力を確認してください。'))
@@ -112,6 +128,16 @@ def check(snap: LedgerSnapshot, attachment: Optional[tuple[str, bytes]]) -> tupl
                       '減価償却の仕訳の計上漏れ・二重計上・台帳の未更新を確認してください（会計上の償却と税務上の償却の差は、ここでは判定しません）。'))
     else:
         out.append(_f('FA_DEP_OK', 'info', '固定資産台帳の当期償却額と試算表の減価償却費が一致しました', f'{ledger_dep:,} 円（{len(assets)} 資産）。', ''))
+    # 科目ごと：台帳の期末簿価の合計と、試算表のその科目の期末残高（会議②#9）
+    by_acc: dict[str, int] = {}
+    for a in assets:
+        if a['account'] and a['closing'] is not None:
+            by_acc[normalize(a['account'])] = by_acc.get(normalize(a['account']), 0) + a['closing']
+    tb = {normalize(r.name): r for r in snap.tb}
+    acc_bad = [f'{acc}（台帳 {v:,}、試算表 {tb[acc].closing:,}）' for acc, v in sorted(by_acc.items()) if acc in tb and tb[acc].closing != v]
+    if acc_bad:
+        out.append(_f('FA_ACCOUNT_DIFF', 'warning', '科目ごとの期末簿価の合計が、試算表の残高と違います', '、'.join(acc_bad[:10]),
+                      '台帳にない資産・試算表に未計上の取得や除却・圧縮記帳・一括償却資産の扱いを確認してください。'))
     small = [a['name'] for a in assets if (a['cost'] or 0) and a['cost'] < 300_000 and isinstance(a.get('acquired_on'), date)
              and snap.period_start <= a['acquired_on'] <= snap.period_end]
     if small:

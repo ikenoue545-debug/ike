@@ -73,6 +73,13 @@ def holidays(year: int, rule: RuleVersion) -> tuple[set[date], bool]:
     return out, estimated or not eq
 
 
+def _iso(v: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(v)) if v else None
+    except ValueError:
+        return None
+
+
 @dataclass
 class Deadline:
     kind: str  # final_corporate | final_prefectural | final_municipal | final_consumption | interim_corporate | interim_consumption | legal_records | salary_report | withholding
@@ -103,12 +110,17 @@ class Calendar:
         return d.weekday() >= 5 or d in hs or md in self.rule.get('new_year_closed', []), est
 
     def roll(self, d: date) -> tuple[date, list[str]]:
-        """休日なら翌日へ。春分・秋分が推定の年をまたいだら理由を返す。"""
+        """休日なら翌日へ。春分・秋分が推定の年をまたいだら理由を返す。休日の表に年がなければ、どの月でも要確認にする（会議②#7）。"""
         notes: list[str] = []
         cur = d
         for _ in range(20):
             closed, est = self._closed(cur)
-            if est and cur.month in (3, 9) and f'{cur.year}年の春分・秋分の日は推定です' not in notes:
+            y = str(cur.year)
+            if y not in self.rule.get('equinox', {}) and y not in self.rule.get('equinox_estimated', {}):
+                msg = f'{cur.year}年の休日の表（春分・秋分の日）が未収録のため、期限は確定していません（要確認）'
+                if msg not in notes:
+                    notes.append(msg)
+            elif est and cur.month in (3, 9) and f'{cur.year}年の春分・秋分の日は推定です' not in notes:
                 notes.append(f'{cur.year}年の春分・秋分の日は推定です')
             if not closed:
                 return cur, notes
@@ -135,8 +147,11 @@ class Calendar:
             e = ext.get(key) or {}
             m = int(e.get('months') or 0)
             unc = []
-            if m and not (e.get('approved_on') and e.get('evidence')):
-                unc.append('延長の特例の承認日・証跡が登録簿にないため、延長しない期限で出しています')
+            if m and not (_iso(e.get('approved_on')) and str(e.get('evidence') or '').strip()):
+                unc.append('延長の特例の承認日（YYYY-MM-DD）・証跡が登録簿にないため、延長しない期限で出しています')
+                m = 0
+            elif m and not 1 <= m <= 4:
+                unc.append(f'延長の月数（{m}）が1〜4か月の範囲にないため、延長しない期限で出しています')
                 m = 0
             if m:
                 unc.append('延長の特例を受けていても、納付の期限は延長されません（利子税・延滞金がかかります）')
@@ -147,7 +162,7 @@ class Calendar:
         c = ext.get('consumption') or {}
         cm, unc = v['final_months'], []
         if c:
-            if not (c.get('filed_on') and c.get('evidence')):
+            if not (_iso(c.get('filed_on')) and str(c.get('evidence') or '').strip()):
                 unc.append('消費税の申告期限の延長の届出の日・証跡が登録簿にないため、延長しない期限で出しています')
             elif used.get('corporate', 0) <= 0:
                 unc.append('消費税の延長は、法人税の申告期限の延長の特例を受けている法人だけです（登録簿の指定が矛盾しています）')
@@ -172,24 +187,27 @@ class Calendar:
             out.append(self._mk('interim_corporate', '法人税の中間申告（要否の判定に前期の確定法人税額が必要）', stat,
                                 '事業年度開始の日以後6か月を経過した日から2か月以内', per, ['前期の確定法人税額が登録簿にないため、要否を判定できません']))
         else:
-            base = prior_corporate_tax * 6 // prior_months  # 法人税法第71条第1項（前期の確定法人税額÷前期の月数×6）
-            if base > v['interim_corporate_threshold']:
+            # 法人税法第71条第1項（前期の確定法人税額÷前期の月数×6）。切り捨てる前の分数のまま基準と比べる（会議②#1）
+            base = prior_corporate_tax * 6 // prior_months
+            if prior_corporate_tax * 6 > v['interim_corporate_threshold'] * prior_months:
                 out.append(self._mk('interim_corporate', '法人税・地方法人税・地方税の中間申告と納付（予定申告）', stat,
                                     f'事業年度開始の日以後6か月を経過した日から2か月以内（前期基準額 {base:,} 円）', per))
         if prior_consumption_tax is None:
             out.append(self._mk('interim_consumption', '消費税の中間申告（要否の判定に前期の確定消費税額が必要）', stat,
                                 '中間申告対象期間の末日の翌日から2か月以内', per, ['直前の課税期間の確定消費税額（国税）が登録簿にないため、回数を判定できません']))
             return out
-        annual = prior_consumption_tax if not prior_months else prior_consumption_tax * 12 // prior_months
+        # 年換算（直前の課税期間の確定消費税額÷その月数×12）。切り捨てる前の分数のまま帯と比べる（会議②#6）
+        num, den = (prior_consumption_tax, 1) if not prior_months else (prior_consumption_tax * 12, prior_months)
+        annual = num // den
         times = 0
         for limit, t in v['interim_consumption_bands']:
-            if annual > limit:
+            if num > limit * den:
                 times = t
         if times == 0 and voluntary_consumption_interim:
             times = 1
         if times == 1:
             out.append(self._mk('interim_consumption', '消費税の中間申告と納付（年1回）', stat, f'6か月の中間申告対象期間の末日の翌日から2か月以内（前期の年税額 {annual:,} 円）', per,
-                                ['任意の中間申告（届出による）'] if voluntary_consumption_interim and annual <= v['interim_consumption_bands'][0][0] else []))
+                                ['任意の中間申告（届出による）'] if voluntary_consumption_interim and num <= v['interim_consumption_bands'][0][0] * den else []))
         elif times == 3:
             for q in range(3):
                 s = add_months(fy_start, 3 * q)[0]

@@ -111,3 +111,55 @@ def test_fiscal_year():
 def test_estimated_equinox_is_flagged():
     d = C._mk('x', 'x', date(2028, 3, 20), '')
     assert any('推定' in u for u in d.uncertain)
+
+
+# ------------------------------------------------------------------ 会議②の境界・異常系
+@pytest.mark.parametrize('tax,months,need', [(200_000, 12, False), (200_001, 12, True), (199_999, 12, False),
+                                             (116_667, 7, True), (116_666, 7, False), (100_000, 6, False), (100_001, 6, True)])
+def test_interim_corporate_boundary_uses_exact_fraction(tax, months, need):
+    """前期の確定法人税額÷前期の月数×6 が10万円を超えるか。切り捨てる前の値で比べる（200,001円×6÷12＝100,000.5円は対象）。"""
+    ds = due(C.interim(date(2026, 10, 1), date(2027, 9, 30), tax, months, 0), 'interim_corporate')
+    assert bool(ds) == need
+
+
+@pytest.mark.parametrize('tax,months,times', [
+    (479_999, 12, 0), (480_000, 12, 0), (480_001, 12, 1), (3_999_999, 12, 1), (4_000_000, 12, 1), (4_000_001, 12, 3),
+    (47_999_999, 12, 3), (48_000_000, 12, 3), (48_000_001, 12, 11),
+    # 短い課税期間（年換算）：7か月で280,001円 → 480,001.7円（対象）、280,000円 → 480,000円（対象外）
+    (280_001, 7, 1), (280_000, 7, 0), (240_000, 6, 0), (240_001, 6, 1), (2_000_001, 6, 3), (24_000_001, 6, 11)])
+def test_interim_consumption_band_edges(tax, months, times):
+    ds = due(C.interim(date(2026, 10, 1), date(2027, 9, 30), 0, months, tax), 'interim_consumption')
+    assert len(ds) == times
+
+
+def test_voluntary_interim_only_below_first_band():
+    # 任意の中間申告（届出）は、48万円以下のときだけ年1回になる。48万円超なら法定の回数（注記なし）
+    ds = due(C.interim(date(2026, 10, 1), date(2027, 9, 30), 0, 12, 480_000, voluntary_consumption_interim=True), 'interim_consumption')
+    assert len(ds) == 1 and ds[0].uncertain
+    ds = due(C.interim(date(2026, 10, 1), date(2027, 9, 30), 0, 12, 480_001, voluntary_consumption_interim=True), 'interim_consumption')
+    assert len(ds) == 1 and not ds[0].uncertain
+    ds = due(C.interim(date(2026, 10, 1), date(2027, 9, 30), 0, 12, 4_000_001, voluntary_consumption_interim=True), 'interim_consumption')
+    assert len(ds) == 3
+
+
+def test_year_not_in_holiday_table_is_uncertain_in_any_month():
+    """休日の表（春分・秋分）に年がない → 3月・9月以外の期限でも確定扱いにしない。"""
+    ds = C.final_returns(date(2030, 12, 31))  # 期限は 2031-02-28（表にない年）
+    assert all(any('未収録' in u for u in d.uncertain) for d in ds)
+    ds = C.final_returns(date(2028, 11, 30))  # 期限は 2029-01-31（推定の年だが3月・9月でない）
+    assert all(not d.uncertain for d in ds)
+    ds = C.final_returns(date(2025, 12, 31))  # 表にある年
+    assert all(not d.uncertain for d in ds)
+
+
+def test_extension_evidence_format_and_months():
+    bad_date = {'corporate': {'months': 1, 'approved_on': '令和2年1月1日', 'evidence': '控え'}}
+    corp = due(C.final_returns(date(2026, 3, 31), bad_date), 'final_corporate')[0]
+    assert corp.due == '2026-06-01' and 'YYYY-MM-DD' in corp.uncertain[0]
+    blank = {'corporate': {'months': 1, 'approved_on': '2020-01-01', 'evidence': '  '}}
+    assert due(C.final_returns(date(2026, 3, 31), blank), 'final_corporate')[0].due == '2026-06-01'
+    too_long = {'corporate': {'months': 6, 'approved_on': '2020-01-01', 'evidence': '控え'}}
+    corp = due(C.final_returns(date(2026, 3, 31), too_long), 'final_corporate')[0]
+    assert corp.due == '2026-06-01' and '1〜4か月' in corp.uncertain[0]
+    four = {'corporate': {'months': 4, 'approved_on': '2020-01-01', 'evidence': '控え'}}
+    assert due(C.final_returns(date(2026, 3, 31), four), 'final_corporate')[0].due == '2026-09-30'  # 3/31 決算＋6か月 → 9/30（水）

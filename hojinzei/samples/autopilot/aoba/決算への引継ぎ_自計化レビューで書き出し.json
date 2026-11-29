@@ -1,7 +1,7 @@
 {
  "schema": "ike-review-handoff/1",
  "app": "自計化レビュー 4.4b",
- "exported_at": "2026-11-29T11:43:40.698Z",
+ "exported_at": "2026-11-29T12:37:30.075Z",
  "company": {
   "name": "株式会社あおば商会(架空)",
   "period_start": "2025-10-01",
@@ -18,7 +18,7 @@
   "manual": 31
  },
  "journal_digest": {
-  "method": "account-month-v1",
+  "method": "account-month-v2",
   "rows": 124,
   "cells": [
    [
@@ -461,6 +461,10 @@
    ]
   ],
   "sha256": "fc68b5da664c32ae55a8d79cf357efc23ce9a99a5cf1b0f1b7f57b8e2e6d8e05",
-  "lines_sha256": "ce2d8a2859d9ee3b65625a529cfd6ddd53eac24346b4f9701016f9a8fdbbc7ad"
+  "lines_sha256": "18cd6247a639951eb88965bc9a99cb444bc6ff732ce7989bb70ed21b10023868",
+  "tax_lines": {
+   "category": 45,
+   "amount": 30
+  }
  }
 }

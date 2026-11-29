@@ -120,8 +120,18 @@ def scan_inbox(client: Client) -> tuple[dict[str, Path], list[str]]:
     problems: list[str] = []
     if not client.inbox or not client.inbox.is_dir():
         return {}, []
+    root = client.inbox.resolve()
     for p in sorted(client.inbox.iterdir()):
-        if not p.is_file() or p.name.startswith(('.', '~$')):
+        if p.name.startswith(('.', '~$')):
+            continue
+        # リンク（シンボリックリンク・ジャンクション）は、置き場所の外を読まないように使わない（会議②#4）
+        try:
+            real = p.resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if p.is_symlink() or real.parent != root or not real.is_file():
+            if p.is_symlink() or (p.exists() and real.parent != root):
+                problems.append(f'{p.name}：リンク（ショートカット）は使えません。ファイルそのものを置き場所に入れてください')
             continue
         n = unicodedata.normalize('NFKC', p.name)
         kind = None
@@ -354,7 +364,8 @@ def run_nencho_task(client: Client, today: date) -> Optional[dict]:
         row.update(status='waiting', missing=['年末調整の入力（扶養控除等申告書・保険料控除申告書などから作ったもの）'])
         return _finish_n(row)
     try:
-        raw = json.loads(p.read_text(encoding='utf-8'))
+        raw_bytes = p.read_bytes()
+        raw = json.loads(raw_bytes.decode('utf-8-sig'))
         res = run_nencho(input_from_json(raw))
         files = res.pop('files')
         res = json.loads(json.dumps(res, ensure_ascii=False, default=str))
@@ -372,8 +383,21 @@ def run_nencho_task(client: Client, today: date) -> Optional[dict]:
     row.update(year=res['year'], totals=res['totals'], after={k: after[k] for k in ('legal_records_salary', 'salary_report', 'payment', 'rule')},
                critical=crit, warning=warn, deadlines=[d.to_dict() for d in dls], due=min(d.due for d in dls),
                finalized_on=cfg.get('finalized_on'), status='critical' if crit else ('review' if warn else 'ready'))
+    # 確定の照合（会議②#2）：入力・計算の結果・ルールの版のハッシュを「確認番号」とし、確定したときの番号（登録簿 nencho.finalized_hash）と比べる
+    nh = nencho_hash(raw_bytes, res, after)
+    row['nencho_hash'] = nh
+    fh = str(cfg.get('finalized_hash') or '').strip().lower()
     if cfg.get('finalized_on'):
-        row['status'] = 'approved'
+        if not fh:
+            row['status'] = 'review'
+            row['finalize_problem'] = 'no_hash'
+        elif len(fh) < 12 or not re.fullmatch(r'[0-9a-f]+', fh):
+            row['status'] = 'review'
+            row['finalize_problem'] = 'bad_hash'
+        elif nh.startswith(fh):
+            row['status'] = 'approved'
+        else:
+            row['status'] = 'changed_after_approval'
     row['days_left'] = (date.fromisoformat(row['due']) - today).days
     row['_files'] = files
     row['_result'] = res
@@ -381,12 +405,28 @@ def run_nencho_task(client: Client, today: date) -> Optional[dict]:
     return _finish_n(row)
 
 
+def nencho_hash(raw_bytes: bytes, res: dict, after: dict) -> str:
+    """年調の確認番号：入力のファイル・計算の結果・後工程の集計（ルールの版を含む）・この仕組みの版のハッシュ。"""
+    h = hashlib.sha256()
+    h.update(OFFICE_VERSION.encode() + b'\0' + hashlib.sha256(raw_bytes).digest())
+    h.update(json.dumps({'result': res, 'after': {k: v for k, v in after.items() if k != 'findings'}}, sort_keys=True, ensure_ascii=False, default=str).encode())
+    return h.hexdigest()
+
+
 def _finish_n(row: dict) -> dict:
     row['status_label'] = {'waiting': '入力待ち', 'import_error': '取込エラー', 'critical': '重大エラー', 'review': '確認待ち', 'ready': '計算済み（確認待ち）',
-                           'approved': '年調確定済み'}[row['status']]
+                           'approved': '年調確定済み', 'changed_after_approval': '確定後に入力が変わった'}[row['status']]
+    short = (row.get('nencho_hash') or '')[:16]
+    if row.get('finalize_problem'):
+        row['status_label'] = '確定の記録が不完全'
+        row['next_action'] = (f'確定したときの確認番号を登録簿の nencho.finalized_hash に書いてください（今の確認番号：{short}。12桁以上）。'
+                              '書くまでは確定済みとして扱いません')
+        return row
     row['next_action'] = {'waiting': '年調の入力を置いてください', 'import_error': row.get('error', ''), 'critical': '年末調整の重大エラーを直してください',
                           'review': f'要確認 {row.get("warning", 0)} 件を確認し、TPS9000 への取込・源泉徴収票の確定（人）',
-                          'ready': 'TPS9000 への取込・源泉徴収票の確定（人）', 'approved': '法定調書合計表・給与支払報告書の提出、1月の納付（人）'}[row['status']]
+                          'ready': f'TPS9000 への取込・源泉徴収票の確定（人）。確定したら確定日と確認番号（{short}）を登録簿に書く',
+                          'approved': '法定調書合計表・給与支払報告書の提出、1月の納付（人）',
+                          'changed_after_approval': f'確定したあとに年調の入力か計算が変わりました。差分を確かめて確定し直し、確認番号（{short}）を登録簿に書き直してください'}[row['status']]
     return row
 
 

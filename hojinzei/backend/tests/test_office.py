@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import shutil
 from dataclasses import replace
 from datetime import date
@@ -335,3 +336,134 @@ def test_handoff_written_by_review_app_matches():
     assert sm['matched'], [f['message'] for f in fs]
     assert codes(fs) == {'HANDOFF_INCOMPLETE'}  # 最終確認をしないで書き出したもの
     assert json.loads(raw)['journal_digest']['lines_sha256'] == handoff.digest(snap.journal)['lines_sha256']
+
+
+def test_handoff_normalization_vectors_shared_with_review_app():
+    """正規化の共通テストベクトル（自計化レビュー側の tests/ui-handoff.js と同じファイル）。会議②#8。"""
+    from app.services.importer import parse_amount
+    from connectors.standard import JLine
+    V = json.loads((Path(__file__).parent / 'fixtures' / 'handoff' / 'norm_vectors.json').read_text(encoding='utf-8'))
+    assert [handoff.norm_account(a) for a, _ in V['account']] == [b for _, b in V['account']]
+    assert [handoff.norm_tax(a) for a, _ in V['tax']] == [b for _, b in V['tax']]
+    assert [handoff.norm_company(a) for a, _ in V['company']] == [b for _, b in V['company']]
+    assert [parse_amount(a) for a, _ in V['tax_amount']] == [b for _, b in V['tax_amount']]
+    L = V['line_key']['line']
+    j = JLine(on=date.fromisoformat(L['date']), entry_no='1', side=L['side'], account=L['account'], amount=L['amount'], tax_code=L['tax'],
+              tax_amount=parse_amount(L['tax_amount']))
+    key = json.dumps(handoff.line_key(j), ensure_ascii=False, separators=(',', ':'))
+    assert key == V['line_key']['json']
+    assert hashlib.sha256(key.encode()).hexdigest() == V['line_key']['sha256']
+
+
+def test_handoff_tax_change_is_detected_and_missing_tax_is_unmatchable():
+    """税区分だけ・税額だけの変更も「仕訳が変わった」になる。片方に税額の列がなければ「照合不能」。会議②#3。"""
+    import dataclasses
+    snap = snap_freee_csv()
+    i = next(k for k, l in enumerate(snap.journal) if l.tax_code)
+    good = handoff.digest(snap.journal)
+
+    def export(journal):
+        dg = handoff.digest(journal)
+        return json.dumps({'schema': handoff.SCHEMA, 'company': {'name': snap.company_name, 'period_start': snap.period_start.isoformat(),
+                           'period_end': snap.period_end.isoformat()}, 'final_review': {'complete': True}, 'open': {}, 'journal_digest': dg},
+                          ensure_ascii=False).encode()
+    changed = list(snap.journal)
+    changed[i] = dataclasses.replace(changed[i], tax_code='対象外' if changed[i].tax_code != '対象外' else '課税売上10%')
+    fs, sm = handoff.check(snap, ('x.json', export(changed)), False)
+    assert not sm['matched'] and 'HANDOFF_DIGEST' in codes(fs)
+    assert handoff.digest(changed)['cells'] == good['cells']  # 科目×月の合計は同じ
+    no_tax = [dataclasses.replace(l, tax_amount=None) for l in snap.journal]
+    fs, sm = handoff.check(snap, ('x.json', export(no_tax)), False)
+    assert {'HANDOFF_TAX_UNAVAILABLE', 'HANDOFF_DIGEST'} <= codes(fs) and not sm['matched']
+
+
+# ------------------------------------------------------------------ 会議②の指摘の確認
+@pytest.mark.parametrize('pay,submit', [(300_000, False), (300_001, True)])
+def test_2026_small_leaver_boundary(pay, submit):
+    """令和8年分：年の中途で退職した人は、支払金額30万円以下なら税務署への提出も給与支払報告書も不要（No.7411）。"""
+    raw = nencho_raw()
+    e = raw['employees'][-1]
+    e.update(left_on='2026-03-31', municipality='架空市', payments=[{'paid_on': '2026-03-25', 'gross': pay, 'tax_withheld': 0}])
+    row = next(r for r in after_of(raw)['rows'] if r['社員番号'] == e['code'])
+    assert row['税務署への提出'] == ('提出' if submit else '不要')
+    assert row['給与支払報告書'].startswith('提出' if submit else '不要')
+
+
+def test_payment_is_provisional_when_months_missing_or_refund_remains():
+    raw = nencho_raw()
+    a = after_of(raw, withholding_special=True)
+    assert a['payment']['confirmed'] == (not a['payment']['review'])
+    for x in raw['employees']:
+        x['payments'] = [p for p in x['payments'] if p['paid_on'][5:7] != '08']
+    a = after_of(raw, withholding_special=True)
+    assert not a['payment']['confirmed'] and any('8月' in w for w in a['payment']['review'])
+    assert 'AFTER_PAY_MONTHS' in codes(a['findings'])
+    # 超過額が源泉より多い：納付額は0、残りは繰越（要確認）
+    r = run_nencho(input_from_json(nencho_raw()))
+    r.pop('files')
+    r = json.loads(json.dumps(r, default=str))
+    for x in r['employees']:
+        if x['status'] == 'adjusted':
+            x['summary']['diff'] = -10_000_000
+    a = nencho_after.run(nencho_raw(), r, True)
+    assert a['payment']['due'] == 0 and a['payment']['refund_carry'] > 0 and not a['payment']['confirmed']
+
+
+def _nencho_registry(office_dir, **cfg):
+    reg = json.loads((office_dir / '登録簿.json').read_text(encoding='utf-8'))
+    for c in reg['clients']:
+        if c.get('nencho'):
+            c['nencho'].update(cfg)
+    p = office_dir / '登録簿.json'
+    p.write_text(json.dumps(reg, ensure_ascii=False), encoding='utf-8')
+    return p, next(c for c in reg['clients'] if c.get('nencho'))
+
+
+def test_nencho_finalized_needs_hash_and_detects_change(office_dir, tmp_path):
+    """年調の確定：確定日だけでは確定済みにしない。確認番号が今の入力・計算と合えば確定済み、合わなければ「確定後に入力が変わった」（会議②#2）。"""
+    p, c = _nencho_registry(office_dir, finalized_on='2026-12-10')
+    n = office.run_office(p, store(tmp_path), TODAY)['nencho'][0]
+    assert n['status'] == 'review' and 'finalized_hash' in n['next_action']
+    h = n['nencho_hash']
+    p, c = _nencho_registry(office_dir, finalized_on='2026-12-10', finalized_hash=h[:16])
+    assert office.run_office(p, store(tmp_path), TODAY)['nencho'][0]['status'] == 'approved'
+    p, c = _nencho_registry(office_dir, finalized_on='2026-12-10', finalized_hash=h[:8])  # 短すぎる番号は使わない
+    assert office.run_office(p, store(tmp_path), TODAY)['nencho'][0]['status'] == 'review'
+    # 確定したあとに入力が変わる
+    p, c = _nencho_registry(office_dir, finalized_on='2026-12-10', finalized_hash=h[:16])
+    ip = office_dir / c['nencho']['input']
+    raw = json.loads(ip.read_text(encoding='utf-8'))
+    raw['employees'][0]['payments'][0]['gross'] += 1000
+    ip.write_text(json.dumps(raw, ensure_ascii=False), encoding='utf-8')
+    n = office.run_office(p, store(tmp_path), TODAY)['nencho'][0]
+    assert n['status'] == 'changed_after_approval' and n['status_label'] == '確定後に入力が変わった' and n['nencho_hash'] != h
+
+
+def test_inbox_rejects_links_outside(office_dir, tmp_path):
+    """置き場所のリンクは使わない（置き場所の外のファイルを読まない。会議②#4）。"""
+    reg = json.loads((office_dir / '登録簿.json').read_text(encoding='utf-8'))
+    c = reg['clients'][0]
+    inbox = office_dir / (c.get('inbox') or c['code'])
+    outside = tmp_path / '外のファイル'
+    outside.mkdir()
+    secret = outside / '固定資産台帳_外.csv'
+    secret.write_text('資産名,当期償却額\nA,1\n', encoding='utf-8')
+    (inbox / '固定資産台帳_リンク.csv').symlink_to(secret)
+    r = next(x for x in office.run_office(office_dir / '登録簿.json', store(tmp_path), TODAY)['clients'] if x['code'] == c['code'])
+    assert r['status'] == 'import_error' and 'リンク' in r['error']
+
+
+def test_fixed_assets_duplicates_missing_and_account_totals():
+    snap = snap_freee_csv()
+    book = sum(r.debit - r.credit for r in snap.tb if r.name == '減価償却費')
+    # 同じ資産の行が2つ・金額の欄が空・科目ごとの期末簿価が試算表と違う
+    fs, _ = fixed_assets.check(snap, fa_csv(book, 'PC,器具備品,2020/04/01,500000,100000,0,0,,\nPC,器具備品,2020/04/01,500000,100000,0,0,,\n'))
+    assert {'FA_DUP', 'FA_MISSING'} <= codes(fs)
+    tb = {r.name: r for r in snap.tb}
+    acc = next((n for n in ('建物', '工具器具備品', '器具備品', '車両運搬具') if n in tb), None)
+    if acc:
+        line = f'X,{acc},2016/10/01,1,{tb[acc].closing},0,0,0,{tb[acc].closing}\n'
+        fs, _ = fixed_assets.check(snap, ('固定資産台帳.csv', ('資産名,勘定科目,取得日,取得価額,期首帳簿価額,当期取得,当期除却,当期償却額,期末帳簿価額\n' + line).encode()))
+        assert 'FA_ACCOUNT_DIFF' not in codes(fs)
+        fs, _ = fixed_assets.check(snap, ('固定資産台帳.csv', ('資産名,勘定科目,取得日,取得価額,期首帳簿価額,当期取得,当期除却,当期償却額,期末帳簿価額\n' + line.replace(f',{tb[acc].closing}\n', f',{tb[acc].closing - 1}\n')).encode()))
+        assert 'FA_ACCOUNT_DIFF' in codes(fs)

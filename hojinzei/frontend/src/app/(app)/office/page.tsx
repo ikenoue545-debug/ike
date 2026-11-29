@@ -11,7 +11,7 @@ type Row = {
   next_deadline?: Deadline | null; deadlines?: Deadline[]; uncertain?: string[];
   review_handoff?: { code: string; severity: string; title: string };
 };
-type NRow = Row & { year?: number; totals?: { employees: number }; after?: { payment: { due: number; refund_carry: number; period: string }; legal_records_salary: { submit: { people: number } } } };
+type NRow = Row & { year?: number; totals?: { employees: number }; after?: { payment: { due: number; refund_carry: number; period: string; confirmed?: boolean; review?: string[] }; legal_records_salary: { submit: { people: number } } } };
 type Board = { today?: string; counts: Record<string, number>; clients: Row[]; nencho: NRow[]; upcoming: (Deadline & { name: string; code: string })[]; notes?: string[]; deadline_rule?: string; empty?: boolean };
 
 const TONE: Record<string, string> = {
@@ -108,7 +108,7 @@ export default function OfficePage() {
                 <tr key={r.code} className="border-b align-top">
                   <td className="py-2">{r.name}</td><td><Badge className={TONE[r.status] || ""}>{r.status_label}</Badge></td><td>{r.year}</td>
                   <td className="text-right">{r.totals?.employees}</td><td className="text-right">{r.after?.legal_records_salary.submit.people}人</td>
-                  <td className="text-right"><Money v={r.after?.payment.due} /></td><td className="text-right"><Money v={r.after?.payment.refund_carry} /></td>
+                  <td className="text-right"><Money v={r.after?.payment.due} />{r.after?.payment.confirmed === false ? <div className="text-xs text-amber-700" title={(r.after?.payment.review || []).join("\n")}>見込み（要確認）</div> : null}</td><td className="text-right"><Money v={r.after?.payment.refund_carry} /></td>
                   <td className="whitespace-nowrap">{r.due}</td><td className="text-xs">{r.next_action}</td>
                 </tr>
               ))}

@@ -1,7 +1,11 @@
 """記帳レビュー（自計化レビュー）からの引継ぎ（設計書 07 §2.2 U2）。
 
 自計化レビューが書き出す「決算への引継ぎ」JSON（schema ike-review-handoff/1）を読み、
-決算に使う仕訳帳を同じ方法（account-month-v1：科目×月の借方・貸方の税込合計）で集計して比べる。
+決算に使う仕訳帳を同じ方法（account-month-v2：科目×月の借方・貸方の税込合計と、日付・借貸・科目・金額・税区分・税額の行ごとのハッシュ）で集計して比べる。
+正規化の決まり（JS の src/v44/handoff.js と同じ。tests/fixtures の共通のテストベクトルで両方を確かめる）：
+  科目名・税区分 … NFKC のあと空白（全角・半角・改行）を除く
+  会社名 … 科目名と同じうえで「（架空）」の表記を除く
+  税額 … 空欄・「-」は null、それ以外は整数円（カンマ・円・¥を除く。△・▲・-・かっこは負）
 アプリの内部の保存形式には依存しない（最終確認が有効かはアプリ自身が判定して書き出す）。
 """
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Any, Optional
 from connectors.standard import JLine, LedgerSnapshot, MYNUMBER_HEADER, _digits12
 
 SCHEMA = 'ike-review-handoff/1'
-METHOD = 'account-month-v1'
+METHOD = 'account-month-v2'
 ALLOWED_TOP = {'schema', 'app', 'exported_at', 'company', 'final_review', 'open', 'journal_digest'}
 MAX_CELLS = 200_000
 
@@ -27,8 +31,13 @@ def norm_account(s: str) -> str:
 
 
 def norm_company(s: str) -> str:
-    t = re.sub(r'\s+', '', unicodedata.normalize('NFKC', s or ''))
-    return re.sub(r'[（(]架空[）)]', '', t)
+    """会社名の正規化（自計化レビュー側の normCompany と同じ）。"""
+    return re.sub(r'[（(]架空[）)]', '', norm_account(s))
+
+
+def norm_tax(s: str) -> str:
+    """税区分の正規化（科目名と同じ）。"""
+    return norm_account(s)
 
 
 def digest(journal: list[JLine]) -> dict[str, Any]:
@@ -38,12 +47,13 @@ def digest(journal: list[JLine]) -> dict[str, Any]:
     for l in journal:
         sums[(norm_account(l.account), f'{l.on.year:04d}-{l.on.month:02d}')][0 if l.side == 'debit' else 1] += l.amount
     cells = [[a, m, v[0], v[1]] for (a, m), v in sorted(sums.items())]
-    return {'method': METHOD, 'rows': len(journal), 'cells': cells, 'sha256': cells_sha256(cells), 'lines_sha256': lines_sha256(journal)}
+    tax = {'category': sum(1 for l in journal if norm_tax(l.tax_code)), 'amount': sum(1 for l in journal if l.tax_amount is not None)}
+    return {'method': METHOD, 'rows': len(journal), 'cells': cells, 'sha256': cells_sha256(cells), 'lines_sha256': lines_sha256(journal), 'tax_lines': tax}
 
 
 def line_key(l: JLine) -> list:
-    """仕訳1行の正規化（日付・借貸・科目・金額。金額は仕訳帳 CSV の金額列そのまま）。取引先・摘要は入れない。"""
-    return [l.on.isoformat(), l.side, norm_account(l.account), l.amount]
+    """仕訳1行の正規化（日付・借貸・科目・金額・税区分・税額。金額は仕訳帳 CSV の金額列そのまま）。取引先・摘要は入れない。"""
+    return [l.on.isoformat(), l.side, norm_account(l.account), l.amount, norm_tax(l.tax_code), l.tax_amount]
 
 
 def lines_sha256(journal: list[JLine]) -> str:
@@ -98,6 +108,9 @@ def parse(raw: bytes) -> dict:
             raise ValueError('仕訳の集計の行の形が正しくありません')
     if not isinstance(jd.get('rows'), int) or not re.fullmatch(r'[0-9a-f]{64}', str(jd.get('lines_sha256', ''))):
         raise ValueError('仕訳の行数・行ごとのハッシュ（lines_sha256）がありません')
+    tl = jd.get('tax_lines')
+    if not (isinstance(tl, dict) and all(isinstance(tl.get(k), int) and not isinstance(tl.get(k), bool) for k in ('category', 'amount'))):
+        raise ValueError('税区分・税額の行数（tax_lines）がありません')
     if cells_sha256(jd['cells']) != jd.get('sha256'):
         raise ValueError('仕訳の集計のハッシュが中身と合いません（書き出したあとに変わった可能性）')
     where = _scan({k: v for k, v in d.items() if k != 'journal_digest'})
@@ -151,7 +164,14 @@ def check(snap: LedgerSnapshot, attachment: Optional[tuple[str, bytes]], require
     if diffs:
         pass
     elif d['journal_digest']['lines_sha256'] != mine['lines_sha256']:
-        diffs.append('科目×月の合計は同じですが、仕訳の行の中身（日付・借貸・科目・金額の組合せ）が違います')
+        tl, ml = d['journal_digest']['tax_lines'], mine['tax_lines']
+        missing = [n for k, n in (('category', '税区分'), ('amount', '税額')) if tl[k] != ml[k] and (tl[k] == 0 or ml[k] == 0)]
+        if missing:
+            out.append(_f('HANDOFF_TAX_UNAVAILABLE', 'warning', f'記帳レビューの引継ぎと{"・".join(missing)}を照合できません（照合不能）',
+                          f'{"・".join(missing)}の入った行：レビュー 税区分{tl["category"]:,}行・税額{tl["amount"]:,}行、決算 税区分{ml["category"]:,}行・税額{ml["amount"]:,}行。'
+                          '片方の仕訳帳に列がないため、行ごとの照合ができません。',
+                          '同じ仕訳帳 CSV（税区分・税金額の列を含む）を両方で読み込み、書き出し直してください。'))
+        diffs.append('科目×月の合計は同じですが、仕訳の行の中身（日付・借貸・科目・金額・税区分・税額の組合せ）が違います')
     if diffs and not any(f['code'] == 'HANDOFF_DIGEST' for f in out):
         out.append(_f('HANDOFF_DIGEST', 'warning', '記帳レビューのあとに仕訳が変わっています', '、'.join(diffs[:20]),
                       'レビューのあとに直した仕訳か確かめ、必要なら記帳レビューをやり直してください。'))

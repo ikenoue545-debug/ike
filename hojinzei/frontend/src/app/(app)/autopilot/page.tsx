@@ -288,7 +288,7 @@ type After = {
   rule: string;
   legal_records_salary: { total: Bucket; adjusted: Bucket; not_adjusted: Bucket; officers: Bucket; submit: Bucket };
   salary_report: { municipality: string; people: number; in_service: number; left: number; pay: number }[];
-  payment: { period: string; withheld_salary: number; nencho_shortfall: number; nencho_refund: number; due: number; refund_carry: number; note: string };
+  payment: { period: string; withheld_salary: number; nencho_shortfall: number; nencho_refund: number; due: number; refund_carry: number; note: string; confirmed?: boolean; review?: string[] };
   findings: { severity_label: string; title: string; message: string }[];
 };
 type NenchoOut = {
@@ -394,9 +394,10 @@ function Nencho() {
                     <tr className="border-t border-slate-100"><td>源泉徴収税額</td><td className="text-right"><Money v={out.after.payment.withheld_salary} /></td></tr>
                     <tr className="border-t border-slate-100"><td>年末調整の不足額</td><td className="text-right"><Money v={out.after.payment.nencho_shortfall} /></td></tr>
                     <tr className="border-t border-slate-100"><td>年末調整の超過額</td><td className="text-right"><Money v={-out.after.payment.nencho_refund} /></td></tr>
-                    <tr className="border-t border-slate-300 font-medium"><td>納付する額</td><td className="text-right"><Money v={out.after.payment.due} /></td></tr>
-                    <tr className="border-t border-slate-100"><td>残る超過額</td><td className="text-right"><Money v={out.after.payment.refund_carry} /></td></tr>
+                    <tr className="border-t border-slate-300 font-medium"><td>納付する額{out.after.payment.confirmed === false ? "（見込み・要確認）" : ""}</td><td className="text-right"><Money v={out.after.payment.due} /></td></tr>
+                    <tr className="border-t border-slate-100"><td>残る超過額（繰越・要確認）</td><td className="text-right"><Money v={out.after.payment.refund_carry} /></td></tr>
                   </tbody></table>
+                  {out.after.payment.review?.length ? <ul className="mt-1 list-disc pl-5 text-xs text-amber-700">{out.after.payment.review.map((w, i) => <li key={i}>{w}</li>)}</ul> : null}
                 </div>
               </div>
               <ul className="mt-2 list-disc pl-5 text-xs text-slate-600">{out.after.findings.map((f, i) => <li key={i}>[{f.severity_label}] {f.title}：{f.message}</li>)}</ul>

@@ -200,7 +200,7 @@ async function writeMessage(msg){
   if(msg.type==='write/importLog'){
    const L=msg.ledger;if(!L||L.kind!=='review-link-ledger'||L.version!==1||L.company?.id!==d.id||!Array.isArray(L.entries))return {ok:false,reason:'この事業所の作業台帳ではありません'};
    const STATES=['done','skipped','failed','unknown','sending','undone'],ok=e=>e&&typeof e.runId==='string'&&/^[0-9a-z]{1,20}$/.test(e.runId)&&e.company?.id===d.id&&Array.isArray(e.results)&&e.results.every(r=>r&&STATES.includes(r.state)&&(Number.isSafeInteger(r.txnId)||/^B-[0-9a-f]{16}$/.test(String(r.txnId)))&&(r.receiptHash===undefined||/^[0-9a-f]{64}$/.test(r.receiptHash)));
-   const cur=await get('writeLog',[]),have=new Set(cur.map(e=>e.runId)),add=L.entries.filter(e=>ok(e)&&!have.has(e.runId)).map(e=>JSON.parse(JSON.stringify(e)));
+   const cur=await get('writeLog',[]),have=new Set(cur.map(e=>e.runId)),add=L.entries.filter(e=>ok(e)&&!have.has(e.runId)).map(e=>({...JSON.parse(JSON.stringify(e)),imported:true,importedAt:new Date().toISOString()}));   // 読み込んだ記録は、二重登録を止めるためだけに使う（取り消しには使わない）
    await chrome.storage.local.set({writeLog:[...cur,...add].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,1000)});
    return {ok:true,added:add.length,ignored:L.entries.length-add.length};
   }
@@ -230,6 +230,8 @@ async function writeMessage(msg){
     // 登録済み（done）と、結果が分からないもの（sending・unknown：途中で止まった・通信が切れた）は送らない。後者は freee の画面で人が確かめる
     const want=new Set((msg.txnIds||[]).map(x=>/^B-/.test(String(x))?String(x):Number(x))),done=new Set(log.filter(e=>e.company.id===d.id).flatMap(e=>e.results.filter(r=>['done','sending','unknown'].includes(r.state)&&!e.undone?.some(u=>u.txnId===r.txnId&&u.state==='undone')).map(r=>r.txnId)));
     const pick=rows.filter(r=>r.status==='checked'&&want.has(r.id)&&!done.has(r.id)&&!PM.cannotCheck(r,M));
+    const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(PM.planText(d.id,rows.filter(r=>want.has(r.id))))))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(pick.length&&msg.digest!==digest)return {ok:false,reason:'確かめの画面で見た内容と、登録しようとした内容が違うため送りませんでした。画面を開き直してください'};
     if(!pick.length)return {ok:false,reason:'登録できる「確認済み」の明細がありません（登録済みのものは除いています）'};
     const byId=new Map(set.proposals.map(p=>[p.txn.id,p.txn]));
     // 同じ証憑（同じファイル）は2回登録しない
@@ -274,6 +276,7 @@ async function writeMessage(msg){
    }
    if(msg.type==='write/undo'){
     const entry=log.find(e=>e.runId===msg.runId&&e.company.id===d.id);if(!entry)return {ok:false,reason:'その登録の記録が見つかりません'};
+    if(entry.imported)return {ok:false,reason:'読み込んだ作業台帳の記録は、取り消しには使えません（この拡張機能で登録した記録だけ取り消せます）'};
     entry.undone=await FW.undo({token:tk.token,company:entry.company,results:entry.results,onStep:async o=>{entry.undone=o.map(x=>({...x}));await save(entry);}});
     entry.undoneAt=new Date().toISOString();await save(entry);
     return {ok:true,undone:entry.undone};

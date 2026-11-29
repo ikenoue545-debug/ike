@@ -92,9 +92,10 @@ function write(method,path,q,body){
   const txt=Buffer.isBuffer(body)?body.toString('latin1'):String(body||'');
   const c=txt.match(/name="company_id"\r\n\r\n(\d+)\r\n/);if(!c||+c[1]!==CID)return {status:400,body:{errors:[{messages:['事業所IDが違います']}]}};
   if(!/name="receipt"; filename=/.test(txt))return {status:400,body:{errors:[{messages:['ファイルがありません']}]}};
-  D.receipts=D.receipts||[];const id=7000+D.receipts.length+1,fn=(txt.match(/name="receipt"; filename="([^"]*)"/)||[])[1];D.receipts.push({id,filename:fn,bytes:txt.length});
+  D.receipts=D.receipts||[];const id=7000+D.receipts.length+1,fn=(txt.match(/name="receipt"; filename="([^"]*)"/)||[])[1],desc=Buffer.from((txt.match(/name="description"\r\n\r\n([^\r]*)\r\n/)||[])[1]||'','latin1').toString('utf8');D.receipts.push({id,filename:fn,bytes:txt.length,description:desc});
   return {status:201,body:{receipt:{id,status:'unconfirmed'}}};
  }
+ if(method==='GET'&&path==='/api/1/receipts'){if(cid!==CID)return {status:400,body:{}};return {status:200,body:{receipts:(D.receipts||[]).map(r=>({id:r.id,description:r.description||''}))}};}
  if(method==='POST'&&path==='/api/1/deals'){
   if(cid!==CID)return {status:400,body:{errors:[{messages:['事業所IDが違います']}]}};
   const id=Math.max(0,...D.deals.map(d=>d.id))+1,sum=body.details.reduce((a,l)=>a+l.amount,0);

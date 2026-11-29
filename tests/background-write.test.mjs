@@ -26,7 +26,14 @@ const realTimeout=globalThis.setTimeout;globalThis.setTimeout=fn=>realTimeout(fn
 // ブラウザでは UMD の部品が globalThis に載る。Node では CommonJS として読まれるので、同じ形にしておく
 globalThis.ProposalsModel=PM;globalThis.ReviewProposalCore=PC;
 await import('../extension/background.js');
-const send=(msg,sender=PAGE)=>new Promise(res=>onMessage(msg,sender,res));
+const send0=(msg,sender=PAGE)=>new Promise(res=>onMessage(msg,sender,res));
+// 画面と同じく、登録する行の「確認の印」を付けて送る（digest:null を渡すと付けない）
+async function digestOf(ids,cid=1){
+ const set=local.proposalSet;if(!set)return '';const M=PM.masterLists(set.masters),rows=PM.build(set.proposals,set.masters,set.masters.walletables);
+ PM.restore(rows,(local.proposalEdits||{})[cid],M);const want=new Set(ids.map(x=>/^B-/.test(String(x))?String(x):Number(x)));
+ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(PM.planText(cid,rows.filter(r=>want.has(r.id)))));return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+const send=async(msg,sender=PAGE)=>send0(msg.type==='write/register'&&!('digest' in msg)?{...msg,digest:await digestOf(msg.txnIds||[])}:msg,sender);
 
 // 登録案（架空）と、人の直し・確認を保存した状態にする
 const D=FB.build(),data={walletables:D.walletables,walletTxns:D.txns,deals:D.deals,accountItems:D.account_items,taxes:D.taxes,partners:D.partners,items:D.items,sections:D.sections,userMatchers:D.user_matchers};
@@ -52,6 +59,7 @@ test('トークンは事業所IDを確かめてから chrome.storage.session に
 
 test('登録：画面が送った ID のうち、保存された「確認済み」で未登録のものだけを、本体が組み立てて送る',async()=>{
  const ids=rows.map(r=>r.id);   // 画面が全部の ID を送ってきても
+ {const n=sent.length,bad=await send({type:'write/register',confirmId:'1',txnIds:ids,digest:'0'.repeat(64)});assert.equal(bad.ok,false);assert.match(bad.reason,/見た内容と/);assert.equal(sent.length,n,'印が違えば freee に送らない');}
  const r=await send({type:'write/register',confirmId:'1',txnIds:ids});
  assert.equal(r.ok,true,r.reason);
  assert.deepEqual(sent.sort(),[by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'].id,by['ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ'].id].sort());

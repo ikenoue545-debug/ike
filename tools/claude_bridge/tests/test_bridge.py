@@ -24,7 +24,7 @@ class BridgeTest(unittest.TestCase):
         cls.httpd, cls.code, cls.ex = bridge.serve(port=0, code='test-code-0123456789abcdef', claude=str(launcher))
         cls.port = cls.httpd.server_address[1]
         # serve() に port=0 を渡すと Host の確認が「:0」になるので、実際のポートで作り直す
-        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, cls.ex, cls.port, bridge.DEFAULT_ORIGINS)
+        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, cls.ex, cls.port, bridge.DEFAULT_ORIGINS, None, 'abcdefghijklmnopabcdefghijklmnop')
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
     @classmethod

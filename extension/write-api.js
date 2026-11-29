@@ -68,7 +68,7 @@ async function getTxn(token,cid,id,allowed){
 async function findReceipt(token,cid,hash,allowed){
  const end=new Date(),start=new Date(end.getTime()-365*864e5),ymd=d=>d.toISOString().slice(0,10);
  const r=await call('GET','/api/1/receipts',{token,query:{company_id:cid,start_date:ymd(start),end_date:ymd(end),limit:3000},allowed});
- if(r.status!==200)return null;
+ if(r.status!==200||!Array.isArray(r.data?.receipts))return undefined;   // 確かめられない
  return (r.data?.receipts||[]).find(x=>String(x.description||'').includes('証憑 '+hash.slice(0,16)))||null;
 }
 /** 通信が切れたとき：発生日の取引を読み、管理番号が同じものを探す（POST /deals は冪等ではないため） */
@@ -148,6 +148,7 @@ async function verify({token,cid,res,allowed}){
 async function receiptAndDeal({token,cid,it,res,line,allowed,payments}){
  if(it.receiptHash){
   const dup=await findReceipt(token,cid,it.receiptHash,allowed);
+  if(dup===undefined){res.state='skipped';res.reason='ファイルボックスに同じ証憑がないか確かめられなかったため、送っていません';return null;}
   if(dup){res.state='skipped';res.reason=`同じ証憑がファイルボックスにあります（ID ${dup.id}）。二重に登録しません`;return null;}
  }
  const f=it.fields,form=new FormData();form.append('company_id',String(cid));form.append('description',`v4.6 登録案（${res.ref}${it.receiptHash?'・証憑 '+it.receiptHash.slice(0,16):''}）`.slice(0,255));   // ファイルボックスで、同じ証憑を探せるように

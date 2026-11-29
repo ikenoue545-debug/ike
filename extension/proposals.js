@@ -107,10 +107,12 @@ function selectFor(r,f){
 const hex=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>ng(r.error);r.readAsDataURL(new Blob([bytes]));});
 async function bridge(path,body){
- const code=await get('bridgeCode','');if(!code)throw Error('ペアリングコードを入れてください（「Claude照合を起動」に表示されます）');
+ const code=(await chrome.storage.session.get('bridgeCode')).bridgeCode||'';if(!code)throw Error('ペアリングコードを入れてください（「Claude照合を起動」に表示されます）');
  let r;try{r=await fetch(BRIDGE+path,{method:body?'POST':'GET',headers:{'X-Bridge-Code':code,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});}
  catch{throw Error('この PC の Claude（中継役）につながりません。「Claude照合を起動」を開いているか確かめてください');}
- const j=await r.json().catch(()=>({ok:false,reason:'中継役の答えが読めません'}));if(!r.ok||!j.ok)throw Error(j.reason||`中継役のエラー（${r.status}）`);return j;
+ const j=await r.json().catch(()=>({ok:false,reason:'中継役の答えが読めません'}));
+ if(r.status===403&&/このページからは使えません/.test(j.reason||''))throw Error(`中継役に、この拡張機能を登録してください（1回だけ）：python tools/claude_bridge/bridge.py --extension-id ${chrome.runtime.id}`);
+ if(!r.ok||!j.ok)throw Error(j.reason||`中継役のエラー（${r.status}）`);return j;
 }
 async function readEvidence(list){
  ev.err='';ev.skippedNames=[];ev.busy='ファイルを開いています';render();
@@ -119,6 +121,7 @@ async function readEvidence(list){
   for(const f of list){
    const ext=(f.name.toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
    if(ext==='zip'){const z=await EC.readZip(await f.arrayBuffer());found.push(...z.files.map(x=>({name:x.base,mime:x.mime,bytes:x.bytes})));}
+   if(found.length>200||found.reduce((s,x)=>s+x.bytes.length,0)>150*1024*1024)throw Error('一度に読めるのは200件・合計150MBまでです。分けて読み込んでください');
    else if(!EC.DOC_EXT[ext])ev.skippedNames.push(`${f.name}（読めない形式）`);
    else if(f.size>10*1024*1024)ev.skippedNames.push(`${f.name}（10MBを超える）`);
    else found.push({name:f.name,mime:EC.DOC_EXT[ext],bytes:new Uint8Array(await f.arrayBuffer())});
@@ -175,7 +178,7 @@ function viewEvidence(v){
  const yenF=f=>Number.isFinite(f?.total)?yen(f.total):'金額不明';
  v.append(UI.accordion({title:'証憑（Google ドライブ・ファイル）',sub:ev.files.size?`${ev.files.size}件を読み込み済み`:'まだ読み込んでいません',open:accOpen.evidence??(!!ev.files.size||!!ev.drive),id:'evidence',onToggle:o=>{accOpen.evidence=o;}},E('div',{},
   E('p',{},'領収書・請求書（PDF・画像・ZIP）を選ぶと、この PC の Claude が日付・金額・取引先を読み、合う明細に付けます。金額・日付は明細のものを使い、Claude の読み取りは照合と表示にだけ使います。ファイルはこの画面の中だけに置きます（保存しません）。'),
-  E('div',{className:'row'},code,E('button',{id:'saveCode',textContent:'コードを保存',onclick:async()=>{await chrome.storage.local.set({bridgeCode:code.value.trim()});code.value='';ev.err='';render();}}),pick),
+  E('div',{className:'row'},code,E('button',{id:'saveCode',textContent:'コードを保存',onclick:async()=>{await chrome.storage.session.set({bridgeCode:code.value.trim()});code.value='';ev.err='';render();}}),pick),
   E('div',{className:'row'},E('button',{id:'driveOpen',textContent:'Google ドライブのフォルダから読む',onclick:()=>driveOpen(ev.drive?.path||'')}),E('span',{className:'muted',textContent:'（中継役に登録した証憑のフォルダの中だけ）'})),
   ev.drive?E('div',{className:'card',id:'drive'},
    E('div',{className:'row'},E('b',{textContent:'📁 '+(ev.drive.path||'（いちばん上）')}),ev.drive.path?E('button',{textContent:'↑ 上へ',onclick:()=>driveOpen(ev.drive.path.split('/').slice(0,-1).join('/'))}):null,
@@ -197,7 +200,7 @@ function evidenceCell(r){
  if(f&&/^image\//.test(f.mime))box.append(E('a',{href:f.url,target:'_blank'},E('img',{src:f.url,alt:'証憑',className:'thumb'})));
  else if(f)box.append(E('a',{href:f.url,target:'_blank',textContent:'PDF を開く'}));
  box.append(E('div',{className:'muted',textContent:'証憑：'+r.evidence.name+(f?'':'（ファイルをもう一度読み込むと送れます）')}),
-  f?.facts?E('div',{className:'muted',textContent:`読み取り：${f.facts.date||'日付不明'}・${Number.isFinite(f.facts.total)?yen(f.facts.total):'金額不明'}・${f.facts.counterparty||''}${f.facts.registration_no?'・登録番号あり':''}`}):null,
+  f?.facts?E('div',{className:'muted',textContent:`Claude の読み取り（未検証・画像で確かめてください）：${f.facts.date||'日付不明'}・${Number.isFinite(f.facts.total)?yen(f.facts.total):'金額不明'}・${f.facts.counterparty||''}${f.facts.registration_no?`・登録番号 ${f.facts.registration_no}（形だけ確認。実在は国税庁の公表サイトで）`:''}`}):null,
   E('button',{textContent:'証憑を外す',onclick:async()=>{PM.setEvidence(r,null);attach();await persist();render();}}));
  return box;
 }
@@ -316,7 +319,8 @@ async function registerReady(confirmId){
  const msgs=[];
  for(const g of groups){
   const files={};for(const x of g)if(x.evidence){const f=ev.files.get(x.evidence.hash);files[x.id]={name:f.name,mime:f.mime,b64:await b64(f.bytes)};}
-  const r=await chrome.runtime.sendMessage({type:'write/register',confirmId,txnIds:g.map(x=>x.id),files});if(!r?.ok)msgs.push(r?.reason);
+  const digest=await hex(new TextEncoder().encode(PM.planText(set.company.id,g)));   // 確かめの画面で見せた内容の印。本体が保存から組み立てた内容と違えば送らない
+  const r=await chrome.runtime.sendMessage({type:'write/register',confirmId,txnIds:g.map(x=>x.id),files,digest});if(!r?.ok)msgs.push(r?.reason);
  }
  wflash=msgs.filter(Boolean).join('／');UI.toast(msgs.length?'登録で止まったものがあります。記録を見てください':'freee に登録しました',msgs.length?'err':'ok');
  }catch(e){wflash='登録の途中で止まりました：'+e.message+'（登録の記録を見て、freee の画面で確かめてください）';}
@@ -408,6 +412,7 @@ async function render(){
  window.scrollTo(0,y);
 }
 chrome.storage.onChanged.addListener(async(ch,area)=>{if(area!=='local'||autoRunning)return;if(ch.proposalSet||ch.apiCompany){await load();render();}else if(ch.proposalJob)render();});
+async function moveBridgeCode(){const c=await get('bridgeCode','');if(c){await chrome.storage.session.set({bridgeCode:c});await chrome.storage.local.remove('bridgeCode');}}
 function initChrome(){
  const go=sel=>()=>{const el=document.querySelector(sel);if(el){if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({behavior:'smooth'});}};
  const menu=UI.hamburger([{icon:'⌂',label:'記帳の流れ（いちばん上）',run:()=>window.scrollTo({top:0,behavior:'smooth'})},{icon:'≡',label:'明細と登録案',run:go('#list')},{icon:'🧾',label:'証憑',run:go('#evidence')},
@@ -416,4 +421,4 @@ function initChrome(){
  UI.pullToRefresh(()=>refreshFromFreee());
 }
 initChrome();
-load().then(loadWrite).then(render);
+moveBridgeCode().then(load).then(loadWrite).then(render);

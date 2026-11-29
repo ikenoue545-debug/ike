@@ -354,9 +354,8 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             return False
         if o in origins:
             return True
-        if ext_id:   # 拡張機能の ID を登録したら、その拡張機能だけ
-            return o == 'chrome-extension://' + ext_id
-        return bool(EXT_ORIGIN.fullmatch(o))
+        # 拡張機能からは、ID を登録した1つだけ（未登録なら断る。ペアリングコードが漏れても、ほかの拡張機能からは使えない）
+        return bool(ext_id) and o == 'chrome-extension://' + ext_id
 
     class H(BaseHTTPRequestHandler):
         server_version = 'jikeika-claude-bridge/' + VERSION
@@ -506,7 +505,7 @@ def main(argv=None):
     print('  ペアリングコード（アプリの「証憑照合」に1回だけ入れる）:')
     print('    ' + code)
     print('  証憑のフォルダ:', root if root else '未登録（--evidence-root <フォルダ> で登録）')
-    print('  受け付ける拡張機能:', ('chrome-extension://' + ext_id) if ext_id else 'ID 未登録（ペアリングコードを知っている拡張機能すべて。--extension-id で1つに絞れます）')
+    print('  受け付ける拡張機能:', ('chrome-extension://' + ext_id) if ext_id else '未登録（拡張機能からは使えません。登録案の画面に出る ID を --extension-id で1回登録）')
     print('  止めるときは Ctrl+C')
     try:
         httpd.serve_forever()

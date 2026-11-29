@@ -39,14 +39,14 @@ async function makeDocs(dir){
  }
  await b.close();
 }
-async function startBridge(root){
+async function startBridge(root,extId){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'evb-'));
  // Windows では sh が使えないので、架空の claude の起動役は .cmd にする。設定フォルダは APPDATA
  const win=process.platform==='win32',py=win?'python':'python3',fake=path.join(ROOT,'tools/claude_bridge/tests/fake_claude.py');
  const launcher=path.join(tmp,win?'claude.cmd':'claude');
  if(win)fs.writeFileSync(launcher,`@${py} "${fake}" %*\r\n`);else{fs.writeFileSync(launcher,`#!/bin/sh\nexec python3 ${fake} "$@"\n`);fs.chmodSync(launcher,0o755);}
- const env={...process.env,XDG_CONFIG_HOME:tmp,APPDATA:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1'};
- const proc=spawn(py,[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root],{env,stdio:['ignore','pipe','pipe']});
+ const env={...process.env,XDG_CONFIG_HOME:tmp,APPDATA:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1',PYTHONIOENCODING:'utf-8'};
+ const proc=spawn(py,[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root,'--extension-id',extId],{env,stdio:['ignore','pipe','pipe']});
  let out='';proc.stdout.on('data',d=>out+=d);proc.stderr.on('data',d=>{if(process.env.EV_DEBUG)process.stderr.write(d);});
  for(let i=0;i<100&&!/Ctrl\+C/.test(out);i++)await new Promise(r=>setTimeout(r,100));
  return {proc,code:fs.readFileSync(path.join(tmp,'jikeika-claude-bridge','pairing-code'),'utf8').trim()};
@@ -55,9 +55,9 @@ async function startBridge(root){
 (async()=>{
  const drive=fs.mkdtempSync(path.join(os.tmpdir(),'drive-')),month=path.join(drive,'証憑','K001_架空商事','2026-11');fs.mkdirSync(month,{recursive:true});
  await makeDocs(month);
- const br=await startBridge(drive);
  const vdir=OUT&&fs.mkdtempSync(path.join(os.tmpdir(),'jikeika-video-'));
  const {ctx,sw,extId,close}=await H.open({fastApi:true,...(OUT?{recordVideo:{dir:vdir,size:{width:1280,height:720}}}:{})});
+ const br=await startBridge(drive,extId);   // 中継役には、この拡張機能の ID を登録して起動する
  await sw.evaluate(()=>chrome.storage.local.set({consent:{at:new Date().toISOString(),by:'デモ'}}));
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>{errors.push(e.message);if(process.env.STACK)console.error(e.stack);});
  let dialogs=0;p.on('dialog',d=>{dialogs++;d.accept();});

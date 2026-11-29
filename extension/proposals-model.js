@@ -136,5 +136,10 @@ function toCSV(rows,M){
   ...FIELDS.map(f=>nameOf(M,f,r.fields[f])),r.evidence?.name||'',[...r.reasons,...r.notes].join(' ／ '),r.by||'',r.at||''].map(q).join(','));
  return '﻿'+out.join('\r\n')+'\r\n';
 }
-return {FIELDS,LABEL,LEVEL,STATUS,masterLists,build,buildB,setBValue,setBVerified,setField,setEvidence,setStatus,cannotCheck,bulkCheckable,bulkCheck,summary,saved,restore,toCSV,nameOf};
+/** 登録する行の「確認の印」のもと：事業所・明細ID・日付・金額・科目など・証憑の印・種類・消し込む取引。画面と本体で同じ文字列になる */
+function planText(companyId,rows){
+ const f=r=>[r.id,r.kind||'',r.date||'',r.amount??'',...FIELDS.map(k=>r.fields?.[k]??''),r.evidence?.hash||'',r.target?.deal_id??''].join(',');
+ return companyId+'|'+rows.map(f).sort().join(';');
+}
+return {planText,FIELDS,LABEL,LEVEL,STATUS,masterLists,build,buildB,setBValue,setBVerified,setField,setEvidence,setStatus,cannotCheck,bulkCheckable,bulkCheck,summary,saved,restore,toCSV,nameOf};
 });

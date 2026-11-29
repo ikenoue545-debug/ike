@@ -104,3 +104,10 @@ test('結果のCSV：BOM付き・判定と気づいた点',()=>{
  const r=X.match([{id:'e',name:'謎.png',facts:F({date:'2026-04-22',total:7700,counterparty:'ネットショップ'})}],rows);
  const csv=X.toCSV(r);assert.ok(csv.startsWith('﻿"判定"'));assert.match(csv,/"帳簿に見当たらない","謎.png","2026-04-22","7700"/);
 });
+
+test('ZIP：呼ぶ側で件数・合計の上限を小さくでき、展開しながら止める（画面は200件・150MBまで）',async()=>{
+ const z=zip([{name:'a.pdf',data:'%PDF-1.4 aaaa'},{name:'b.pdf',data:'%PDF-1.4 bbbb'},{name:'c.pdf',data:'%PDF-1.4 cccc'}]);
+ await assert.rejects(X.readZip(z,{files:2}),/多すぎます（2件まで）/);
+ await assert.rejects(X.readZip(z,{totalBytes:20}),/合計0MBを超えて/);
+ assert.equal((await X.readZip(z)).files.length,3);
+});

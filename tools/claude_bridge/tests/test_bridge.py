@@ -24,7 +24,7 @@ class BridgeTest(unittest.TestCase):
         cls.httpd, cls.code, cls.ex = bridge.serve(port=0, code='test-code-0123456789abcdef', claude=str(launcher))
         cls.port = cls.httpd.server_address[1]
         # serve() に port=0 を渡すと Host の確認が「:0」になるので、実際のポートで作り直す
-        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, cls.ex, cls.port, bridge.DEFAULT_ORIGINS)
+        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, cls.ex, cls.port, bridge.DEFAULT_ORIGINS, None, 'abcdefghijklmnopabcdefghijklmnop')
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
     @classmethod
@@ -52,6 +52,15 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(s, 200)
         self.assertTrue(b['ok'] and b['claude'])
         self.assertEqual(h.get('Access-Control-Allow-Origin'), 'null')
+
+    def test_extension_origin(self):
+        ext = 'chrome-extension://' + 'abcdefghijklmnopabcdefghijklmnop'
+        s, h, _ = self.req('GET', '/v1/status', headers={'Origin': ext})
+        self.assertEqual(s, 200)
+        self.assertEqual(h.get('Access-Control-Allow-Origin'), ext)
+        self.assertEqual(self.req('GET', '/v1/status', headers={'Origin': ext, 'X-Bridge-Code': 'wrong'})[0], 401)
+        for bad in ('chrome-extension://short', 'chrome-extension://' + 'z' * 32, 'moz-extension://' + 'a' * 32, ext + '.evil.example'):
+            self.assertEqual(self.req('GET', '/v1/status', headers={'Origin': bad})[0], 403, bad)
 
     def test_guards(self):
         self.assertEqual(self.req('GET', '/v1/status', headers={'X-Bridge-Code': 'wrong'})[0], 401)

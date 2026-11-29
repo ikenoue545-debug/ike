@@ -42,6 +42,8 @@ TIMEOUT = 900                        # Claude の1回の作業の上限（秒）
 EXT = {'pdf': 'application/pdf', 'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'gif': 'image/gif'}
 # file:// で開いたアプリは Origin が "null"。開発用に http://127.0.0.1 から開く場合は --allow-origin で足す
 DEFAULT_ORIGINS = ('null',)
+# v4.6：拡張機能（Review Link）の登録案の画面からも使う。拡張機能の Origin は chrome-extension://<32文字の ID>。ペアリングコードは同じく必須
+EXT_ORIGIN = re.compile(r'chrome-extension://[a-p]{32}')
 KINDS = ('receipt', 'invoice', 'statement', 'other', 'unreadable')
 DROP_ENV = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY')
 
@@ -174,7 +176,7 @@ def auth_hint(text: str) -> str | None:
 
 def supports_restricted(claude: str) -> bool:
     try:
-        out = subprocess.run([claude, '--help'], capture_output=True, text=True, timeout=30, env=child_env())
+        out = subprocess.run([claude, '--help'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, env=child_env())
         return '--restricted' in (out.stdout or '')
     except Exception:
         return False
@@ -205,7 +207,7 @@ class Extractor:
                 (work / name).write_bytes(d['bytes'])
                 names.append(name)
             prompt = PROMPT.format(files='\n'.join('- ' + n for n in names))
-            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8',
+            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                cwd=str(work), timeout=TIMEOUT, env=child_env())
             if p.returncode != 0:
                 raise RuntimeError(auth_hint((p.stderr or '') + (p.stdout or '')) or ('Claude Code が止まりました：' + (p.stderr or p.stdout or '').strip()[:300]))
@@ -246,8 +248,114 @@ def decode_docs(payload: dict) -> list:
     return out
 
 
-def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple):
+# ---- v4.6：Google ドライブ（パソコン版で同期したフォルダ）から証憑を読む。登録した1フォルダの中だけ ----
+def load_root(new: str | None = None) -> Path | None:
+    """証憑のフォルダ（--evidence-root で1回登録）。設定フォルダに覚える。"""
+    f = config_dir() / 'evidence-root'
+    if new is not None:
+        root = Path(new).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError('フォルダではありません')
+        config_dir().mkdir(parents=True, exist_ok=True)
+        f.write_text(str(root), encoding='utf-8')
+        return root
+    if f.exists():
+        r = Path(f.read_text(encoding='utf-8').strip())
+        return r if r.is_dir() else None
+    return None
+
+
+def linked(p: Path) -> bool:
+    """シンボリックリンク・ジャンクション（Windows）・別の場所を指すものか。実体のパスが「親の実体＋名前」と違えば、リンクとみなす。"""
+    try:
+        if p.is_symlink() or (hasattr(p, 'is_junction') and p.is_junction()):
+            return True
+        return os.path.normcase(os.path.realpath(p)) != os.path.normcase(os.path.join(os.path.realpath(p.parent), p.name))
+    except OSError:
+        return True
+
+
+def inside(root: Path, rel: str) -> Path:
+    """root の中の rel を返す。外へ出る道（..・絶対パス・ドライブ名・リンク・ジャンクション）は断る。"""
+    rel = (rel or '').replace('\\', '/').strip('/')
+    if len(rel) > 400 or any(part in ('', '.', '..') for part in rel.split('/') if rel) or re.search(r'[:*?"<>|\x00-\x1f]', rel):
+        raise ValueError('フォルダの指定が正しくありません')
+    target = root.joinpath(*[x for x in rel.split('/') if x]) if rel else root
+    cur = root
+    for part in ([x for x in rel.split('/') if x] if rel else []):
+        cur = cur / part
+        if linked(cur):
+            raise ValueError('リンク・ジャンクションの先は読みません')
+    real, rroot = target.resolve(strict=True), root.resolve(strict=True)
+    if real != rroot and rroot not in real.parents:
+        raise ValueError('登録したフォルダの外は読みません')
+    return real
+
+
+def list_folder(root: Path, rel: str) -> dict:
+    d = inside(root, rel)
+    if not d.is_dir():
+        raise ValueError('フォルダではありません')
+    dirs, files = [], []
+    for e in sorted(d.iterdir(), key=lambda x: x.name):
+        if e.name.startswith(('.', '~$')) or e.name.lower() in ('desktop.ini', 'thumbs.db') or linked(e):
+            continue
+        if e.is_dir():
+            dirs.append(e.name)
+        elif e.suffix.lower().lstrip('.') in EXT:
+            try:
+                files.append({'name': e.name, 'size': e.stat().st_size})
+            except OSError:
+                pass
+    return {'path': rel.strip('/'), 'dirs': dirs[:500], 'files': files[:500]}
+
+
+def read_files(root: Path, rel: str, names: list) -> list:
+    d = inside(root, rel)
+    if not isinstance(names, list) or not names or len(names) > MAX_DOCS:
+        raise ValueError(f'1回に読めるのは{MAX_DOCS}件までです')
+    out = []
+    for n in names:
+        if not isinstance(n, str) or '/' in n or '\\' in n or n in ('.', '..'):
+            raise ValueError('ファイル名が正しくありません')
+        f = inside(root, (rel.strip('/') + '/' + n).strip('/'))
+        if f.parent != d or not f.is_file():
+            raise ValueError('ファイルが見つかりません')
+        ext = f.suffix.lower().lstrip('.')
+        if ext not in EXT:
+            raise ValueError('読める形式は PDF・PNG・JPEG・WebP・GIF です')
+        size = f.stat().st_size
+        if size > MAX_DOC_BYTES:
+            raise ValueError(f'{n} は 10MB を超えています')
+        out.append({'name': n, 'ext': ext, 'data': base64.b64encode(f.read_bytes()).decode('ascii')})   # ドライブのストリーミングならここでダウンロードが走る
+    return out
+
+
+def load_extension_id(new: str | None = None) -> str | None:
+    """拡張機能（Review Link）の ID。1回登録すると、その拡張機能からだけ受け付ける（ほかの拡張機能は断る）。"""
+    f = config_dir() / 'extension-id'
+    if new is not None:
+        if not re.fullmatch(r'[a-p]{32}', new):
+            raise ValueError('拡張機能の ID は a〜p の32文字です')
+        config_dir().mkdir(parents=True, exist_ok=True)
+        f.write_text(new, encoding='ascii')
+        return new
+    if f.exists():
+        v = f.read_text(encoding='ascii').strip()
+        return v if re.fullmatch(r'[a-p]{32}', v) else None
+    return None
+
+
+def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple, root: Path | None = None, ext_id: str | None = None):
     hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
+
+    def allowed(o):
+        if o is None:
+            return False
+        if o in origins:
+            return True
+        # 拡張機能からは、ID を登録した1つだけ（未登録なら断る。ペアリングコードが漏れても、ほかの拡張機能からは使えない）
+        return bool(ext_id) and o == 'chrome-extension://' + ext_id
 
     class H(BaseHTTPRequestHandler):
         server_version = 'jikeika-claude-bridge/' + VERSION
@@ -258,11 +366,11 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
 
         def _origin_ok(self):
             o = self.headers.get('Origin')
-            return o is None or o in origins
+            return o is None or allowed(o)
 
         def _cors(self):
             o = self.headers.get('Origin')
-            if o is not None and o in origins:
+            if allowed(o):
                 self.send_header('Access-Control-Allow-Origin', o)
                 self.send_header('Vary', 'Origin')
 
@@ -289,7 +397,7 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             return True
 
         def do_OPTIONS(self):
-            if self.headers.get('Host') not in hosts or self.headers.get('Origin') not in origins:
+            if self.headers.get('Host') not in hosts or not allowed(self.headers.get('Origin')):
                 self.send_response(403)
                 self.end_headers()
                 return
@@ -303,15 +411,24 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             self.end_headers()
 
         def do_GET(self):
-            if self.path != '/v1/status':
+            from urllib.parse import urlsplit, parse_qs
+            u = urlsplit(self.path)
+            if u.path not in ('/v1/status', '/v1/folder'):
                 return self._send(404, {'ok': False, 'reason': 'ありません'})
             if not self._guard():
                 return
+            if u.path == '/v1/folder':
+                if root is None:
+                    return self._send(409, {'ok': False, 'reason': '証憑のフォルダが登録されていません（中継役を --evidence-root <フォルダ> 付きで1回起動してください）'})
+                try:
+                    return self._send(200, {'ok': True, **list_folder(root, (parse_qs(u.query).get('path') or [''])[0])})
+                except (ValueError, OSError) as e:
+                    return self._send(400, {'ok': False, 'reason': str(e) if isinstance(e, ValueError) else 'フォルダを読めませんでした'})
             self._send(200, {'ok': True, 'version': VERSION, 'claude': bool(extractor), 'busy': bool(extractor and extractor.lock.locked()),
-                             'maxDocs': MAX_DOCS, 'maxDocBytes': MAX_DOC_BYTES})
+                             'maxDocs': MAX_DOCS, 'maxDocBytes': MAX_DOC_BYTES, 'folder': root.name if root else None})
 
         def do_POST(self):
-            if self.path != '/v1/extract':
+            if self.path not in ('/v1/extract', '/v1/folder/files'):
                 return self._send(404, {'ok': False, 'reason': 'ありません'})
             if not self._guard():
                 return
@@ -324,6 +441,16 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
             if n <= 0 or n > MAX_BODY:
                 return self._send(413, {'ok': False, 'reason': '送る量が多すぎます'})
             raw = self.rfile.read(n)
+            if self.path == '/v1/folder/files':
+                if root is None:
+                    return self._send(409, {'ok': False, 'reason': '証憑のフォルダが登録されていません'})
+                try:
+                    q = json.loads(raw.decode('utf-8'))
+                    return self._send(200, {'ok': True, 'files': read_files(root, str(q.get('path') or ''), q.get('names'))})
+                except (ValueError, UnicodeDecodeError, AttributeError) as e:
+                    return self._send(400, {'ok': False, 'reason': str(e) or '指定が正しくありません'})
+                except OSError:
+                    return self._send(502, {'ok': False, 'reason': 'ファイルを読めませんでした（ドライブの同期を確かめてください）'})
             if extractor is None:
                 return self._send(503, {'ok': False, 'reason': 'この PC に Claude Code（claude コマンド）が見つかりません'})
             try:
@@ -345,28 +472,40 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
     return H
 
 
-def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None):
+def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None, root=None, ext_id=None):
     code = code or load_code()
     claude = claude if claude is not None else find_claude()
     ex = Extractor(claude, model) if claude else None
-    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins)))
+    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins), root, ext_id))
     return httpd, code, ex
 
 
 def main(argv=None):
+    # Windows のコマンドプロンプト（cp932）や、出力をつないだときに、表せない字で止まらないようにする
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(errors='replace')
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description='自計化レビュー ⇄ Claude Code の中継役（証憑照合）')
     ap.add_argument('--port', type=int, default=PORT)
     ap.add_argument('--new-code', action='store_true', help='ペアリングコードを作り直す')
     ap.add_argument('--model', help='Claude Code に渡すモデル名（省略時は Claude Code の設定のまま）')
     ap.add_argument('--allow-origin', action='append', default=[], help='開発用：file:// 以外から開くときの Origin')
+    ap.add_argument('--extension-id', help='Review Link（拡張機能）の ID（a〜p の32文字）。1回入れると覚え、その拡張機能からだけ受け付ける')
+    ap.add_argument('--evidence-root', help='証憑を入れている Google ドライブ（パソコン版で同期）のフォルダ。1回入れると覚える。中継役はこの中だけ読む')
     a = ap.parse_args(argv)
     code = load_code(new=a.new_code)
-    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + tuple(a.allow_origin), a.model)
+    root = load_root(a.evidence_root) if a.evidence_root else load_root()
+    ext_id = load_extension_id(a.extension_id) if a.extension_id else load_extension_id()
+    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + tuple(a.allow_origin), a.model, root, ext_id)
     print('自計化レビュー ⇄ Claude Code 中継役', VERSION)
     print('  待ち受け: http://127.0.0.1:%d （この PC の中だけ）' % a.port)
     print('  Claude Code:', ex.claude if ex else '見つかりません（https://claude.com/claude-code から入れて、claude を起動して /login）')
     print('  ペアリングコード（アプリの「証憑照合」に1回だけ入れる）:')
     print('    ' + code)
+    print('  証憑のフォルダ:', root if root else '未登録（--evidence-root <フォルダ> で登録）')
+    print('  受け付ける拡張機能:', ('chrome-extension://' + ext_id) if ext_id else '未登録（拡張機能からは使えません。登録案の画面に出る ID を --extension-id で1回登録）')
     print('  止めるときは Ctrl+C')
     try:
         httpd.serve_forever()

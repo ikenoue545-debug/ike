@@ -73,8 +73,8 @@ const check=async(label,fn)=>{try{await fn();results.push(['OK',label]);}catch(e
  await check('拡張機能に、freee のドメイン以外への通信先・画面の自動操作がない（コードの検索）',async()=>{
   const fs=require('fs'),path=require('path'),dir=path.join(__dirname,'..','extension');
   const src=fs.readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
-  // コードに書いてよい URL は、freee の公式 API・ログインの2つだけ（ほかはダウンロードの URL を読み直すだけ）
-  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])].sort(),['http://127.0.0.1:47615','https://accounts.secure.freee.co.jp','https://api.freee.co.jp']);   // 127.0.0.1:47615 は、この PC の中継役（証憑を Claude で読む。設計の通信先）
+  // SVG の名前空間（http://www.w3.org/2000/svg）は通信先ではないので除く。コードに書いてよい URL は、freee の公式 API・ログインの2つだけ（ほかはダウンロードの URL を読み直すだけ）
+  assert.deepStrictEqual([...new Set(src.match(/https?:\/\/[^\s'"`)]+/g)||[])].filter(u=>u!=='http://www.w3.org/2000/svg').sort(),['http://127.0.0.1:47615','https://accounts.secure.freee.co.jp','https://api.freee.co.jp']);   // 127.0.0.1:47615 は、この PC の中継役（証憑を Claude で読む。設計の通信先）
   assert.ok(!/\.click\(\)|dispatchEvent\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src));
   const m=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
   assert.deepStrictEqual(m.host_permissions,['https://*.freee.co.jp/*','http://127.0.0.1:47615/*']);

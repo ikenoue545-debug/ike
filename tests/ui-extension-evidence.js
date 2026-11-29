@@ -71,8 +71,9 @@ async function startBridge(root){
   await p.fill('#confirmId','1');await p.click('#make');await p.waitForSelector('#list',{timeout:120000});
   await p.locator('#evidence').scrollIntoViewIfNeeded();
   await caption('この PC の Claude（中継役）のペアリングコードを入れ、Google ドライブの証憑フォルダを開きます');
-  await p.fill('#bridgeCode',br.code);await p.click('#saveCode');await wait(500);
-  await p.click('#driveOpen');
+  const openEv=()=>p.evaluate(()=>{const d=document.getElementById('evidence');if(d)d.open=true;});
+  await openEv();await p.fill('#bridgeCode',br.code);await p.click('#saveCode');await wait(500);
+  await openEv();await p.click('#driveOpen');
   for(const dir of ['証憑','K001_架空商事','2026-11']){await p.getByRole('button',{name:'📁 '+dir}).click();await wait(700);}
   await check('ドライブのフォルダの中の証憑が見える（中継役が登録したフォルダの中だけ）',async()=>{await p.waitForFunction(()=>/証憑 3件/.test(document.querySelector('#driveRead')?.textContent||''),null,{timeout:10000});});
   await caption('「このフォルダの証憑を Claude で読む」。日付・金額・取引先を読み、合う明細に付けます');
@@ -100,6 +101,7 @@ async function startBridge(root){
   await p.fill('#wConfirm','1');await wait(500);
   await caption('事業所IDを入れて登録。証憑をファイルボックスに上げ、証憑付きの取引を作り、明細と消し込みます');
   await p.click('#wRegister');
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');   // 登録前の確認はモーダル
   await p.waitForFunction(()=>/登録 \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await check('C：証憑付きの取引ができ、明細と消し込まれる（2件）',async()=>{
    for(const t of ['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ｶｸｳｼｮｳﾃﾝ']){const x=txn(t);assert.equal(x.status,2,t);const d=D.deals.find(d=>d.reconciledTxn===x.id);assert.ok(d,t);assert.equal(d.receipts.length,1);assert.match(d.ref_number,/^v46-/);}
@@ -114,6 +116,7 @@ async function startBridge(root){
   });
   await caption('登録しました。取り消すと、作った取引を消し、明細は未処理に戻ります（証憑はファイルボックスに残します）');
   await p.getByRole('button',{name:'この登録を取り消す'}).click();
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');   // 取り消しの前の確認もモーダル
   await p.waitForFunction(()=>/取り消し \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await check('取り消すと取引は消え、明細は未処理に戻る。証憑は残る',async()=>{
    for(const t of ['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ｶｸｳｼｮｳﾃﾝ'])assert.equal(txn(t).status,1,t);

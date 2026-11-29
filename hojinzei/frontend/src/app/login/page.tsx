@@ -52,7 +52,7 @@ export default function LoginPage() {
         <div className="mb-5 flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-600 font-bold text-white">法</span>
           <div>
-            <h1 className="text-base font-semibold">法人税申告書AIアシスタント</h1>
+            <h1 className="text-base font-semibold">会計アプリ（統合）</h1>
             <p className="text-xs text-slate-500">ログインしてください</p>
           </div>
         </div>

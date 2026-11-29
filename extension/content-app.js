@@ -2,6 +2,9 @@
    利用者が「受信トレイで確認」を押したときだけ、ページへ渡す。ほかの file:// のページでは何もしない。 */
 (()=>{
 let ready=false;
+// 渡し先は同じページだけ（file:// は origin が null のため '*' しか書けない。http で開いたときはそのオリジンに限る）
+const TARGET=location.protocol==='file:'?'*':location.origin;
+const same=e=>e.source===window&&(location.protocol==='file:'||e.origin===location.origin);
 function banner(ob){
  let b=document.getElementById('jikeika-ext-banner');
  if(!b){b=document.createElement('div');b.id='jikeika-ext-banner';b.style.cssText='position:fixed;right:18px;top:18px;z-index:2147483646;width:360px;background:linear-gradient(160deg,rgba(17,31,56,.96),rgba(7,13,26,.96));border:1px solid rgba(107,228,239,.4);border-radius:18px;box-shadow:0 0 0 1px rgba(107,228,239,.15),0 18px 50px rgba(0,0,0,.45),0 0 30px rgba(107,228,239,.18);padding:16px 18px;font:13px/1.55 Inter,"Noto Sans JP",sans-serif;color:#eaf1fc;backdrop-filter:blur(10px)';document.documentElement.appendChild(b);}
@@ -20,19 +23,19 @@ function banner(ob){
   if(!r?.ok){msg.textContent=r?.reason||'送る資料が見つかりません';go.disabled=false;return;}
   const id=r.delivery.id;
   const onResult=async e=>{
-   if(e.source!==window||e.data?.type!=='jikeika-ext/result'||e.data.id!==id)return;
+   if(!same(e)||e.data?.type!=='jikeika-ext/result'||e.data.id!==id)return;
    window.removeEventListener('message',onResult);
    if(e.data.ok){await chrome.runtime.sendMessage({type:'outbox/done',id});b.remove();}
    else{msg.textContent='受け取られませんでした：'+e.data.reason;go.disabled=false;}
   };
   window.addEventListener('message',onResult);
-  window.postMessage(r.delivery,'*');
+  window.postMessage(r.delivery,TARGET);
  };
  row.append(go,later);b.append(eb,t,p,msg,row);
 }
 async function check(){const {outbox}=await chrome.storage.local.get('outbox');if(outbox)banner(outbox);}
-window.addEventListener('message',e=>{if(e.source===window&&e.data?.type==='jikeika-ext/ready'&&e.data.version===1&&!ready){ready=true;check();}});
+window.addEventListener('message',e=>{if(same(e)&&e.data?.type==='jikeika-ext/ready'&&e.data.version===1&&!ready){ready=true;check();}});
 // ページが先に「受け取れる」と知らせ終えていることがあるので、こちらからも聞く（自計化レビュー以外のページは答えない）
-window.postMessage({type:'jikeika-ext/hello',version:1},'*');
+window.postMessage({type:'jikeika-ext/hello',version:1},TARGET);
 chrome.storage.onChanged.addListener((ch,area)=>{if(area==='local'&&ch.outbox){if(!ready)return;if(ch.outbox.newValue)banner(ch.outbox.newValue);else document.getElementById('jikeika-ext-banner')?.remove();}});
 })();

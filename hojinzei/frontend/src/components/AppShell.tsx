@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-[1600px] items-center gap-6 px-4 py-2.5">
           <Link href="/home" className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-indigo-600 text-sm font-bold text-white">法</span>
-            <span className="text-sm font-semibold text-slate-800">法人税申告書AIアシスタント</span>
+            <span className="text-sm font-semibold text-slate-800">会計アプリ（統合）</span>
           </Link>
           <nav className="flex gap-1">
             {nav.map((n) => (

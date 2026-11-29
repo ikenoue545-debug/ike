@@ -60,8 +60,13 @@ set "HOJINZEI_ENV=dev"
 if not defined HOJINZEI_SEED_DEMO set "HOJINZEI_SEED_DEMO=0"
 echo.
 echo アプリを起動しています...
-start "houjinzei-backend" /min cmd /c "cd /d %~dp0backend && .venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000"
-start "houjinzei-frontend" /min cmd /c "cd /d %~dp0frontend && npm run start -- -p 3000"
+rem ポート 8000・3000 がほかのアプリで使われていたら、止めずに案内して終わる（ほかのアプリを止めない）
+for %%P in (8000 3000) do (
+  netstat -ano | findstr /r /c:"127.0.0.1:%%P .*LISTENING" /c:"0.0.0.0:%%P .*LISTENING" /c:"\[::\]:%%P .*LISTENING" >nul && goto port_busy
+)
+set "HOJINZEI_ROOT=%~dp0"
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Start-Process -FilePath (Join-Path $env:HOJINZEI_ROOT 'backend\.venv\Scripts\python.exe') -ArgumentList '-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port','8000' -WorkingDirectory (Join-Path $env:HOJINZEI_ROOT 'backend') -WindowStyle Minimized -PassThru).Id"`) do set "BE_PID=%%I"
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','npm run start -- -p 3000' -WorkingDirectory (Join-Path $env:HOJINZEI_ROOT 'frontend') -WindowStyle Minimized -PassThru).Id"`) do set "FE_PID=%%I"
 
 set /a n=0
 :wait
@@ -88,9 +93,9 @@ echo ==============================================
 pause >nul
 
 rem ---- 7 停止
-for %%P in (8000 3000) do (
-  for /f "tokens=5" %%I in ('netstat -ano ^| findstr ":%%P " ^| findstr LISTENING') do taskkill /pid %%I /t /f >nul 2>nul
-)
+rem 起動したプロセス（記録した PID）だけを止める。ポート番号だけでほかのアプリを止めない
+if defined BE_PID taskkill /pid %BE_PID% /t /f >nul 2>nul
+if defined FE_PID taskkill /pid %FE_PID% /t /f >nul 2>nul
 echo 終了しました。
 timeout /t 2 >nul
 exit /b 0
@@ -123,5 +128,13 @@ exit /b 1
 echo.
 echo 起動に時間がかかっています。しばらくしてから http://127.0.0.1:3000 を開いてください。
 echo 開けないときは、最小化されている2つの黒い画面のメッセージを確認してください。
+pause
+exit /b 1
+
+:port_busy
+echo.
+echo ポート 8000 か 3000 を、ほかのアプリが使っています。
+echo 前に起動した会計アプリが残っているときは、その黒い画面でキーを押して終わらせてください。
+echo わからないときは、パソコンを再起動してから、もう一度 start.bat を押してください。
 pause
 exit /b 1

@@ -9,6 +9,8 @@ import pytest
 from app.routers import apps as A
 from test_api import app, client, login  # noqa: F401
 
+LOCAL = {'host': '127.0.0.1:8000'}
+
 
 def test_list_requires_login_and_shows_every_app(client):
     assert client.get('/api/apps').status_code == 401
@@ -28,18 +30,21 @@ def test_list_requires_login_and_shows_every_app(client):
 
 def test_html_apps_served_with_isolation_headers(client):
     for app_id, mark in (('jikeika-review', 'ReviewHandoff'), ('kicho-review', '記帳レビュー')):
-        r = client.get(f'/apps/{app_id}')
+        r = client.get(f'/apps/{app_id}', headers=LOCAL)
         assert r.status_code == 200 and r.headers['content-type'].startswith('text/html')
         assert mark in r.text
         for k, v in A.HTML_HEADERS.items():
             assert r.headers[k] == v
-        # アプリ自身の CSP（外部への通信の禁止）が残っている
-        assert "connect-src" in r.text
+        # レスポンスのヘッダーでも CSP を強制する（アプリの中の meta の CSP と重ねて効く）
+        csp = r.headers['content-security-policy']
+        assert "frame-ancestors 'none'" in csp and "base-uri 'none'" in csp and "form-action 'none'" in csp
+        assert csp.startswith("connect-src 'none';" if app_id == 'kicho-review' else 'connect-src http://127.0.0.1:47615;')
+        assert "connect-src" in r.text  # アプリの中の CSP も残っている
 
 
 @pytest.mark.parametrize('bad', ['../README', '..%2F..%2Fetc%2Fpasswd', 'review-link', 'kessan', 'JIKEIKA-REVIEW', 'x' * 41, 'jikeika-review.html'])
 def test_html_rejects_other_ids_and_paths(client, bad):
-    assert client.get(f'/apps/{bad}').status_code == 404
+    assert client.get(f'/apps/{bad}', headers=LOCAL).status_code == 404
 
 
 def test_zip_has_only_listed_files_and_no_tests(client):
@@ -79,4 +84,37 @@ def test_symlink_outside_is_not_served(tmp_path, monkeypatch, client):
     outside.write_text('<html>secret</html>', encoding='utf-8')
     (tmp_path / 'dist' / '自計化レビュー_v4.4b.html').symlink_to(outside)
     monkeypatch.setenv('HOJINZEI_APPS_DIR', str(tmp_path))
-    assert client.get('/apps/jikeika-review').status_code == 404
+    assert client.get('/apps/jikeika-review', headers=LOCAL).status_code == 404
+
+
+def test_html_only_for_local_host_names(client):
+    """DNS の付け替えでほかのサイトの名前から読まれないよう、127.0.0.1・localhost の名前のときだけ返す。"""
+    assert client.get('/apps/jikeika-review', headers={'host': 'localhost:8000'}).status_code == 200
+    for h in ('evil.example', 'evil.example:8000', '127.0.0.1:3000', '192.168.0.2:8000'):
+        assert client.get('/apps/jikeika-review', headers={'host': h}).status_code == 403
+
+
+def test_every_zip_entry_is_listed_and_passes_secret_scan(client):
+    """ZIP に入るのは一覧のファイルだけ。一覧の全ファイルを、リポジトリの秘密情報の検査（scripts/check-secrets.py）にもかける。"""
+    import subprocess
+    import sys
+    staff = login(client, 'staff@t.example')
+    root = A.apps_root()
+    listed = []
+    for a in A.APPS:
+        if a.kind != 'download':
+            continue
+        z = zipfile.ZipFile(io.BytesIO(client.get(f'/api/apps/download/{a.id}', headers=staff).content))
+        assert sorted(z.namelist()) == sorted(f if f.startswith(a.files[0].split('/')[0] + '/') else f'{a.files[0].split("/")[0]}/{f.split("/")[-1]}' for f in a.files)
+        for info in z.infolist():
+            assert not info.filename.startswith('/') and '..' not in info.filename.split('/')
+        listed += list(a.files)
+    r = subprocess.run([sys.executable, str(root / 'scripts' / 'check-secrets.py'), '--root', str(root), *listed], capture_output=True, text=True, cwd=str(root))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_list_has_handoffs_and_pending_decisions(client):
+    d = client.get('/api/apps', headers=login(client, 'staff@t.example')).json()
+    assert any(h['to'].startswith('決算') for h in d['handoffs'])
+    assert len(d['pending']) == 4
+    assert all(a['network'] for a in d['apps'])

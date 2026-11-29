@@ -20,11 +20,15 @@ if not defined HOJINZEI_SEED_DEMO set "HOJINZEI_SEED_DEMO=0"
 
 set "HOJINZEI_HOME=%~dp0"
 set "HOJINZEI_APPS_DIR=%~dp0apps"
+rem ポート 8000・3000 がほかのアプリで使われていたら、止めずに案内して終わる（ほかのアプリを止めない）
+for %%P in (8000 3000) do (
+  netstat -ano | findstr /r /c:"127.0.0.1:%%P .*LISTENING" /c:"0.0.0.0:%%P .*LISTENING" /c:"\[::\]:%%P .*LISTENING" >nul && goto port_busy
+)
 echo アプリを起動しています...
-start "houjinzei-backend" /min /d "%~dp0backend" "%~dp0backend\houjinzei-backend.exe"
 set "PORT=3000"
 set "HOSTNAME=127.0.0.1"
-start "houjinzei-frontend" /min /d "%~dp0frontend" "%~dp0frontend\node.exe" server.js
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Start-Process -FilePath (Join-Path $env:HOJINZEI_HOME 'backend\houjinzei-backend.exe') -WorkingDirectory (Join-Path $env:HOJINZEI_HOME 'backend') -WindowStyle Minimized -PassThru).Id"`) do set "BE_PID=%%I"
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Start-Process -FilePath (Join-Path $env:HOJINZEI_HOME 'frontend\node.exe') -ArgumentList 'server.js' -WorkingDirectory (Join-Path $env:HOJINZEI_HOME 'frontend') -WindowStyle Minimized -PassThru).Id"`) do set "FE_PID=%%I"
 
 set /a n=0
 :wait
@@ -50,15 +54,26 @@ echo  （先にこの画面を閉じると、アプリが動いたままにな�
 echo ==============================================
 pause >nul
 
-for %%P in (8000 3000) do (
-  for /f "tokens=5" %%I in ('netstat -ano ^| findstr ":%%P " ^| findstr LISTENING') do taskkill /pid %%I /t /f >nul 2>nul
-)
+rem 起動したプロセス（記録した PID）だけを止める。ポート番号だけでほかのアプリを止めない
+if defined BE_PID taskkill /pid %BE_PID% /t /f >nul 2>nul
+if defined FE_PID taskkill /pid %FE_PID% /t /f >nul 2>nul
 echo 終了しました。
 timeout /t 2 >nul
 exit /b 0
 
 :fail_wait
 echo.
-echo 起動に時間がかかっています。しばらくしてから http://127.0.0.1:3000 を開いてください。
+echo 起動できませんでした（90秒待っても応答がありません）。起動したプロセスを止めます。
+rem 起動したプロセス（記録した PID）だけを止める。ポート番号だけでほかのアプリを止めない
+if defined BE_PID taskkill /pid %BE_PID% /t /f >nul 2>nul
+if defined FE_PID taskkill /pid %FE_PID% /t /f >nul 2>nul
+pause
+exit /b 1
+
+:port_busy
+echo.
+echo ポート 8000 か 3000 を、ほかのアプリが使っています。
+echo 前に起動した会計アプリが残っているときは、その黒い画面でキーを押して終わらせてください。
+echo わからないときは、パソコンを再起動してから、もう一度 start.bat を押してください。
 pause
 exit /b 1

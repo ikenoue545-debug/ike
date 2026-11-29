@@ -31,7 +31,7 @@ test('拡張機能に入れた proposal-core は src/v46 と1文字も違わな�
 
 test('行：案の値と名前、口座名、確度。「人が決める」は値を空にして出す',()=>{
  const {M,rows,by}=setup();
- assert.strictEqual(rows.length,8);
+ assert.strictEqual(rows.length,10);
  const t=by['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ'];
  assert.strictEqual(t.level,'high');assert.strictEqual(t.wallet,'架空銀行 普通');
  assert.strictEqual(PM.nameOf(M,'account_item_id',t.fields.account_item_id),'通信費');assert.strictEqual(PM.nameOf(M,'partner_id',t.fields.partner_id),'架空通信株式会社');
@@ -60,7 +60,7 @@ test('まとめて確認：「高」で直していないものだけ。「人�
  PM.setField(g,'account_item_id',203,M);PM.setField(g,'tax_code',21,M);PM.setStatus(g,'checked',M,'架空の確認者');assert.strictEqual(g.status,'checked');
  PM.setStatus(by['ｱﾏｿﾞﾝ ﾃｽﾄ'],'hold',M);
  const s=PM.summary(rows);
- assert.deepStrictEqual(s.byStatus,{open:4,checked:3,hold:1});assert.strictEqual(s.edited,2);assert.strictEqual(s.checkedAmount,5500+110000+250000);
+ assert.deepStrictEqual(s.byStatus,{open:6,checked:3,hold:1});assert.strictEqual(s.edited,2);assert.strictEqual(s.checkedAmount,5500+110000+250000);
 });
 
 test('保存と復元：明細ID・日付・金額・摘要が同じものだけ当て、変わった明細やマスタにない値は当てない',()=>{
@@ -86,13 +86,30 @@ test('CSV：BOM 付き・名前で出す・式として読まれる文字を無�
  assert.strictEqual(csv.trim().split('\r\n').length,1+rows.length);
 });
 
+test('ボタン1回の自動（autoRun）：freee から読む・証憑を読むまで。登録（write/…）は送らず、最初にモーダルで確かめる',()=>{
+ const pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8').split('\r\n').join('\n');
+ const start=pg.indexOf('async function autoRun(){'),body=pg.slice(start,pg.indexOf('\n}\n',start));
+ assert.ok(body.length>200);
+ assert.ok(!/write\/|registerReady|bulkCheck|setStatus/.test(body),'登録・確認済みにする処理を呼ばない');
+ assert.ok(body.indexOf('UI.modal')>=0&&body.indexOf('UI.modal')<body.indexOf("sendMessage"),'送る前にモーダルで確かめる');
+});
+
+test('UI 部品（ui-kit.js）：文字は HTML として入れない・通信しない・確認は window.confirm ではなくモーダル',()=>{
+ const ui=fs.readFileSync(path.join(ROOT,'extension/ui-kit.js'),'utf8'),pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
+ assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest/.test(ui));
+ assert.ok(!/[^.\w]confirm\(/.test(pg),'proposals.js は window.confirm を使わない');
+ assert.ok(!/\.click\(\)/.test(pg),'proposals.js はボタンを .click() で押さない（画面の自動操作をしない）');
+ for(const k of ['modal','hamburger','breadcrumbs','carousel','accordion','radios','pulldown','autocomplete','pullToRefresh','countUp','donut','meter'])assert.match(ui,new RegExp(k+'[,}]'));
+ const html=fs.readFileSync(path.join(ROOT,'extension/proposals.html'),'utf8');for(const f of ['ds.css','ds-ui.css','ui-kit.js'])assert.ok(html.includes(f),f);
+});
+
 test('画面：freee から来た文字列を HTML として入れない（innerHTML などを使わない）。書き込みの操作がない',()=>{
  const src=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(src));
  assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon/.test(src));
  const fetches=[...src.matchAll(/fetch\(([^,)]+)/g)].map(m=>m[1]);assert.deepStrictEqual(fetches,['BRIDGE+path'],'画面が通信するのは、この PC の中継役（127.0.0.1:47615）だけ。freee は本体');
  assert.match(src,/const BRIDGE='http:\/\/127\.0\.0\.1:47615';/);
- const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/forget','write/register','write/setToken','write/settle','write/status','write/testConnect','write/undo']);
+ const msgs=[...src.matchAll(/sendMessage\(\{type:'([^']+)'/g)].map(m=>m[1]);assert.deepStrictEqual([...new Set(msgs)].sort(),['api/proposals','write/exportLog','write/forget','write/importLog','write/register','write/setToken','write/settle','write/status','write/testConnect','write/undo']);
  const bg=fs.readFileSync(path.join(ROOT,'extension/background.js'),'utf8');
  assert.ok(/api\/proposals/.test(bg)&&/事業所IDが一致しない/.test(bg));
 });

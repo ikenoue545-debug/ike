@@ -39,11 +39,14 @@ async function makeDocs(dir){
  }
  await b.close();
 }
-async function startBridge(root){
+async function startBridge(root,extId){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'evb-'));
- const launcher=path.join(tmp,'claude');fs.writeFileSync(launcher,`#!/bin/sh\nexec python3 ${path.join(ROOT,'tools/claude_bridge/tests/fake_claude.py')} "$@"\n`);fs.chmodSync(launcher,0o755);
- const env={...process.env,XDG_CONFIG_HOME:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1'};
- const proc=spawn('python3',[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root],{env,stdio:['ignore','pipe','pipe']});
+ // Windows では sh が使えないので、架空の claude の起動役は .cmd にする。設定フォルダは APPDATA
+ const win=process.platform==='win32',py=win?'python':'python3',fake=path.join(ROOT,'tools/claude_bridge/tests/fake_claude.py');
+ const launcher=path.join(tmp,win?'claude.cmd':'claude');
+ if(win)fs.writeFileSync(launcher,`@${py} "${fake}" %*\r\n`);else{fs.writeFileSync(launcher,`#!/bin/sh\nexec python3 ${fake} "$@"\n`);fs.chmodSync(launcher,0o755);}
+ const env={...process.env,XDG_CONFIG_HOME:tmp,APPDATA:tmp,CLAUDE_BIN:launcher,PYTHONUNBUFFERED:'1',PYTHONIOENCODING:'utf-8'};
+ const proc=spawn(py,[path.join(ROOT,'tools/claude_bridge/bridge.py'),'--port',String(PORT),'--evidence-root',root,'--extension-id',extId],{env,stdio:['ignore','pipe','pipe']});
  let out='';proc.stdout.on('data',d=>out+=d);proc.stderr.on('data',d=>{if(process.env.EV_DEBUG)process.stderr.write(d);});
  for(let i=0;i<100&&!/Ctrl\+C/.test(out);i++)await new Promise(r=>setTimeout(r,100));
  return {proc,code:fs.readFileSync(path.join(tmp,'jikeika-claude-bridge','pairing-code'),'utf8').trim()};
@@ -52,9 +55,9 @@ async function startBridge(root){
 (async()=>{
  const drive=fs.mkdtempSync(path.join(os.tmpdir(),'drive-')),month=path.join(drive,'証憑','K001_架空商事','2026-11');fs.mkdirSync(month,{recursive:true});
  await makeDocs(month);
- const br=await startBridge(drive);
  const vdir=OUT&&fs.mkdtempSync(path.join(os.tmpdir(),'jikeika-video-'));
  const {ctx,sw,extId,close}=await H.open({fastApi:true,...(OUT?{recordVideo:{dir:vdir,size:{width:1280,height:720}}}:{})});
+ const br=await startBridge(drive,extId);   // 中継役には、この拡張機能の ID を登録して起動する
  await sw.evaluate(()=>chrome.storage.local.set({consent:{at:new Date().toISOString(),by:'デモ'}}));
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>{errors.push(e.message);if(process.env.STACK)console.error(e.stack);});
  let dialogs=0;p.on('dialog',d=>{dialogs++;d.accept();});
@@ -71,12 +74,14 @@ async function startBridge(root){
   await p.fill('#confirmId','1');await p.click('#make');await p.waitForSelector('#list',{timeout:120000});
   await p.locator('#evidence').scrollIntoViewIfNeeded();
   await caption('この PC の Claude（中継役）のペアリングコードを入れ、Google ドライブの証憑フォルダを開きます');
-  await p.fill('#bridgeCode',br.code);await p.click('#saveCode');await wait(500);
-  await p.click('#driveOpen');
+  const openEv=()=>p.evaluate(()=>{const d=document.getElementById('evidence');if(d)d.open=true;});
+  await openEv();await p.fill('#bridgeCode',br.code);await p.click('#saveCode');await wait(500);
+  await openEv();await p.click('#driveOpen');
   for(const dir of ['証憑','K001_架空商事','2026-11']){await p.getByRole('button',{name:'📁 '+dir}).click();await wait(700);}
   await check('ドライブのフォルダの中の証憑が見える（中継役が登録したフォルダの中だけ）',async()=>{await p.waitForFunction(()=>/証憑 3件/.test(document.querySelector('#driveRead')?.textContent||''),null,{timeout:10000});});
   await caption('「このフォルダの証憑を Claude で読む」。日付・金額・取引先を読み、合う明細に付けます');
   await p.click('#driveRead');
+  await p.waitForSelector('dialog.ui-modal');await check('はじめてのフォルダは、事業所とフォルダを見せて確かめる',async()=>assert.match(await p.textContent('dialog.ui-modal'),/K001_架空商事/));await p.click('#modalOk');
   await p.waitForFunction(()=>!document.querySelector('#evBusy')&&document.querySelectorAll('#list img.thumb').length>=2,null,{timeout:60000});
   await check('金額・日付・取引先が合う明細2件に証憑が付き、画像が出る',async()=>{
    assert.equal(await row('ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ').locator('img.thumb').count(),1);
@@ -100,6 +105,7 @@ async function startBridge(root){
   await p.fill('#wConfirm','1');await wait(500);
   await caption('事業所IDを入れて登録。証憑をファイルボックスに上げ、証憑付きの取引を作り、明細と消し込みます');
   await p.click('#wRegister');
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');   // 登録前の確認はモーダル
   await p.waitForFunction(()=>/登録 \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await check('C：証憑付きの取引ができ、明細と消し込まれる（2件）',async()=>{
    for(const t of ['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ｶｸｳｼｮｳﾃﾝ']){const x=txn(t);assert.equal(x.status,2,t);const d=D.deals.find(d=>d.reconciledTxn===x.id);assert.ok(d,t);assert.equal(d.receipts.length,1);assert.match(d.ref_number,/^v46-/);}
@@ -114,6 +120,7 @@ async function startBridge(root){
   });
   await caption('登録しました。取り消すと、作った取引を消し、明細は未処理に戻ります（証憑はファイルボックスに残します）');
   await p.getByRole('button',{name:'この登録を取り消す'}).click();
+  await p.waitForSelector('dialog.ui-modal');dialogs++;await p.click('#modalOk');   // 取り消しの前の確認もモーダル
   await p.waitForFunction(()=>/取り消し \d+/.test(document.querySelector('#write')?.textContent||''),null,{timeout:60000});
   await check('取り消すと取引は消え、明細は未処理に戻る。証憑は残る',async()=>{
    for(const t of ['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ｶｸｳｼｮｳﾃﾝ'])assert.equal(txn(t).status,1,t);

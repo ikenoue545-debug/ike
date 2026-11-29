@@ -207,3 +207,27 @@ test('段階2は「開発用テスト事業所」にだけ登録する（名前�
  try{await assert.rejects(W.register({token:TOKEN,plan:p,runId:'run7'}),/開発用テスト事業所」にだけ/);}finally{globalThis.fetch=real;}
  assert.equal(log.filter(x=>x.startsWith('POST')).length,0);
 });
+
+test('締め・承認（事業所ロック）で止まったら、残りは送らない',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ','ｶｸｳｼｮｳﾃﾝ']);
+ const real=globalThis.fetch;let n=0;
+ globalThis.fetch=async(url,init={})=>{if(/create_deal$/.test(new URL(url).pathname)&&++n===1)return new Response(JSON.stringify({errors:[{messages:['事業所ロックされているため登録できません']}]}),{status:403,headers:{'content-type':'application/json'}});return real(url,init);};
+ try{const r=await W.register({token:TOKEN,plan:p,runId:'lk'});
+  assert.deepEqual(r.results.map(x=>x.state),['failed','skipped','skipped']);assert.match(r.results[1].reason,/ロック/);
+ }finally{globalThis.fetch=real;}
+ assert.equal(F.deals.size,0);
+});
+
+test('登録のあとに freee を読み直して確かめる（明細は消込済み・証憑が付いた）',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ','ﾔﾁﾝ ｶｸｳﾌﾄﾞｳｻﾝ']);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};
+ const r=await W.register({token:TOKEN,plan:p,runId:'vf'});
+ assert.deepEqual(r.results.map(x=>x.verified),[true,true]);
+});
+
+test('ファイルボックスに同じ証憑（メモに印）があれば、上げずに止める',async()=>{
+ reset();const p=plan(['ﾂｳｼﾝﾘﾖｳ ｶｸｳﾂｳｼﾝ']);const hash='ab'.repeat(32);p.items[0].receipt={name:'a.png',mime:'image/png',bytes:PNG};p.items[0].receiptHash=hash;
+ const real=globalThis.fetch;
+ globalThis.fetch=async(url,init={})=>new URL(url).pathname==='/api/1/receipts'&&(init.method||'GET')==='GET'?new Response(JSON.stringify({receipts:[{id:77,description:'v4.6 登録案（v46-x-1・証憑 '+hash.slice(0,16)+'）'}]}),{status:200,headers:{'content-type':'application/json'}}):real(url,init);
+ try{const r=await W.register({token:TOKEN,plan:p,runId:'dp'});assert.equal(r.results[0].state,'skipped');assert.match(r.results[0].reason,/ID 77/);}finally{globalThis.fetch=real;}
+ assert.equal(F.deals.size,0);assert.equal(F.receipts.size,0);
+});

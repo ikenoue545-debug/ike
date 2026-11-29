@@ -24,7 +24,7 @@ class FolderTest(unittest.TestCase):
         cls.root = bridge.load_root(str(cls.root))
         cls.httpd, cls.code, _ = bridge.serve(port=0, code='test-code-0123456789abcdef', claude='', root=cls.root)
         cls.port = cls.httpd.server_address[1]
-        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, None, cls.port, bridge.DEFAULT_ORIGINS, cls.root)
+        cls.httpd.RequestHandlerClass = bridge.make_handler(cls.code, None, cls.port, bridge.DEFAULT_ORIGINS, cls.root, 'abcdefghijklmnopabcdefghijklmnop')
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
     @classmethod
@@ -82,6 +82,27 @@ class FolderTest(unittest.TestCase):
             self.assertNotIn('リンク', j['dirs'])
         finally:
             link.unlink()
+
+
+class ExtensionIdTest(unittest.TestCase):
+    def test_only_registered_extension(self):
+        good, bad = 'a' * 32, 'b' * 32
+        H = bridge.make_handler('code-0123456789abcdefghij', None, 1, bridge.DEFAULT_ORIGINS, None, good)
+        # allowed は make_handler の中の関数なので、Handler の _origin_ok を通して確かめる
+        class Fake:
+            def __init__(self, o):
+                self.headers = {'Origin': o}
+        ok = lambda o: H._origin_ok(Fake(o))
+        self.assertTrue(ok('chrome-extension://' + good))
+        self.assertFalse(ok('chrome-extension://' + bad))
+        H0 = bridge.make_handler('code-0123456789abcdefghij', None, 1, bridge.DEFAULT_ORIGINS, None, None)
+        self.assertFalse(H0._origin_ok(Fake('chrome-extension://' + good)), 'ID 未登録なら拡張機能からは断る')
+        self.assertTrue(ok('null'))
+        self.assertTrue(ok(None))
+
+    def test_bad_id_is_refused(self):
+        with self.assertRaises(ValueError):
+            bridge.load_extension_id('not-an-id')
 
 
 if __name__ == '__main__':

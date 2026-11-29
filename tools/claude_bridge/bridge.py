@@ -176,7 +176,7 @@ def auth_hint(text: str) -> str | None:
 
 def supports_restricted(claude: str) -> bool:
     try:
-        out = subprocess.run([claude, '--help'], capture_output=True, text=True, timeout=30, env=child_env())
+        out = subprocess.run([claude, '--help'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, env=child_env())
         return '--restricted' in (out.stdout or '')
     except Exception:
         return False
@@ -207,7 +207,7 @@ class Extractor:
                 (work / name).write_bytes(d['bytes'])
                 names.append(name)
             prompt = PROMPT.format(files='\n'.join('- ' + n for n in names))
-            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8',
+            p = subprocess.run(self.command(), input=prompt, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                cwd=str(work), timeout=TIMEOUT, env=child_env())
             if p.returncode != 0:
                 raise RuntimeError(auth_hint((p.stderr or '') + (p.stdout or '')) or ('Claude Code が止まりました：' + (p.stderr or p.stdout or '').strip()[:300]))
@@ -331,11 +331,31 @@ def read_files(root: Path, rel: str, names: list) -> list:
     return out
 
 
-def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple, root: Path | None = None):
+def load_extension_id(new: str | None = None) -> str | None:
+    """拡張機能（Review Link）の ID。1回登録すると、その拡張機能からだけ受け付ける（ほかの拡張機能は断る）。"""
+    f = config_dir() / 'extension-id'
+    if new is not None:
+        if not re.fullmatch(r'[a-p]{32}', new):
+            raise ValueError('拡張機能の ID は a〜p の32文字です')
+        config_dir().mkdir(parents=True, exist_ok=True)
+        f.write_text(new, encoding='ascii')
+        return new
+    if f.exists():
+        v = f.read_text(encoding='ascii').strip()
+        return v if re.fullmatch(r'[a-p]{32}', v) else None
+    return None
+
+
+def make_handler(code: str, extractor: Extractor | None, port: int, origins: tuple, root: Path | None = None, ext_id: str | None = None):
     hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def allowed(o):
-        return o is not None and (o in origins or bool(EXT_ORIGIN.fullmatch(o)))
+        if o is None:
+            return False
+        if o in origins:
+            return True
+        # 拡張機能からは、ID を登録した1つだけ（未登録なら断る。ペアリングコードが漏れても、ほかの拡張機能からは使えない）
+        return bool(ext_id) and o == 'chrome-extension://' + ext_id
 
     class H(BaseHTTPRequestHandler):
         server_version = 'jikeika-claude-bridge/' + VERSION
@@ -452,31 +472,40 @@ def make_handler(code: str, extractor: Extractor | None, port: int, origins: tup
     return H
 
 
-def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None, root=None):
+def serve(port=PORT, code=None, claude=None, origins=DEFAULT_ORIGINS, model=None, root=None, ext_id=None):
     code = code or load_code()
     claude = claude if claude is not None else find_claude()
     ex = Extractor(claude, model) if claude else None
-    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins), root))
+    httpd = ThreadingHTTPServer(('127.0.0.1', port), make_handler(code, ex, port, tuple(origins), root, ext_id))
     return httpd, code, ex
 
 
 def main(argv=None):
+    # Windows のコマンドプロンプト（cp932）や、出力をつないだときに、表せない字で止まらないようにする
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(errors='replace')
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description='自計化レビュー ⇄ Claude Code の中継役（証憑照合）')
     ap.add_argument('--port', type=int, default=PORT)
     ap.add_argument('--new-code', action='store_true', help='ペアリングコードを作り直す')
     ap.add_argument('--model', help='Claude Code に渡すモデル名（省略時は Claude Code の設定のまま）')
     ap.add_argument('--allow-origin', action='append', default=[], help='開発用：file:// 以外から開くときの Origin')
+    ap.add_argument('--extension-id', help='Review Link（拡張機能）の ID（a〜p の32文字）。1回入れると覚え、その拡張機能からだけ受け付ける')
     ap.add_argument('--evidence-root', help='証憑を入れている Google ドライブ（パソコン版で同期）のフォルダ。1回入れると覚える。中継役はこの中だけ読む')
     a = ap.parse_args(argv)
     code = load_code(new=a.new_code)
     root = load_root(a.evidence_root) if a.evidence_root else load_root()
-    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + tuple(a.allow_origin), a.model, root)
+    ext_id = load_extension_id(a.extension_id) if a.extension_id else load_extension_id()
+    httpd, code, ex = serve(a.port, code, None, DEFAULT_ORIGINS + tuple(a.allow_origin), a.model, root, ext_id)
     print('自計化レビュー ⇄ Claude Code 中継役', VERSION)
     print('  待ち受け: http://127.0.0.1:%d （この PC の中だけ）' % a.port)
     print('  Claude Code:', ex.claude if ex else '見つかりません（https://claude.com/claude-code から入れて、claude を起動して /login）')
     print('  ペアリングコード（アプリの「証憑照合」に1回だけ入れる）:')
     print('    ' + code)
     print('  証憑のフォルダ:', root if root else '未登録（--evidence-root <フォルダ> で登録）')
+    print('  受け付ける拡張機能:', ('chrome-extension://' + ext_id) if ext_id else '未登録（拡張機能からは使えません。登録案の画面に出る ID を --extension-id で1回登録）')
     print('  止めるときは Ctrl+C')
     try:
         httpd.serve_forever()

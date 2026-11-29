@@ -41,6 +41,7 @@ class TaxResult:
     confirmations: list[dict] = field(default_factory=list)
     candidates: list[dict] = field(default_factory=list)
     reference_reasons: list[str] = field(default_factory=list)
+    unverified_rules: list[str] = field(default_factory=list)  # 一次資料と未照合のルールの版（専門家レビューで解除できる）
 
     @property
     def critical_count(self) -> int:
@@ -48,9 +49,13 @@ class TaxResult:
 
     @property
     def readiness(self) -> str:
+        return self.readiness_with()
+
+    def readiness_with(self, expert_reviewed: frozenset[str] = frozenset()) -> str:
+        """expert_reviewed：専門家レビュー済みのルールの版（rule_id@version）。未照合のルールでもレビュー済みなら参考扱いにしない。"""
         if self.critical_count:
             return 'blocked'
-        if self.reference_reasons:
+        if self.reference_reasons or any(r not in expert_reviewed for r in self.unverified_rules):
             return 'reference_only'
         if any(not c['confirmed'] for c in self.confirmations):
             return 'needs_confirmation'
@@ -62,7 +67,7 @@ class TaxResult:
             'readiness_label': READINESS_LABELS[self.readiness], 'critical_count': self.critical_count,
             'summary': self.summary, 'cells': self.cells, 'findings': self.findings, 'rules_used': self.rules_used,
             'views': self.views, 'confirmations': self.confirmations, 'candidates': self.candidates,
-            'reference_reasons': self.reference_reasons,
+            'reference_reasons': self.reference_reasons, 'unverified_rules': self.unverified_rules,
         }
 
 
@@ -74,6 +79,7 @@ class TaxCtx(Ctx):
         self.confirmed = dict(confirmed or {})
         self.confirmations: dict[str, Confirmation] = {}
         self.reference_reasons: list[str] = []
+        self.unverified_rules: list[str] = []
         self.candidates: list[dict] = []
 
     def confirm(self, key: str, title: str, detail: str) -> bool:
@@ -96,8 +102,8 @@ class TaxCtx(Ctx):
         self.use_rule(rv)
         if rv.status == 'not_applicable':
             return False
-        if rv.status != 'source_checked':
-            self.reference(f'{what}のルール（{rv.ref}）が一次資料と未照合です')
+        if rv.status != 'source_checked' and rv.ref not in self.unverified_rules:
+            self.unverified_rules.append(rv.ref)
         return True
 
     def result(self, tax: str, title: str, summary: dict[str, Any]) -> TaxResult:
@@ -109,5 +115,5 @@ class TaxCtx(Ctx):
             findings=[f.to_dict() for f in findings], rules_used=[rv.to_dict() for rv in self.rules_used.values()],
             summary=summary, views=[v.to_dict() for v in self.views.values()],
             confirmations=[c.to_dict() for c in self.confirmations.values()], candidates=list(self.candidates),
-            reference_reasons=list(self.reference_reasons),
+            reference_reasons=list(self.reference_reasons), unverified_rules=list(self.unverified_rules),
         )

@@ -483,7 +483,7 @@ def _candidates(ctx: Ctx, inp: ShohizeiInput, annual_national: int, annual_local
         lines = [{'side': 'debit', 'account': '仮受消費税', 'amount': inp.book_output_tax},
                  {'side': 'credit', 'account': '仮払消費税', 'amount': inp.book_input_tax}]
         if interim_book:
-            lines.append({'side': 'credit', 'account': '仮払税金（中間納付消費税）', 'amount': interim_book})
+            lines.append({'side': 'credit', 'account': '仮払税金', 'amount': interim_book})
         if payable >= 0:
             lines.append({'side': 'credit', 'account': '未払消費税等', 'amount': payable})
         else:

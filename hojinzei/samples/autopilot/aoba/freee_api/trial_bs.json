@@ -1,0 +1,162 @@
+{
+ "trial_bs": {
+  "company_id": 999001,
+  "start_date": "2025-10-01",
+  "end_date": "2026-09-30",
+  "balances": [
+   {
+    "account_category_name": "資産",
+    "total_line": true,
+    "hierarchy_level": 1,
+    "opening_balance": 0,
+    "debit_amount": 0,
+    "credit_amount": 0,
+    "closing_balance": 0
+   },
+   {
+    "account_item_id": 1,
+    "account_item_name": "普通預金",
+    "account_category_name": "現金・預金",
+    "hierarchy_level": 3,
+    "opening_balance": 6000000,
+    "debit_amount": 20880000,
+    "credit_amount": 15761300,
+    "closing_balance": 11118700,
+    "total_line": false
+   },
+   {
+    "account_item_id": 2,
+    "account_item_name": "売掛金",
+    "account_category_name": "売上債権",
+    "hierarchy_level": 3,
+    "opening_balance": 1100000,
+    "debit_amount": 19800000,
+    "credit_amount": 19910000,
+    "closing_balance": 990000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 3,
+    "account_item_name": "仮払消費税",
+    "account_category_name": "他流動資産",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 770000,
+    "credit_amount": 0,
+    "closing_balance": 770000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 4,
+    "account_item_name": "仮払税金",
+    "account_category_name": "他流動資産",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 421300,
+    "credit_amount": 0,
+    "closing_balance": 421300,
+    "total_line": false
+   },
+   {
+    "account_item_id": 5,
+    "account_item_name": "建物",
+    "account_category_name": "有形固定資産",
+    "hierarchy_level": 3,
+    "opening_balance": 4000000,
+    "debit_amount": 0,
+    "credit_amount": 0,
+    "closing_balance": 4000000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 6,
+    "account_item_name": "減価償却累計額",
+    "account_category_name": "有形固定資産",
+    "hierarchy_level": 3,
+    "opening_balance": 800000,
+    "debit_amount": 0,
+    "credit_amount": 200000,
+    "closing_balance": 1000000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 7,
+    "account_item_name": "買掛金",
+    "account_category_name": "仕入債務",
+    "hierarchy_level": 3,
+    "opening_balance": 550000,
+    "debit_amount": 5500000,
+    "credit_amount": 5500000,
+    "closing_balance": 550000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 8,
+    "account_item_name": "仮受消費税",
+    "account_category_name": "その他流動負債",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 10000,
+    "credit_amount": 1880000,
+    "closing_balance": 1870000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 9,
+    "account_item_name": "未払消費税等",
+    "account_category_name": "その他流動負債",
+    "hierarchy_level": 3,
+    "opening_balance": 400000,
+    "debit_amount": 400000,
+    "credit_amount": 0,
+    "closing_balance": 0,
+    "total_line": false
+   },
+   {
+    "account_item_id": 10,
+    "account_item_name": "未払法人税等",
+    "account_category_name": "その他流動負債",
+    "hierarchy_level": 3,
+    "opening_balance": 600000,
+    "debit_amount": 600000,
+    "credit_amount": 0,
+    "closing_balance": 0,
+    "total_line": false
+   },
+   {
+    "account_item_id": 11,
+    "account_item_name": "長期借入金",
+    "account_category_name": "固定負債",
+    "hierarchy_level": 3,
+    "opening_balance": 3000000,
+    "debit_amount": 0,
+    "credit_amount": 0,
+    "closing_balance": 3000000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 12,
+    "account_item_name": "資本金",
+    "account_category_name": "資本金",
+    "hierarchy_level": 3,
+    "opening_balance": 3000000,
+    "debit_amount": 0,
+    "credit_amount": 0,
+    "closing_balance": 3000000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 13,
+    "account_item_name": "繰越利益剰余金",
+    "account_category_name": "利益剰余金",
+    "hierarchy_level": 3,
+    "opening_balance": 2750000,
+    "debit_amount": 0,
+    "credit_amount": 0,
+    "closing_balance": 2750000,
+    "total_line": false
+   }
+  ]
+ },
+ "up_to_date": true
+}

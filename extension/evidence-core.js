@@ -32,13 +32,14 @@ async function inflateRaw(data,max){
 }
 
 // ZIP の中身を [{name, ext, mime, bytes}] にする。証憑として読めない形式は skipped に入れる
-async function readZip(buffer){
+async function readZip(buffer,lim){
+ const LIM={...LIMIT,...(lim||{})};   // 呼ぶ側で上限を小さくできる（展開する前・展開しながら止める）
  const u8=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer),dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
  let eocd=-1;for(let i=u8.length-22;i>=Math.max(0,u8.length-22-65535);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
  if(eocd<0)throw Error('ZIP ファイルとして読めませんでした');
  const count=dv.getUint16(eocd+10,true),cdSize=dv.getUint32(eocd+12,true),cdOff=dv.getUint32(eocd+16,true);
  if(count===0xffff||cdOff===0xffffffff)throw Error('ZIP64 形式には対応していません。フォルダを分けて圧縮してください');
- if(count>LIMIT.files)throw Error(`ZIP の中のファイルが多すぎます（${LIMIT.files}件まで）`);
+ if(count>LIM.files)throw Error(`ZIP の中のファイルが多すぎます（${LIM.files}件まで）`);
  if(cdOff+cdSize>u8.length)throw Error('ZIP ファイルが壊れています');
  const files=[],skipped=[];let p=cdOff,total=0;
  for(let k=0;k<count;k++){
@@ -51,14 +52,14 @@ async function readZip(buffer){
   const base=name.split('/').pop(),ext=extOf(base);
   if(flag&1){skipped.push({name,reason:'パスワード付き'});continue;}
   if(!DOC_EXT[ext]){skipped.push({name,reason:'証憑として読めない形式'});continue;}
-  if(usize>LIMIT.fileBytes){skipped.push({name,reason:'30MBを超える'});continue;}
+  if(usize>LIM.fileBytes){skipped.push({name,reason:'30MBを超える'});continue;}
   if(dv.getUint32(lho,true)!==0x04034b50)throw Error('ZIP ファイルが壊れています');
   const start=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true),raw=u8.subarray(start,start+csize);
   let bytes;
   if(method===0)bytes=raw.slice();
-  else if(method===8)bytes=await inflateRaw(raw,LIMIT.fileBytes);
+  else if(method===8)bytes=await inflateRaw(raw,LIM.fileBytes);
   else{skipped.push({name,reason:'対応していない圧縮方式'});continue;}
-  total+=bytes.length;if(total>LIMIT.totalBytes)throw Error('ZIP の中身が合計300MBを超えています。分けて読み込んでください');
+  total+=bytes.length;if(total>LIM.totalBytes)throw Error(`ZIP の中身が合計${Math.round(LIM.totalBytes/1048576)}MBを超えています。分けて読み込んでください`);
   files.push({name,base,ext,mime:DOC_EXT[ext],bytes});
  }
  files.sort((a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true}));

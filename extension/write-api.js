@@ -69,6 +69,7 @@ async function findReceipt(token,cid,hash,allowed){
  const end=new Date(),start=new Date(end.getTime()-365*864e5),ymd=d=>d.toISOString().slice(0,10);
  const r=await call('GET','/api/1/receipts',{token,query:{company_id:cid,start_date:ymd(start),end_date:ymd(end),limit:3000},allowed});
  if(r.status!==200||!Array.isArray(r.data?.receipts))return undefined;   // 確かめられない
+ if(r.data.receipts.length>=3000)return undefined;   // 一覧が上限で切れているかもしれない（全部を確かめられない）
  return (r.data?.receipts||[]).find(x=>String(x.description||'').includes('証憑 '+hash.slice(0,16)))||null;
 }
 /** 通信が切れたとき：発生日の取引を読み、管理番号が同じものを探す（POST /deals は冪等ではないため） */

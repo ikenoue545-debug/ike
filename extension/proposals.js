@@ -120,7 +120,7 @@ async function readEvidence(list){
   const found=[];
   for(const f of list){
    const ext=(f.name.toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
-   if(ext==='zip'){const z=await EC.readZip(await f.arrayBuffer());found.push(...z.files.map(x=>({name:x.base,mime:x.mime,bytes:x.bytes})));}
+   if(ext==='zip'){const z=await EC.readZip(await f.arrayBuffer(),{files:200-found.length,totalBytes:150*1024*1024-found.reduce((s,x)=>s+x.bytes.length,0)});found.push(...z.files.map(x=>({name:x.base,mime:x.mime,bytes:x.bytes})));}
    if(found.length>200||found.reduce((s,x)=>s+x.bytes.length,0)>150*1024*1024)throw Error('一度に読めるのは200件・合計150MBまでです。分けて読み込んでください');
    else if(!EC.DOC_EXT[ext])ev.skippedNames.push(`${f.name}（読めない形式）`);
    else if(f.size>10*1024*1024)ev.skippedNames.push(`${f.name}（10MBを超える）`);

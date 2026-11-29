@@ -1,0 +1,28 @@
+{
+ "id": "consumption_return_forms",
+ "title": "消費税の申告書の様式（第一表・第二表・付表）",
+ "basis": "fy_end",
+ "description": "行番号の対応。",
+ "versions": [
+  {
+   "version": "R8.10",
+   "valid_from": "2023-10-01",
+   "valid_to": null,
+   "applies_to": "令和5年10月1日以後終了課税期間（付表1-3・2-3・4-3・5-3・6）、書き方は令和8年10月1日以後終了課税期間分",
+   "conditions": "一般用 第一表①〜㉖、第二表、付表1-3①-1〜⑬、付表2-3①〜㉘",
+   "values": {},
+   "sources": [
+    {
+     "title": "消費税及び地方消費税の申告書（一般用）の書き方（令和8年10月1日以後終了課税期間分）",
+     "url": "https://www.nta.go.jp/publication/pamph/shohi/kaisei/yoshiki/pdf/202411_01.pdf",
+     "provisions": "消費税法第45条",
+     "checked": "2026-11-29"
+    }
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

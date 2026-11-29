@@ -6,7 +6,7 @@
 const path=require('path'),fs=require('fs'),assert=require('assert');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modules/playwright');
 const ROOT=path.join(__dirname,'..'),FX=path.join(__dirname,'fixtures');
-const DIST=path.join(ROOT,'dist','自計化レビュー_v4.4a_受信トレイ.html'),BASE=path.join(ROOT,'base','jikeika-review-v4.3.html');
+const DIST=process.env.DIST||path.join(ROOT,'dist','自計化レビュー_v4.4b.html'),BASE=path.join(ROOT,'base','jikeika-review-v4.3.html');
 const read=f=>fs.readFileSync(path.join(FX,f),'utf8');
 const J26=read('journal-2026.csv'),J25=read('journal-2025.csv'),BS=read('freee/bs-party-2026.csv'),PL=read('freee/pl-party-2026.csv'),BSI=read('freee/bs-item-2026.csv');
 const EIGHT=()=>[csv('journal-2026.csv',J26),csv('journal-2025.csv',J25),...['bs','pl'].flatMap(k=>['party','item','department'].map(d=>csv(`${k}-${d}-2026.csv`,read(`freee/${k}-${d}-2026.csv`))))];
@@ -27,7 +27,7 @@ function changedJournal(){
 }
 (async()=>{
  const out=process.argv[2];if(out)fs.mkdirSync(out,{recursive:true});
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const ctx=await b.newContext({viewport:{width:1360,height:940}});
  const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await p.goto('file://'+DIST);
@@ -92,7 +92,7 @@ function changedJournal(){
  await p.click('#inboxDialog .inbox-diff summary');
  if(out)await p.screenshot({path:path.join(out,'inbox-3-diff.png')});
  const resetText=await p.$eval('#inboxDialog .dialogbody',d=>d.textContent);
- check('4. 反映前に「再確認に戻る記録の件数」を表示',()=>assert.match(resetText,/確認済みの記録 \d+件が「再確認」に戻ります/));
+ check('4. 反映前に「再確認に戻る記録の件数」を表示',()=>assert.match(resetText,/確認済みの記録 (?:最大)?\d+件が「再確認」に戻ります/));
  st=await confirmAndApply();
  const changed=await snapshot();
  check('4. 反映で当期の仕訳が変わる',()=>assert.notStrictEqual(digest(changed.datasets.current),digest(marked.datasets.current)));

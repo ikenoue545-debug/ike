@@ -1,0 +1,19 @@
+{
+ "company": {
+  "id": 999001,
+  "name": "開発用テスト事業所 株式会社あおば商会（架空）",
+  "display_name": "開発用テスト事業所 株式会社あおば商会（架空）",
+  "fiscal_years": [
+   {
+    "id": 1,
+    "start_date": "2025-10-01",
+    "end_date": "2026-09-30",
+    "tax_method": 0,
+    "tax_account_method": 1,
+    "tax_fraction": 0,
+    "sales_tax_business_code": null,
+    "is_closed": false
+   }
+  ]
+ }
+}

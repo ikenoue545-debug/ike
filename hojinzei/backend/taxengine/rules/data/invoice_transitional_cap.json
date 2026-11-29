@@ -1,0 +1,52 @@
+{
+ "id": "invoice_transitional_cap",
+ "title": "経過措置の1者あたりの上限",
+ "basis": "fy_start",
+ "description": "1の免税事業者等からの課税仕入れ（税込）の課税期間の合計額の上限。",
+ "versions": [
+  {
+   "version": "10oku",
+   "valid_from": "2024-10-01",
+   "valid_to": "2026-09-30",
+   "applies_to": "令和6年10月1日以後開始の課税期間",
+   "conditions": "",
+   "values": {
+    "cap": 1000000000
+   },
+   "sources": [
+    {
+     "title": "令和6年度税制改正（経過措置の上限10億円）",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm",
+     "provisions": "平成28年改正法附則第52条第1項ただし書",
+     "checked": "2026-11-29"
+    }
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  },
+  {
+   "version": "1oku",
+   "valid_from": "2026-10-01",
+   "valid_to": null,
+   "applies_to": "令和8年10月1日以後開始の課税期間",
+   "conditions": "",
+   "values": {
+    "cap": 100000000
+   },
+   "sources": [
+    {
+     "title": "令和8年度税制改正（経過措置の上限を1億円に）",
+     "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm",
+     "provisions": "平成28年改正法附則第52条第1項ただし書（令和8年度改正後）",
+     "checked": "2026-11-29"
+    }
+   ],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

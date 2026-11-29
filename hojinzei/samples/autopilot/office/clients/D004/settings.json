@@ -1,0 +1,53 @@
+{
+ "capital": 3000000,
+ "capital_amount": 3000000,
+ "employees": 3,
+ "shares_issued": 60,
+ "dividends": 0,
+ "profile": {
+  "large_corp_subsidiary": false,
+  "tekiyo_jogai": false
+ },
+ "consumption": {
+  "method": "general",
+  "accounting": "exclusive",
+  "sales_calc": "warimodoshi",
+  "purchase_calc": "warimodoshi",
+  "interim_national": 100000,
+  "interim_local": 28200,
+  "interim_in_suspense": true
+ },
+ "interim": {
+  "corporate": 150000,
+  "local_corporate": 15400,
+  "pref": 11500,
+  "muni": 34000,
+  "enterprise": 60000,
+  "special": 22200
+ },
+ "prior": {
+  "provision_open": 600000,
+  "national": 330000,
+  "pref": 25000,
+  "muni": 70000,
+  "enterprise": 175000,
+  "prior_retained_total": 2925000,
+  "retained_items": [],
+  "losses": [],
+  "losses_confirmed": true
+ },
+ "local_rates": {
+  "prefecture": "架空県",
+  "municipality": "架空市",
+  "confirmed": true,
+  "source": "架空市・架空県の税率表（標準税率。架空）",
+  "confirmed_by": "（架空）"
+ },
+ "policies": {
+  "inventory": "最終仕入原価法による原価法",
+  "depreciation": "定額法（建物）",
+  "allowance": "計上していない",
+  "consumption_tax": "税抜方式"
+ },
+ "require_review_handoff": true
+}

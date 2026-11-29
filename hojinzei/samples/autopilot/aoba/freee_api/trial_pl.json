@@ -1,0 +1,109 @@
+{
+ "trial_pl": {
+  "company_id": 999001,
+  "start_date": "2025-10-01",
+  "end_date": "2026-09-30",
+  "balances": [
+   {
+    "account_item_id": 1,
+    "account_item_name": "売上高",
+    "account_category_name": "売上高",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 100000,
+    "credit_amount": 19000000,
+    "closing_balance": 18900000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 2,
+    "account_item_name": "仕入高",
+    "account_category_name": "売上原価",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 5500000,
+    "credit_amount": 0,
+    "closing_balance": 5500000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 3,
+    "account_item_name": "給料手当",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 4800000,
+    "credit_amount": 0,
+    "closing_balance": 4800000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 4,
+    "account_item_name": "法定福利費",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 700000,
+    "credit_amount": 0,
+    "closing_balance": 700000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 5,
+    "account_item_name": "地代家賃",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 1200000,
+    "credit_amount": 0,
+    "closing_balance": 1200000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 6,
+    "account_item_name": "外注費",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 1020000,
+    "credit_amount": 0,
+    "closing_balance": 1020000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 7,
+    "account_item_name": "消耗品費",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 300000,
+    "credit_amount": 0,
+    "closing_balance": 300000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 8,
+    "account_item_name": "減価償却費",
+    "account_category_name": "販売管理費",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 200000,
+    "credit_amount": 0,
+    "closing_balance": 200000,
+    "total_line": false
+   },
+   {
+    "account_item_id": 9,
+    "account_item_name": "支払利息",
+    "account_category_name": "営業外費用",
+    "hierarchy_level": 3,
+    "opening_balance": 0,
+    "debit_amount": 50000,
+    "credit_amount": 0,
+    "closing_balance": 50000,
+    "total_line": false
+   }
+  ]
+ },
+ "up_to_date": true
+}

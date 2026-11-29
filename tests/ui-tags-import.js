@@ -12,7 +12,7 @@ const fail=[];const check=(ok,label,detail)=>{if(!ok)fail.push(label+(detail!==u
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'jikeika-ui-tags-')),broken=path.join(tmp,'bs-two-tags-broken.csv');
  fs.writeFileSync(broken,fs.readFileSync(path.join(FX,'freee','bs-party-2026.csv'),'utf8').split('\n').map((l,i)=>{if(!i||!l)return l;const c=l.slice(1,-1).split('","');c.splice(3,0,i===1?'品目':'');return '"'+c.join('","')+'"';}).join('\n'));
  const list=['journal-2026.csv','journal-2025.csv','freee/bs-party-2026.csv','freee/pl-party-2026.csv',broken,'freee/bs-item-2026.csv','freee/pl-item-2026.csv','freee/bs-department-2026.csv','freee/pl-department-2026.csv','freee/bs-none-2026.csv','freee/pl-none-2026.csv'];
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const p=await b.newPage({viewport:{width:1440,height:960}});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await p.goto('file://'+path.join(ROOT,'dist','自計化レビュー_v3.9.html'));

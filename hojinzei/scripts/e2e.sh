@@ -27,4 +27,4 @@ for _ in $(seq 1 60); do
   curl -sf "http://127.0.0.1:$FPORT/api/health" >/dev/null 2>&1 && break
   sleep 1
 done
-E2E_BASE="http://127.0.0.1:$FPORT" E2E_SAMPLES="$ROOT/samples" E2E_OUT="${E2E_OUT:-$TMP/shots}" node e2e/flow.mjs
+E2E_BASE="http://127.0.0.1:$FPORT" E2E_SAMPLES="$ROOT/samples" E2E_OUT="${E2E_OUT:-$TMP/shots}" node "${E2E_SCRIPT:-e2e/flow.mjs}"

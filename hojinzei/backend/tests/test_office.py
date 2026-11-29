@@ -286,6 +286,10 @@ def test_office_error_keeps_link_to_approved(office_dir, tmp_path):
     j = a / '仕訳帳_2025-10_2026-09.csv'
     j.write_bytes(j.read_bytes() + b'\n')
     assert office.run_office(office_dir / '登録簿.json', st, TODAY, only={'A001'})['clients'][0]['status'] == 'changed_after_approval'
+    # 承認し直す前にもう一度変わっても、承認後に変わった印は消えない
+    j.write_bytes(j.read_bytes() + b'\n')
+    r = office.run_office(office_dir / '登録簿.json', st, TODAY, only={'A001'})['clients'][0]
+    assert r['rebuilt'] and r['status'] == 'changed_after_approval' and r['changed_after_approval'] == pid
 
 
 def test_office_import_errors(office_dir, tmp_path):

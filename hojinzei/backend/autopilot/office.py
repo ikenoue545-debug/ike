@@ -295,8 +295,11 @@ def run_client(client: Client, today: date, store: FileStore, freee_token: Optio
             store.save(pid, rec)
             row['rebuilt'] = True
             prev_rec = store.load(prev.get('package_id', '')) if prev.get('package_id') else None
-            if prev_rec and prev_rec['package'].get('status') == 'approved' and prev.get('period_end') == row['period_end']:
-                row['changed_after_approval'] = prev['package_id']
+            if prev.get('period_end') == row['period_end']:
+                if prev_rec and prev_rec['package'].get('status') == 'approved':
+                    row['changed_after_approval'] = prev['package_id']
+                elif prev.get('changed_after_approval'):  # 承認後に変わり、まだ承認し直していないうちにまた変わった
+                    row['changed_after_approval'] = prev['changed_after_approval']
         else:
             row['rebuilt'] = False
             pid = prev['package_id']
@@ -396,7 +399,11 @@ def run_office(registry: Path, store: FileStore, today: Optional[date] = None, f
     for c in clients:
         if only and c.code not in only:
             continue
-        r = run_client(c, today, store, freee_token, freee_factory, cal)
+        try:
+            r = run_client(c, today, store, freee_token, freee_factory, cal)
+        except Exception as e:  # 1社の想定外の失敗で、ほかの顧問先を止めない
+            r = _finish({'code': c.code, 'name': c.name, 'software': c.software, 'source': c.source, 'staff': c.raw.get('staff', ''),
+                         'uncertain': [], 'status': 'import_error', 'error': f'想定外のエラー（{type(e).__name__}）。開発者に連絡してください'})
         rows.append(r)
         if on_progress:
             on_progress(r)

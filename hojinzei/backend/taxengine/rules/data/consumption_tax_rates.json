@@ -1,0 +1,59 @@
+{
+  "id": "consumption_tax_rates",
+  "title": "消費税・地方消費税の税率",
+  "basis": "transaction_date",
+  "description": "取引日で選ぶ。標準税率（消費税7.8%・地方消費税2.2%）と軽減税率（6.24%・1.76%）。地方消費税は消費税額の22/78。",
+  "versions": [
+    {
+      "version": "before-2019-10",
+      "valid_from": "1900-01-01",
+      "valid_to": "2019-09-30",
+      "applies_to": "—",
+      "conditions": "令和元年9月30日以前の取引（8%・旧税率）は本システムの対象外",
+      "values": {},
+      "sources": [],
+      "status": "not_applicable",
+      "checked_by": "Claude（AI）",
+      "checked_at": "2026-11-29",
+      "expert_review": "未"
+    },
+    {
+      "version": "2019-10",
+      "valid_from": "2019-10-01",
+      "valid_to": "2027-03-31",
+      "applies_to": "課税事業者（免税事業者を除く）",
+      "conditions": "割戻し計算：税込×100/110（軽減100/108）を課税標準額（1,000円未満切捨て）とし×7.8%（6.24%）。積上げ：適格請求書等の消費税額等の合計×78/100。仕入の割戻し：税込×7.8/110（6.24/108）",
+      "values": {
+        "standard_rate": "0.078", "reduced_rate": "0.0624",
+        "standard_gross": "1.10", "reduced_gross": "1.08",
+        "standard_net_ratio": "100/110", "reduced_net_ratio": "100/108",
+        "local_ratio": "22/78", "tsumiage_ratio": "78/100"
+      },
+      "sources": [
+        {"title": "No.6383 課税標準額に対する消費税額の計算（国税庁、令和8年4月1日現在法令等）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6383.htm", "provisions": "消費税法第45条・第63条、施行令第62条", "checked": "割戻し（100/110・7.8%、100/108・6.24%）と積上げ（78/100）、取引先ごとの併用可"},
+        {"title": "No.6391 課税仕入れに係る消費税額の計算（国税庁、令和8年4月1日現在法令等）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6391.htm", "provisions": "消費税法第30条、施行令第46条", "checked": "請求書等積上げ・帳簿積上げ（78/100）、割戻し（7.8/110・6.24/108）、割戻しは売上を割戻し計算している場合に限る"}
+      ],
+      "status": "source_checked",
+      "checked_by": "Claude（AI）による一次資料との照合",
+      "checked_at": "2026-11-29",
+      "expert_review": "未",
+      "notes": ["地方消費税の22/78は地方税法第72条の83（条文との照合は未。様式の計算式に一致）"]
+    },
+    {
+      "version": "2027-04-food-cut",
+      "valid_from": "2027-04-01",
+      "valid_to": "2029-03-31",
+      "applies_to": "飲食料品の譲渡を行う事業者",
+      "conditions": "令和9年4月1日から令和11年3月31日まで、飲食料品の譲渡の税率が引き下げられる（国税庁タックスアンサーの注記）。引下げ後の税率・計算・簡易課税の特例は未登録",
+      "values": {},
+      "sources": [
+        {"title": "No.6383 の注記（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6383.htm", "provisions": "", "checked": "引下げ期間の記載のみ確認"}
+      ],
+      "status": "unverified",
+      "checked_by": "Claude（AI）",
+      "checked_at": "2026-11-29",
+      "expert_review": "未",
+      "notes": ["この期間の取引を含む課税期間は確定不可（重大エラー）。税率と様式を確認してから版を追加する"]
+    }
+  ]
+}

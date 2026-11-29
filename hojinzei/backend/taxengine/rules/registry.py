@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 DATA_DIR = Path(__file__).resolve().parent / 'data'
-BASES = {'fy_start': '事業年度開始日', 'fy_end': '事業年度終了日', 'expense_date': '支出日', 'filing': '提出日'}
+BASES = {'fy_start': '事業年度開始日', 'fy_end': '事業年度終了日', 'expense_date': '支出日', 'filing': '提出日',
+         'transaction_date': '取引日', 'calendar_year': '年分（暦年）'}
 STATUSES = {'source_checked': '一次資料と照合済み', 'unverified': '未確認', 'not_applicable': '制度の対象外の期間'}
 
 

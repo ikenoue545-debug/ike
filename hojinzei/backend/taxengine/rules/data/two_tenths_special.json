@@ -1,0 +1,28 @@
+{
+  "id": "two_tenths_special",
+  "title": "2割特例（適格請求書発行事業者となる小規模事業者に係る税額控除に関する経過措置）",
+  "basis": "fy_start",
+  "description": "令和5年10月1日から令和8年9月30日までの日の属する課税期間。控除対象仕入税額＝（消費税額＋控除過大調整税額−返還等対価に係る税額）×80%。法人には後継の3割特例はない。",
+  "versions": [
+    {
+      "version": "r5",
+      "valid_from": "1900-01-01", "valid_to": "2026-09-30",
+      "applies_to": "インボイス登録がなければ免税事業者であった法人",
+      "conditions": "課税期間の終了日が2023-10-01以後で、開始日が2026-09-30以前。課税期間の短縮の特例を受けていないこと。基準期間・特定期間の課税売上高1,000万円以下、課税事業者選択届出・新設法人等の特例に当たらないこと",
+      "values": {"ratio": "0.8", "window_from": "2023-10-01", "window_to": "2026-09-30"},
+      "sources": [
+        {"title": "No.6505 簡易課税制度（国税庁）根拠法令等", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm", "provisions": "平成28年改正法附則第51条の2", "checked": "2割特例の根拠が附則第51条の2であること"},
+        {"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "", "checked": "2割特例は令和8年9月30日が属する課税期間まで。3割特例は個人事業者のみ（法人は適用不可）"}
+      ],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "ended",
+      "valid_from": "2026-10-01", "valid_to": null,
+      "applies_to": "—", "conditions": "令和8年10月1日以後に開始する課税期間は適用なし（法人）",
+      "values": {},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "", "checked": "法人は3割特例適用不可"}],
+      "status": "not_applicable", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    }
+  ]
+}

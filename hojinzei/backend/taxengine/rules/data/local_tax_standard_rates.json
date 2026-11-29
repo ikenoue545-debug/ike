@@ -1,0 +1,41 @@
+{
+  "id": "local_tax_standard_rates",
+  "title": "法人住民税・事業税・特別法人事業税の標準税率（中小法人・1自治体）",
+  "basis": "fy_start",
+  "description": "標準税率。実際の税額は自治体ごとの税率（超過課税・不均一課税）で計算するため、自治体の税率の入力と確認が必須。特別法人事業税の基準法人所得割額は、この標準税率で計算した所得割額。",
+  "versions": [
+    {
+      "version": "before-2019-10",
+      "valid_from": "1900-01-01", "valid_to": "2019-09-30",
+      "applies_to": "—", "conditions": "令和元年9月30日以前に開始した事業年度は対象外", "values": {}, "sources": [],
+      "status": "not_applicable", "checked_by": "Claude（AI）", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "2019-10",
+      "valid_from": "2019-10-01", "valid_to": null,
+      "applies_to": "期末資本金1億円以下の普通法人（外形標準課税の対象外）で、1つの都道府県・市町村にだけ事務所等がある法人",
+      "conditions": "法人税割：道府県1.0%・市町村6.0%。所得割（軽減税率適用法人）：年400万円以下3.5%、400万円超800万円以下5.3%、800万円超7.0%。特別法人事業税：基準法人所得割額×37%。均等割：資本金等の額（・従業者数）の区分の年額",
+      "values": {
+        "prefectural_corporate_tax_rate": "0.010",
+        "municipal_corporate_tax_rate": "0.060",
+        "enterprise_brackets": [[4000000, "0.035"], [8000000, "0.053"], [null, "0.070"]],
+        "enterprise_flat_rate": "0.070",
+        "special_enterprise_tax_rate": "0.37",
+        "prefectural_per_capita": [[10000000, 20000], [100000000, 50000], [1000000000, 130000], [5000000000, 540000], [null, 800000]],
+        "municipal_per_capita": [[10000000, 50000, 120000], [100000000, 130000, 150000], [1000000000, 160000, 400000], [5000000000, 410000, 1750000], [null, 410000, 3000000]],
+        "municipal_employee_threshold": 50
+      },
+      "sources": [
+        {"title": "法人府民税・法人事業税・特別法人事業税の税率一覧（大阪府）", "url": "https://www.pref.osaka.lg.jp/o050040/zei/alacarte/zeiritu.html", "provisions": "地方税法第72条の24の7、特別法人事業税及び特別法人事業譲与税に関する法律第6条・第7条", "checked": "特別法人事業税は令和元年10月1日以後開始事業年度から、基準法人所得割額＝標準税率で計算した所得割額。税率表の数値は画像のため本文では未確認"}
+      ],
+      "status": "unverified",
+      "checked_by": "Claude（AI）。数値は地方税法の標準税率の知識による。一次資料の表での照合は未",
+      "checked_at": "2026-11-29",
+      "expert_review": "未",
+      "notes": [
+        "このルールは参考計算と、自治体の税率の入力欄の初期値にだけ使う。税額は利用者が入力・確認した自治体の税率で計算する",
+        "標準税率の数値を総務省・都道府県の一次資料で照合したら status を source_checked にする"
+      ]
+    }
+  ]
+}

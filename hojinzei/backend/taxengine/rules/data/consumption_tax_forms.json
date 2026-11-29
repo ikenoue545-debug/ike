@@ -1,0 +1,24 @@
+{
+  "id": "consumption_tax_forms",
+  "title": "消費税及び地方消費税の申告書の様式（一般用・簡易課税用）",
+  "basis": "fy_end",
+  "description": "課税期間の終了日で版を選ぶ。第一表の欄の名称で出力する（欄番号の様式との照合は未）。",
+  "versions": [
+    {
+      "version": "before",
+      "valid_from": "1900-01-01", "valid_to": "2023-09-30",
+      "applies_to": "—", "conditions": "令和5年9月30日以前終了の課税期間は対象外", "values": {}, "sources": [],
+      "status": "not_applicable", "checked_by": "Claude（AI）", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "r5-10",
+      "valid_from": "2023-10-01", "valid_to": null,
+      "applies_to": "法人（一般用・簡易課税用、2割特例は付表6）",
+      "conditions": "第一表・第二表・付表1-3・2-3（一般）・4-3・5-3（簡易）・6（2割特例）。欄番号は様式で要確認",
+      "values": {},
+      "sources": [{"title": "消費税及び地方消費税の確定申告書の様式（国税庁。URL・欄番号は未照合）", "url": "", "provisions": "消費税法施行規則", "checked": "未照合"}],
+      "status": "unverified", "checked_by": "Claude（AI）", "checked_at": "2026-11-29", "expert_review": "未",
+      "notes": ["欄番号を一次資料で照合するまで、消費税の結果は『参考』扱い（承認不可）。照合後に status を source_checked にする"]
+    }
+  ]
+}

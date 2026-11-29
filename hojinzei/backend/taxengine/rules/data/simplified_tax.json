@@ -1,0 +1,29 @@
+{
+  "id": "simplified_tax",
+  "title": "簡易課税制度（みなし仕入率）",
+  "basis": "fy_start",
+  "description": "基準期間の課税売上高5,000万円以下で選択届出書の効力がある課税期間。控除対象仕入税額＝（消費税額＋控除過大調整税額−売上の返還等対価に係る税額）×みなし仕入率。",
+  "versions": [
+    {
+      "version": "2015-04",
+      "valid_from": "2015-04-01", "valid_to": "2027-03-31",
+      "applies_to": "簡易課税制度選択届出書を提出した課税事業者（恒久的施設を有しない国外事業者を除く）",
+      "conditions": "2種類以上：原則法・75%特例（1種類75%以上／3種類以上で特定の2種類75%以上）の有利なもの。区分していない売上は最も低い率",
+      "values": {
+        "base_limit": 50000000,
+        "rates": {"1": "0.9", "2": "0.8", "3": "0.7", "4": "0.6", "5": "0.5", "6": "0.4"},
+        "special_threshold": "0.75"
+      },
+      "sources": [{"title": "No.6505 簡易課税制度（国税庁、令和8年4月1日現在法令等）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm", "provisions": "消費税法第37条、施行令第57条", "checked": "みなし仕入率90〜40%、5,000万円、75%特例（2種類特例は3種類以上の場合）、区分なしは最低の率"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "2027-04",
+      "valid_from": "2027-04-01", "valid_to": null,
+      "applies_to": "—", "conditions": "飲食料品の税率引下げに伴う簡易課税の計算方法の特例が設けられる（未登録）",
+      "values": {},
+      "sources": [{"title": "No.6505 の注記（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm", "provisions": "", "checked": "特例が設けられる旨の記載のみ"}],
+      "status": "unverified", "checked_by": "Claude（AI）", "checked_at": "2026-11-29", "expert_review": "未"
+    }
+  ]
+}

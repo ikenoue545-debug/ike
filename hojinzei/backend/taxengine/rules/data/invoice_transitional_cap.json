@@ -1,0 +1,25 @@
+{
+  "id": "invoice_transitional_cap",
+  "title": "経過措置の上限（一の者からの課税仕入れの年間合計額）",
+  "basis": "fy_start",
+  "description": "一の適格請求書発行事業者以外の者からの課税仕入れ（税込）が、その事業年度で上限を超える部分は経過措置を適用できない。",
+  "versions": [
+    {
+      "version": "10oku",
+      "valid_from": "2023-10-01", "valid_to": "2026-09-30",
+      "applies_to": "課税事業者（一般課税）", "conditions": "年10億円",
+      "values": {"cap_annual": 1000000000},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則第52条", "checked": "改正前：10億円"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "1oku",
+      "valid_from": "2026-10-01", "valid_to": null,
+      "applies_to": "課税事業者（一般課税）", "conditions": "年1億円（令和8年10月1日以後に開始する課税期間から）",
+      "values": {"cap_annual": 100000000},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則（令和8年度改正後）", "checked": "1億円（改正前：10億円）、令和8年10月1日以後に開始する課税期間から"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未",
+      "notes": ["課税期間が1年未満の場合の上限の按分の有無は未確認 → 1年未満なら要確認"]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "invoice_transitional_deduction",
+  "title": "適格請求書発行事業者以外の者からの課税仕入れに係る経過措置（控除割合）",
+  "basis": "transaction_date",
+  "description": "仕入れの日で控除割合を選ぶ。仮の仕入税額（税込×7.8/110 等）× 控除割合を控除対象仕入税額に含める。",
+  "versions": [
+    {
+      "version": "none-before-invoice",
+      "valid_from": "1900-01-01", "valid_to": "2023-09-30",
+      "applies_to": "—", "conditions": "インボイス制度の開始前（区分記載請求書等保存方式）は本システムの対象外",
+      "values": {}, "sources": [], "status": "not_applicable",
+      "checked_by": "Claude（AI）", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "80",
+      "valid_from": "2023-10-01", "valid_to": "2026-09-30",
+      "applies_to": "課税事業者（一般課税）", "conditions": "控除割合80%",
+      "values": {"ratio": "0.8"},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則第52条", "checked": "令和8年9月30日までは80%"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "70",
+      "valid_from": "2026-10-01", "valid_to": "2028-09-30",
+      "applies_to": "課税事業者（一般課税）", "conditions": "控除割合70%（令和8年度改正）",
+      "values": {"ratio": "0.7"},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則第53条（令和8年度改正後）", "checked": "令和8年10月から2年間70%"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "50",
+      "valid_from": "2028-10-01", "valid_to": "2030-09-30",
+      "applies_to": "課税事業者（一般課税）", "conditions": "控除割合50%（令和8年度改正）",
+      "values": {"ratio": "0.5"},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則（令和8年度改正後）", "checked": "令和10年10月から2年間50%"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "30",
+      "valid_from": "2030-10-01", "valid_to": "2031-09-30",
+      "applies_to": "課税事業者（一般課税）", "conditions": "控除割合30%（令和8年度改正）",
+      "values": {"ratio": "0.3"},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "平成28年改正法附則（令和8年度改正後）", "checked": "令和12年10月から1年間30%"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    },
+    {
+      "version": "0",
+      "valid_from": "2031-10-01", "valid_to": null,
+      "applies_to": "課税事業者（一般課税）", "conditions": "経過措置の終了（控除不可）",
+      "values": {"ratio": "0"},
+      "sources": [{"title": "令和８年度税制改正特集（国税庁）", "url": "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice-review/index.htm", "provisions": "", "checked": "令和13年10月以降0%"}],
+      "status": "source_checked", "checked_by": "Claude（AI）による一次資料との照合", "checked_at": "2026-11-29", "expert_review": "未"
+    }
+  ]
+}

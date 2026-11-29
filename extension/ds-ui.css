@@ -136,3 +136,12 @@
 @media (max-width:760px){.ui-dash{grid-template-columns:1fr}.ui-kpis{grid-template-columns:1fr 1fr}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 自動で進めた記録（ヒーローの中） */
+.ui-runlog{list-style:none;margin:var(--ds-4) auto 0;padding:0;max-width:640px;text-align:left;display:grid;gap:6px}
+.ui-runlog li{display:flex;gap:10px;align-items:center;font-size:var(--ds-fs-sm);color:var(--ds-ink-2);animation:ui-rise .3s both}
+.ui-runlog__mark{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--ds-surface-2);border:1px solid var(--ds-border)}
+.ui-runlog li.is-done .ui-runlog__mark{background:var(--ds-success);border-color:var(--ds-success);color:#fff}
+.ui-runlog li.is-run .ui-runlog__mark{border-color:var(--ds-primary);color:var(--ds-primary);animation:ui-pulse 1.6s infinite}
+.ui-runlog li.is-err{color:var(--ds-danger)}.ui-runlog li.is-err .ui-runlog__mark{background:var(--ds-danger);border-color:var(--ds-danger);color:#fff}
+.ui-runlog li.is-skip{color:var(--ds-ink-3)}

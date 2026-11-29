@@ -7,10 +7,12 @@
 <script src="preview-data.js"></script>
 <script>
 const q=new URLSearchParams(location.search),stage=q.get('stage')||'list';
-const store={reviewer:'架空 確認者',apiCompany:{id:1,name:'開発用テスト事業所'}};
+const store={reviewer:'架空 確認者',apiCompany:{id:1,name:'開発用テスト事業所'},drivePaths:{1:'0001_架空/2026-11'},bridgeCode:'preview'};
 if(stage!=='start')store.proposalSet=window.PREVIEW_SET;
 window.chrome={storage:{local:{get:async k=>({[k]:store[k]}),set:async o=>Object.assign(store,o),remove:async k=>{for(const x of [].concat(k))delete store[x];}},onChanged:{addListener(){}}},
- runtime:{sendMessage:async m=>m.type==='write/status'?{ok:true,hasToken:stage==='register',tokenCompany:1,log:[],busy:false}:{ok:false,reason:'見た目の確認用'}},downloads:{download:async()=>{}}};
+ runtime:{sendMessage:async m=>{if(m.type==='write/status')return {ok:true,hasToken:stage==='register',tokenCompany:1,log:[],busy:false};
+  if(m.type==='api/proposals'){store.proposalJob={state:'running',step:'取引（1ページ目）',calls:3};setTimeout(()=>{store.proposalSet={...window.PREVIEW_SET,at:new Date().toISOString()};store.proposalJob={state:'done'};},1500);return {ok:true};}
+  return {ok:false,reason:'見た目の確認用'};}},downloads:{download:async()=>{}}};
 </script>
 <script src="../../extension/evidence-core.js"></script><script src="../../extension/proposal-core.js"></script><script src="../../extension/proposals-model.js"></script><script src="../../extension/ui-kit.js"></script><script src="../../extension/proposals.js"></script>
 </body></html>

@@ -8,7 +8,50 @@ const $=s=>document.querySelector(s);
 const E=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return e;};
 const get=async(k,d)=>(await chrome.storage.local.get(k))[k]??d;
 const yen=v=>Number(v).toLocaleString('ja-JP')+'円';
-const accOpen={};   // アコーディオンの開け閉め（この画面の間だけ覚える）
+const accOpen={};
+/* ---------- ボタン1回で、人の確認待ちまで続けて進める（freee への登録は送らない） ----------
+   1 事業所を確かめる（モーダル）→ 2 freee から読む（読み取りだけ・終わるまで待つ）→ 3 ドライブの証憑を読む（設定があれば）→ 止まる。
+   「高」のまとめて確認も、人の確認なので自動ではしない（次のボタンで、モーダルで確かめてから） */
+const auto={i:null,log:[],last:null};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function waitForSet(limitMs=10*60e3){
+ const t0=Date.now();
+ for(;;){
+  const s=await get('proposalSet',null),j=await get('proposalJob',null);
+  if(s&&Date.parse(s.at)>=t0-5000){await load();return;}
+  if(j?.state==='error')throw Error(j.reason||'freee から読めませんでした');
+  if(j?.state==='running'){heroBusy='freee から明細を読んでいます';ev.busy=`${j.step}（API ${j.calls}回）`;render();}
+  if(Date.now()-t0>limitMs)throw Error('freee からの読み取りが時間内に終わりませんでした');
+  await sleep(1000);
+ }
+}
+async function autoRun(){
+ const c=set?.company||company;if(!c)throw Error('先に freee につないでください');
+ const dp=set?drivePath:(await get('drivePaths',{}))[c.id]??null;
+ const plan=[...(!set?[['freee から明細を読む（読み取りだけ）','未処理の明細・過去24か月の取引・マスタ']]:[]),
+  ['証憑を読む',dp!==null?`Google ドライブ「${dp||'（いちばん上）'}」`:'設定なし（とばします）'],['止まる所','人の確認（まとめて確認・1件ずつ・登録）。freee への登録は送りません']];
+ if(!await UI.modal({title:'記帳を進めますか？',body:'人の確認が要る所まで、続けて進めます。',ok:'記帳を進める',details:[['事業所',`${c.name}（ID ${c.id}）`],...plan]}))return;
+ const step=(i,text,state='run')=>{auto.i=i;const k=auto.log.findIndex(x=>x.key===text.split('（')[0]);const it={key:text.split('（')[0],text,state};if(k>=0)auto.log[k]=it;else auto.log.push(it);render();};
+ auto.log=[];auto.last=null;
+ try{
+  if(!set){
+   step(1,'freee から明細を読む');heroBusy='freee から明細を読んでいます';
+   const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(c.id)});
+   if(!r?.ok)throw Error(r?.reason||'読み始められませんでした');
+   await waitForSet();step(1,`freee から明細を読む（${rows.length}件）`,'done');
+  }else step(1,`freee の明細（${rows.length}件・読み込み済み）`,'done');
+  if(drivePath!==null&&!ev.files.size){
+   step(2,'証憑を読む');heroBusy='証憑を読んでいます';
+   await driveOpen(drivePath);if(ev.drive)await readDriveFolder();
+   if(ev.err){step(2,`証憑を読む（止まりました：${ev.err}）`,'err');}
+   else step(2,`証憑を読む（${ev.files.size}件・明細に付けた ${rows.filter(r=>r.evidence&&r.kind!=='B').length}件・立替 ${rows.filter(r=>r.kind==='B').length}件）`,'done');
+  }else step(2,drivePath===null?'証憑を読む（フォルダの設定なし）':'証憑を読む（読み込み済み）','skip');
+  const need=rows.filter(r=>r.status==='open').length;
+  step(3,`人の確認待ち（${need}件）`,'done');
+  UI.toast(`確認待ちまで進めました（${need}件）`,'info');
+ }catch(e){step(auto.i??1,'止まりました：'+e.message,'err');throw e;}
+ finally{heroBusy='';ev.busy='';auto.last=auto.log.slice();auto.i=null;await loadWrite().catch(()=>{});render();}
+}   // アコーディオンの開け閉め（この画面の間だけ覚える）
 let heroRunning=false,lastStep='',listAnimated=false,animateNow=true;
 let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null,company=null,drivePath=null,heroBusy='',heroMsg=null;
 // 証憑（v4.6 段階3・試作）：読み込んだファイルはこの画面のメモリにだけ置く（保存しない）。印（SHA-256）→ {name,mime,bytes,url,facts}
@@ -275,14 +318,14 @@ const STEPS=['つなぐ','明細を読む','証憑を読む','確認する','登
 function nextStep(job){
  const reg=wst&&set?registered():new Set();
  if(!set){
-  if(job?.state==='running')return {i:1,title:'freee から明細を読んでいます',lead:`${job.step}（API ${job.calls}回）`,busy:true};
+  if(job?.state==='running')return {i:1,title:'freee から明細を読んでいます',lead:`${job.step}（API ${job.calls}回）`,busy:true,log:auto.log};
   if(!company)return {i:0,title:'まず freee につなぎます',lead:'下の「開発用テスト事業所で試す」にトークンを貼ってつなぐか、ポップアップで freee にログインしてください。',label:'つなぐ欄へ',run:()=>document.getElementById('testConnect')?.scrollIntoView({behavior:'smooth'})};
-  return {i:1,title:`「${company.name}」の記帳を始めます`,lead:'未処理の明細と過去24か月の取引・マスタを freee から読み（読み取りだけ）、明細ごとに科目・税区分・取引先の案を作ります。',label:'明細を読んで案を作る',
-   run:async()=>{if(!await UI.modal({title:'明細を読みますか？',body:'freee から読むだけです（書き込みはしません）。',ok:'読む',details:[['事業所',company.name],['事業所ID',String(company.id)],['読む範囲','未処理の明細・過去24か月の取引・マスタ']]}))return;const r=await chrome.runtime.sendMessage({type:'api/proposals',confirmId:String(company.id)});heroMsg=r?.ok?null:{t:'err',m:r?.reason||'始められませんでした'};render();}};
+  return {i:1,title:`「${company.name}」の記帳を始めます`,lead:'ボタン1回で、freee から明細を読み（読み取りだけ）、案を作り、Google ドライブの証憑を読んで、人の確認が要る所で止まります。freee への登録は、最後に人が押すまで送りません。',
+   label:'記帳を進める（確認待ちまで）',run:()=>autoRun()};
  }
- if(heroBusy)return {i:2,title:heroBusy,lead:ev.busy||'',busy:true};
+ if(heroBusy)return {i:auto.i??2,title:heroBusy,lead:ev.busy||'',busy:true,log:auto.log};
  if(drivePath!==null&&!ev.files.size&&!ev.skipDrive)return {i:2,title:'証憑を読みます',lead:`Google ドライブのフォルダ「${drivePath||'（いちばん上）'}」の領収書・請求書を、この PC の Claude が読み、合う明細に付けます。明細に合わないものは立替経費の行になります。`,
-  label:'ドライブの証憑を読む',run:async()=>{heroBusy='証憑を読んでいます';render();await driveOpen(drivePath);if(ev.drive)await readDriveFolder();if(ev.err)throw Error(ev.err);},alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
+  label:'記帳を進める（確認待ちまで）',run:()=>autoRun(),alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
  const bulk=PM.bulkCheckable(rows,M).filter(r=>!reg.has(r.id));
  if(bulk.length)return {i:3,title:`確度「高」の ${bulk.length}件をまとめて確認できます`,lead:'過去に同じ摘要で毎回同じ登録をしている明細です。まとめて確認済みにします（あとで1件ずつ戻せます）。',label:`「高」${bulk.length}件をまとめて確認`,
   run:async()=>{if(!await UI.modal({title:`「高」の ${bulk.length}件を確認済みにしますか？`,body:'過去に同じ摘要で毎回同じ登録をしている明細です。freee にはまだ送りません（登録は最後にもう一度確かめます）。あとで1件ずつ「戻す」で戻せます。',ok:'確認済みにする',details:[['件数',`${bulk.length}件`],['合計',yen(bulk.reduce((s,r)=>s+r.amount,0))],['確認した人',reviewer||'（名前なし）']]}))return;
@@ -310,6 +353,7 @@ function viewHero(v,job){
   E('div',{className:'ds-hero__title',textContent:n.title}),
   n.lead?E('p',{className:'ds-hero__lead',textContent:n.lead}):null,
   n.busy?E('div',{className:'ds-progress'},E('i')):null,
+  (n.log||auto.last)?.length?E('ol',{className:'ui-runlog','aria-label':'自動で進めた記録'},...(n.log||auto.last).map(x=>E('li',{className:'is-'+x.state},E('span',{className:'ui-runlog__mark','aria-hidden':'true',textContent:x.state==='done'?'✓':x.state==='run'?'…':x.state==='skip'?'–':'!'}),E('span',{textContent:x.text})))):null,
   n.label?E('button',{className:'ds-btn ds-btn--primary ds-btn--lg',id:'heroGo',textContent:n.label,onclick:async e=>{if(heroRunning)return;heroRunning=true;e.target.disabled=true;heroMsg=null;try{await n.run();}catch(x){heroMsg={t:'err',m:x.message};}finally{heroRunning=false;heroBusy='';render();}}}):null,
   n.alt?E('div',{className:'ds-hero__sub'},E('button',{className:'ds-btn ds-btn--ghost',textContent:n.alt.label,disabled:heroRunning,onclick:n.alt.run})):null,
   heroMsg?E('div',{className:'ds-alert ds-alert--'+heroMsg.t,textContent:heroMsg.m}):null,

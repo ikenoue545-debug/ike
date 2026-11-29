@@ -86,6 +86,14 @@ test('CSV：BOM 付き・名前で出す・式として読まれる文字を無�
  assert.strictEqual(csv.trim().split('\r\n').length,1+rows.length);
 });
 
+test('ボタン1回の自動（autoRun）：freee から読む・証憑を読むまで。登録（write/…）は送らず、最初にモーダルで確かめる',()=>{
+ const pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8').split('\r\n').join('\n');
+ const start=pg.indexOf('async function autoRun(){'),body=pg.slice(start,pg.indexOf('\n}\n',start));
+ assert.ok(body.length>200);
+ assert.ok(!/write\/|registerReady|bulkCheck|setStatus/.test(body),'登録・確認済みにする処理を呼ばない');
+ assert.ok(body.indexOf('UI.modal')>=0&&body.indexOf('UI.modal')<body.indexOf("sendMessage"),'送る前にモーダルで確かめる');
+});
+
 test('UI 部品（ui-kit.js）：文字は HTML として入れない・通信しない・確認は window.confirm ではなくモーダル',()=>{
  const ui=fs.readFileSync(path.join(ROOT,'extension/ui-kit.js'),'utf8'),pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest/.test(ui));

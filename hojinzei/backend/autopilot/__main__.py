@@ -4,6 +4,8 @@
   python -m autopilot kessan --source tkc_csv --tb 残高試算表.csv --journal 仕訳.csv ...
   python -m autopilot kessan --source freee_api --company-id 999001 --allow 999001 ...   （トークンは環境変数 FREEE_ACCESS_TOKEN）
   python -m autopilot nencho --input 年調.json --out 出力先
+  python -m autopilot office --registry 登録簿.json --out 出力先 [--store パッケージの保存先] [--today 2026-11-29]
+      （全顧問先の一括実行と事務所ボード。設計書 07 U1。freee API の顧問先は HOJINZEI_FREEE_TEST_COMPANIES の事業所だけ）
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from connectors import freee_api, freee_csv, tkc_csv
+from connectors.standard import MyNumberRejected
 
 from . import outputs
 from .kessan import run
@@ -44,7 +47,31 @@ def main(argv=None) -> int:
     n = sub.add_parser('nencho')
     n.add_argument('--input', required=True)
     n.add_argument('--out', required=True)
+    o = sub.add_parser('office')
+    o.add_argument('--registry', required=True)
+    o.add_argument('--out', required=True)
+    o.add_argument('--store', help='パッケージの保存先（画面と共有するならサーバーの HOJINZEI_DATA_DIR/autopilot）。既定は 出力先/_packages')
+    o.add_argument('--today')
+    o.add_argument('--only', action='append', default=[])
     a = ap.parse_args(argv)
+    if a.cmd == 'office':
+        from . import office, office_outputs
+        out = Path(a.out)
+        store = office.FileStore(Path(a.store) if a.store else out / '_packages', out / '_state')
+        try:
+            board = office.run_office(Path(a.registry), store, date.fromisoformat(a.today) if a.today else None,
+                                      os.environ.get('FREEE_ACCESS_TOKEN'), only=set(a.only) or None,
+                                      on_progress=lambda r: print(f'{r["code"]} {r.get("task", "kessan")}: {r["status_label"]}', file=sys.stderr))
+        except (office.RegistryError, MyNumberRejected) as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        for r in board['clients']:
+            office_outputs.write_client_files(out, r, store.load(r['package_id']) if r.get('package_id') else None)
+        for r in board['nencho']:
+            office_outputs.write_nencho_files(out, r)
+        office_outputs.write_board(out, board)
+        print(json.dumps(board['counts'], ensure_ascii=False))
+        return 0
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if a.cmd == 'nencho':

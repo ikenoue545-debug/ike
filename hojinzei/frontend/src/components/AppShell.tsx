@@ -49,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const nav = [
     { href: "/", label: "顧問先一覧", active: pathname === "/" || pathname.startsWith("/companies") || pathname.startsWith("/years") },
+    ...(ctx?.user.role !== "staff" ? [{ href: "/office", label: "事務所ボード", active: pathname.startsWith("/office") }] : []),
     { href: "/autopilot", label: "全自動（決算・年調）", active: pathname.startsWith("/autopilot") },
     { href: "/rules", label: "税率・法令", active: pathname.startsWith("/rules") },
     ...(ctx?.user.role === "admin" ? [{ href: "/admin/users", label: "利用者", active: pathname.startsWith("/admin") }] : []),

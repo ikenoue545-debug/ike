@@ -216,6 +216,12 @@ function Kessan() {
               <Button onClick={() => download(`/autopilot/kessan/${rec!.id}/download/xlsx`, "決算・申告パッケージ.xlsx")}>Excel（決算書・申告書・確認リスト）</Button>
               <Button onClick={() => download(`/autopilot/kessan/${rec!.id}/download/csv`, "転記表.csv")}>申告書ソフトへの転記表</Button>
               <Button onClick={() => download(`/autopilot/kessan/${rec!.id}/download/html`, "確認用.html")}>確認用の1枚（HTML）</Button>
+              {p.status === "approved" ? (
+                <>
+                  <Button onClick={() => download(`/autopilot/kessan/${rec!.id}/download/posting_freee`, "登録案_freee振替伝票.json")} data-testid="posting-freee">決算整理の登録案（freee 振替伝票）</Button>
+                  <Button onClick={() => download(`/autopilot/kessan/${rec!.id}/download/posting_tkc`, "登録案_TKC仕訳.csv")}>決算整理の登録案（TKC 仕訳）</Button>
+                </>
+              ) : null}
             </div>
           </Card>
 
@@ -277,7 +283,16 @@ function Kessan() {
   );
 }
 
+type Bucket = { people: number; pay: number; tax: number };
+type After = {
+  rule: string;
+  legal_records_salary: { total: Bucket; adjusted: Bucket; not_adjusted: Bucket; officers: Bucket; submit: Bucket };
+  salary_report: { municipality: string; people: number; in_service: number; left: number; pay: number }[];
+  payment: { period: string; withheld_salary: number; nencho_shortfall: number; nencho_refund: number; due: number; refund_carry: number; note: string };
+  findings: { severity_label: string; title: string; message: string }[];
+};
 type NenchoOut = {
+  after?: After;
   year: number;
   totals: Record<string, number>;
   employees: { code: string; name: string; status: string; status_reason?: string; summary: { annual?: number; withheld?: number; diff?: number } }[];
@@ -353,6 +368,40 @@ function Nencho() {
             </div>
             <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{out.notes.map((n) => <li key={n}>{n}</li>)}</ul>
           </Card>
+          {out.after ? (
+            <Card title="年末調整の後工程（1月の届出・納付の集計）">
+              <div className="grid gap-4 md:grid-cols-3 text-sm" data-testid="nencho-after">
+                <div>
+                  <div className="font-medium">法定調書合計表（給与の欄）</div>
+                  <table className="w-full"><tbody>
+                    {([["総額", out.after.legal_records_salary.total], ["うち年末調整をしたもの", out.after.legal_records_salary.adjusted],
+                       ["うち年末調整をしなかったもの", out.after.legal_records_salary.not_adjusted], ["源泉徴収票を提出するもの", out.after.legal_records_salary.submit]] as [string, Bucket][]).map(([l, b]) => (
+                      <tr key={l} className="border-t border-slate-100"><td>{l}</td><td className="text-right">{b.people}人</td><td className="text-right"><Money v={b.pay} /></td><td className="text-right"><Money v={b.tax} /></td></tr>
+                    ))}
+                  </tbody></table>
+                </div>
+                <div>
+                  <div className="font-medium">給与支払報告書（総括表）</div>
+                  <table className="w-full"><tbody>
+                    {out.after.salary_report.map((m) => (
+                      <tr key={m.municipality} className="border-t border-slate-100"><td>{m.municipality}</td><td className="text-right">{m.people}人</td><td className="text-right"><Money v={m.pay} /></td></tr>
+                    ))}
+                  </tbody></table>
+                </div>
+                <div>
+                  <div className="font-medium">{out.after.payment.period}分の源泉所得税（給与分）</div>
+                  <table className="w-full"><tbody>
+                    <tr className="border-t border-slate-100"><td>源泉徴収税額</td><td className="text-right"><Money v={out.after.payment.withheld_salary} /></td></tr>
+                    <tr className="border-t border-slate-100"><td>年末調整の不足額</td><td className="text-right"><Money v={out.after.payment.nencho_shortfall} /></td></tr>
+                    <tr className="border-t border-slate-100"><td>年末調整の超過額</td><td className="text-right"><Money v={-out.after.payment.nencho_refund} /></td></tr>
+                    <tr className="border-t border-slate-300 font-medium"><td>納付する額</td><td className="text-right"><Money v={out.after.payment.due} /></td></tr>
+                    <tr className="border-t border-slate-100"><td>残る超過額</td><td className="text-right"><Money v={out.after.payment.refund_carry} /></td></tr>
+                  </tbody></table>
+                </div>
+              </div>
+              <ul className="mt-2 list-disc pl-5 text-xs text-slate-600">{out.after.findings.map((f, i) => <li key={i}>[{f.severity_label}] {f.title}：{f.message}</li>)}</ul>
+            </Card>
+          ) : null}
           <Card title={`要判断リスト（${out.review.length} 件）`}>
             <ul className="space-y-1 text-sm">
               {out.review.map((r, i) => (

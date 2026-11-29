@@ -303,3 +303,13 @@ def test_office_registry_guards(office_dir, tmp_path):
     fl['clients'] = [{**reg['clients'][0], 'filed_through': '2026-09-30'}]
     b = office.run_office(save(fl), store(tmp_path), TODAY)
     assert b['clients'][0]['status'] == 'not_applicable'
+
+
+def test_handoff_written_by_review_app_matches():
+    """自計化レビュー（JS、src/v44/handoff.js）が同じ freee の仕訳帳から書き出した引継ぎ（tests/ui-handoff.js で作成）と、決算側の集計が一致する。"""
+    raw = (D / '決算への引継ぎ_自計化レビューで書き出し.json').read_bytes()
+    snap = snap_freee_csv()
+    fs, sm = handoff.check(snap, ('x.json', raw), False)
+    assert sm['matched'], [f['message'] for f in fs]
+    assert codes(fs) == {'HANDOFF_INCOMPLETE'}  # 最終確認をしないで書き出したもの
+    assert json.loads(raw)['journal_digest']['lines_sha256'] == handoff.digest(snap.journal)['lines_sha256']

@@ -32,6 +32,8 @@ def norm_company(s: str) -> str:
 
 
 def digest(journal: list[JLine]) -> dict[str, Any]:
+    """金額0の行は数えない（自計化レビューは空欄を0として持つため、両方で外してそろえる）。"""
+    journal = [l for l in journal if l.amount]
     sums: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
     for l in journal:
         sums[(norm_account(l.account), f'{l.on.year:04d}-{l.on.month:02d}')][0 if l.side == 'debit' else 1] += l.amount

@@ -39,6 +39,8 @@ NEW_SCRIPTS = [
     # v4.5（試作）：証憑照合（画面 → 中身の順に入れると、中身が先に読み込まれる）
     ('v45/evidence-ui.js', 'async function commitImport('),
     ('v45/evidence-core.js', 'async function commitImport('),
+    # v4.6 U2：決算への引継ぎの書き出し（決算・申告の全自動化へ渡す）
+    ('v44/handoff.js', 'async function commitImport('),
     ('v44/scoped.js', "oldValidate=E.validateSession;\nE.newSession=function(){const s=oldNew.apply(this,arguments);s.responseWorkflow=fresh();"),
 ]
 STYLES = ['v44/inbox.css', 'v45/evidence.css']
@@ -75,6 +77,9 @@ PATCHES = [
      "$('#fileInput').addEventListener('change',e=>routeFiles([...e.target.files]));"),
     # v4.5（試作）証憑照合：通信先は、この PC の中継役（127.0.0.1:47615）だけを足す。ほかへの通信は今までどおり禁止
     ('CSP: claude bridge', "connect-src 'none';", "connect-src http://127.0.0.1:47615;"),
+    # v4.6 U2：最終確認の欄に「決算への引継ぎを書き出す」
+    ('handoff button', "data-response-signoff=\"1\"${r.ready?'':' disabled'}>最終確認を記録</button>",
+     "data-response-signoff=\"1\"${r.ready?'':' disabled'}>最終確認を記録</button>${window.ReviewHandoff?window.ReviewHandoff.buttonHTML(r):''}"),
     ('bridge', "render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});",
      BRIDGE + "render();initDB().then(()=>{if(KH)setTimeout(()=>KH.ensure(),400);});"),
 ]

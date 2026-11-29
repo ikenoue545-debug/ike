@@ -166,9 +166,10 @@ function rowEl(r){
   r.kind==='B'?E('td',{className:'num'},'出 ',E('input',{value:r.amount??'',size:9,inputMode:'numeric',placeholder:'金額',onchange:async e=>{try{PM.setBValue(r,'amount',e.target.value);flash='';}catch(x){flash=x.message;}await persist();render();}}),' 円')
    :E('td',{className:'num'},(r.side==='income'?'入 ':'出 ')+yen(r.amount)),
   E('td',{},E('span',{className:'lv '+r.level,textContent:PM.LEVEL[r.level]})),
-  E('td',{},UI.autocomplete({placeholder:'科目・取引先を入力して探す',label:'勘定科目・取引先を探す',
+  E('td',{},((w)=>{w.dataset.acRow=String(r.id);return w;})(UI.autocomplete({placeholder:'科目・取引先を入力して探す',label:'勘定科目・取引先を探す',
     options:[...M.account_item_id.map(x=>({...x,f:'account_item_id',hint:'勘定科目'})),...M.partner_id.map(x=>({...x,f:'partner_id',hint:'取引先'}))],
-    onPick:async o=>{try{PM.setField(r,o.f,o.id,M);flash='';UI.toast(`${PM.LABEL[o.f]}を「${o.name}」にしました`,'info');}catch(x){flash=x.message;}await persist();render();}}),
+    onPick:async o=>{try{PM.setField(r,o.f,o.id,M);flash='';UI.toast(`${PM.LABEL[o.f]}を「${o.name}」にしました`,'info');}catch(x){flash=x.message;}await persist();await render();
+     document.querySelector(`[data-ac-row="${CSS.escape(String(r.id))}"] input`)?.focus();}})),   // 描き直しても、同じ行の検索欄にカーソルを戻す
    ...fields.map(f=>E('div',{className:'fld'},E('span',{className:'muted',textContent:PM.LABEL[f]}),selectFor(r,f)))),
   E('td',{},why,evidenceCell(r),r.kind==='B'?E('label',{className:'verify'},E('input',{type:'checkbox',checked:!!r.verified,onchange:async e=>{PM.setBVerified(r,e.target.checked);await persist();render();}}),' 証憑の画像を見て、日付・金額・取引先を確かめた'):null),
   E('td',{},E('div',{className:'st '+r.status,textContent:PM.STATUS[r.status]+(r.by?`（${r.by}）`:'')+(wst&&registered().has(r.id)?'・freee に登録済み':'')}),

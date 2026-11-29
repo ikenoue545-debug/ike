@@ -41,7 +41,13 @@ function hamburger(items){
  let timer=null;
  const open=()=>{clearTimeout(timer);document.body.append(veil,nav);requestAnimationFrame(()=>{nav.classList.add('is-open');veil.classList.add('is-open');});btn.setAttribute('aria-expanded','true');btn.classList.add('is-open');nav.querySelector('button')?.focus();};
  const close=()=>{nav.classList.remove('is-open');veil.classList.remove('is-open');btn.setAttribute('aria-expanded','false');btn.classList.remove('is-open');timer=setTimeout(()=>{nav.remove();veil.remove();},reduce()?0:250);btn.focus();};
- nav.addEventListener('keydown',e=>{if(e.key==='Escape'){close();btn.focus();}});
+ nav.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){close();btn.focus();return;}
+  if(e.key==='Tab'){   // 開いている間は、メニューの中だけを回る
+   const b=[...nav.querySelectorAll('button')];if(!b.length)return;const k=b.indexOf(document.activeElement);
+   e.preventDefault();b[(k+(e.shiftKey?-1:1)+b.length)%b.length].focus();
+  }
+ });
  btn.onclick=()=>btn.classList.contains('is-open')?close():open();
  return btn;
 }

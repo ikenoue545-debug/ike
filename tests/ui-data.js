@@ -8,7 +8,7 @@ const ROOT=path.join(__dirname,'..'),FX=path.join(__dirname,'fixtures');
 const fail=[];const check=(ok,label,detail)=>{if(!ok)fail.push(label+(detail!==undefined?'：'+JSON.stringify(detail):''));};
 (async()=>{
  const out=process.argv[2];if(out)fs.mkdirSync(out,{recursive:true});
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const p=await b.newPage({viewport:{width:1440,height:960}});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  // 「今日」を固定（決算月からの期間は、今日の前の月までになる）

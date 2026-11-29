@@ -6,7 +6,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modu
 const ROOT=path.join(__dirname,'..'),FX=path.join(__dirname,'fixtures');
 (async()=>{
  const out=process.argv[2];if(out)fs.mkdirSync(out,{recursive:true});
- const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+ const b=await chromium.launch({executablePath:require('./chrome-path').chromePath()});
  const p=await b.newPage({viewport:{width:1440,height:960}});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await p.goto('file://'+path.join(ROOT,'dist','自計化レビュー_v3.9.html'));
@@ -37,7 +37,9 @@ const ROOT=path.join(__dirname,'..'),FX=path.join(__dirname,'fixtures');
  await p.waitForSelector('#vtChanges');
  const info=await p.evaluate(()=>{const s=window.LedgerApp.getSession();return {current:s.datasets.current.length,prior:s.datasets.prior.length,pl:s.datasets.monthlyPL.length,bs:s.datasets.monthlyBS.length,fieldOrigins:!!s.datasets.current[0]?.fieldOrigins?.debitParty};});
  // 目次から「取引先別の残高と回収・支払の状況」へ移動し、未回収の取引先が出ること
- await p.evaluate(()=>document.querySelector('#monthlyToc [data-mtoc-title="取引先別の残高と回収・支払の状況"]').click());await p.waitForTimeout(700);
+ await p.evaluate(()=>document.querySelector('#monthlyToc [data-mtoc-title="取引先別の残高と回収・支払の状況"]').click());
+ // スクロールが終わるまで待つ（固定の待ち時間だと、ブラウザの版によってはスクロールの途中で測ってしまう）
+ await p.waitForFunction(()=>{const s=document.getElementById('partyBalances');if(!s)return false;const t=Math.round(s.getBoundingClientRect().top);const w=window.__partyTop;window.__partyTop=t;return t===w;},null,{timeout:5000,polling:200}).catch(()=>{});
  const party=await p.evaluate(()=>{const s=document.getElementById('partyBalances');return {text:s?.innerText||'',top:Math.round(s?.getBoundingClientRect().top??-1)};});
  if(out)await p.screenshot({path:path.join(out,'import-party.png')});
  // 事業主貸を開いて、3月の理由を右側に表示

@@ -190,7 +190,7 @@ test('タグ別帳票：後から読んだ帳票と科目合計が合わず内�
 });
 
 // ---- 画面（Chromium）。Playwright とブラウザがない環境では飛ばす
-const PW=process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modules/playwright',CHROME=process.env.CHROME||'/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const PW=process.env.PLAYWRIGHT_PATH||'/opt/node22/lib/node_modules/playwright',CHROME=require('./chrome-path').chromePath();
 const canBrowse=fs.existsSync(CHROME)&&(()=>{try{require.resolve(PW);return true;}catch{return false;}})();
 test('画面：確認キューの段階表示・次にやること・並べ方の切替・CSVの書き出し（1440px／390px）',{skip:!canBrowse&&'Playwright がありません',timeout:120000},async()=>{
  const {chromium}=require(PW),shots=process.env.FO_SHOTS||'';if(shots)fs.mkdirSync(shots,{recursive:true});

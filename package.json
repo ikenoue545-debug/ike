@@ -1,6 +1,6 @@
 {
   "name": "jikeika-review",
-  "version": "3.9.0",
+  "version": "4.4.2",
   "private": true,
   "description": "自計化レビュー：freeeのタグ別（取引先・品目・部門）月次BS・PLの取り込みと分析、対応の順番",
   "scripts": {
@@ -11,6 +11,15 @@
     "test:tags": "node --test tests/tag-reports.test.js && node tests/ui-tags-import.js",
     "build:v44": "python3 build44.py",
     "test:inbox": "node tests/ui-inbox.js",
-    "perf:inbox": "node tests/perf-inbox.js 25 100"
+    "test:scoped": "node tests/ui-scoped.js",
+    "test:period": "node tests/ui-period.js",
+    "test:clearing": "node tests/ui-clearing.js",
+    "test:cash": "node tests/ui-cash-explain.js",
+    "test:variance": "node tests/ui-variance-plus.js",
+    "test:small-asset": "node tests/ui-small-asset.js",
+    "perf:inbox": "node tests/perf-inbox.js 25 100",
+    "test:freee-fetch": "python3 -m unittest discover -s tools/freee_fetch/tests && node tests/ui-freee-fetch.js",
+    "check:secrets": "python3 scripts/check-secrets.py",
+    "test:ext": "node tests/ui-extension.js && node tests/ui-extension-api.js"
   }
 }

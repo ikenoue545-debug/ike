@@ -136,7 +136,7 @@ def validate(snap: LedgerSnapshot, exclusive: bool = True) -> tuple[dict, list[d
     if not snap.meta.profile_confirmed:
         out.append(_f('PROFILE_UNCONFIRMED', 'warning', '取込', '取込の列の対応が確認済みの版ではありません', f'版：{snap.meta.profile}', '取込結果の件数・合計を元のソフトの画面と突き合わせてください。', 'import'))
     info = {'counts': snap.counts(), 'tb_debit': tb_dr, 'tb_credit': tb_cr, 'mismatched_accounts': len(mism)}
-    return info, out + [dict(w, fingerprint=f'import:{w["code"]}') for w in snap.warnings]
+    return info, out + _tag(snap.warnings, 'import')
 
 
 # ------------------------------------------------------------------ 決算書の入力

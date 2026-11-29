@@ -1,0 +1,359 @@
+{
+ "year": 2026,
+ "employer": "株式会社あおば商会（架空）",
+ "run_on": "2026-12-20",
+ "employees": [
+  {
+   "code": "001",
+   "name": "青葉 一郎（架空）",
+   "birth": "1980-05-01",
+   "payments": [
+    {
+     "paid_on": "2026-01-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-02-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-03-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-04-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-05-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-06-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-07-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-08-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-09-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-10-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-11-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-12-25",
+     "gross": 400000,
+     "social_insurance": 58000,
+     "tax_withheld": 8000
+    },
+    {
+     "paid_on": "2026-12-10",
+     "kind": "bonus",
+     "gross": 500000,
+     "social_insurance": 75000,
+     "tax_withheld": 20000
+    }
+   ],
+   "spouse": {
+    "name": "青葉 花子（架空）",
+    "birth": "1982-03-03",
+    "income": 0
+   },
+   "dependents": [
+    {
+     "name": "青葉 太郎（架空）",
+     "relation": "子",
+     "birth": "2006-04-01",
+     "income": 0
+    },
+    {
+     "name": "青葉 次郎（架空）",
+     "relation": "子",
+     "birth": "2016-06-01",
+     "income": 0
+    }
+   ],
+   "insurance": {
+    "life_new_general": 100000,
+    "life_new_care": 50000,
+    "quake": 30000
+   }
+  },
+  {
+   "code": "002",
+   "name": "若葉 二美（架空）",
+   "birth": "1998-11-11",
+   "payments": [
+    {
+     "paid_on": "2026-01-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-02-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-03-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-04-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-05-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-06-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-07-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-08-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-09-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-10-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-11-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    },
+    {
+     "paid_on": "2026-12-25",
+     "gross": 250000,
+     "social_insurance": 37000,
+     "tax_withheld": 4500
+    }
+   ],
+   "insurance": {
+    "life_new_general": 30000
+   },
+   "flags": [
+    {
+     "item": "保険料控除申告書 金額",
+     "reason": "手書きの3と8が判別しにくい（架空の例）"
+    }
+   ]
+  },
+  {
+   "code": "003",
+   "name": "紅葉 三郎（架空）",
+   "birth": "1965-08-08",
+   "payments": [
+    {
+     "paid_on": "2026-04-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-05-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-06-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-07-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-08-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-09-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-10-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-11-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    },
+    {
+     "paid_on": "2026-12-25",
+     "gross": 300000,
+     "social_insurance": 44000,
+     "tax_withheld": 5000
+    }
+   ],
+   "prior_jobs": [
+    {
+     "payer": "架空前職株式会社",
+     "gross": 900000,
+     "social_insurance": 130000,
+     "tax_withheld": 15000
+    }
+   ],
+   "joined_on": "2026-04-01",
+   "spouse": {
+    "name": "紅葉 三子（架空）",
+    "birth": "1966-01-05",
+    "income": 1000000
+   },
+   "dependents": [
+    {
+     "name": "紅葉 父（架空）",
+     "relation": "父",
+     "birth": "1950-03-03",
+     "income": 0,
+     "cohabit": true,
+     "lineal_ascendant": true
+    }
+   ],
+   "housing_loan_credit": 80000
+  },
+  {
+   "code": "004",
+   "name": "落葉 四郎（架空）",
+   "birth": "2003-02-02",
+   "tax_column": "otsu",
+   "payments": [
+    {
+     "paid_on": "2026-01-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-02-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-03-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-04-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-05-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-06-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-07-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-08-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-09-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-10-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-11-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    },
+    {
+     "paid_on": "2026-12-25",
+     "gross": 80000,
+     "tax_withheld": 2500
+    }
+   ]
+  }
+ ]
+}

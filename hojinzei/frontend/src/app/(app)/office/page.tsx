@@ -48,8 +48,7 @@ export default function OfficePage() {
     <PullToRefresh onRefresh={load}>
     <div className="space-y-4">
       <div data-ptr-handle>
-        <div className="fx-eyebrow">OFFICE BOARD</div>
-        <h1 className="text-xl font-bold">事務所ボード</h1>
+                <h1 className="text-xl font-bold">事務所ボード</h1>
         <p className="text-sm text-slate-600">
           登録簿のすべての顧問先について、置き場所の資料から決算・申告パッケージと年末調整の集計をまとめて作り、期限の近い順に並べます。
           資料が前回と同じ顧問先は作り直しません。申告の提出・納付・会計ソフトへの登録は行いません。

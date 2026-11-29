@@ -118,8 +118,7 @@ export default function ClaudePage() {
   return (
     <div className="space-y-5">
       <div className="fx-rise">
-        <div className="fx-eyebrow">CLAUDE × FREEE</div>
-        <h1 className="text-2xl font-bold text-slate-900">Claude で記帳</h1>
+                <h1 className="text-2xl font-bold text-slate-900">Claude で記帳</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">
           この PC の Claude Code（標準は Opus 5.5。Fable・Sonnet・Haiku も選べます。あなたのプランの枠の中で、追加料金なし）が freee を読み、気になる点と振替伝票の登録案を出します。
           freee に登録するのは、あなたが案を確かめて承認したものだけです。承認した中身と違う登録・許可していない事業所への登録は、中継役が止めます。
@@ -132,7 +131,7 @@ export default function ClaudePage() {
       <section className="fx-rise fx-glass rounded-2xl p-4" style={{ ["--i" as string]: 1 }} data-testid="bridge-connect">
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-[18rem] flex-1 text-sm">
-            <span className="fx-eyebrow mb-1.5 block">PAIRING CODE</span>
+            <span className="fx-eyebrow mb-1.5 block">ペアリングコード</span>
             <TextInput type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="中継役の黒い画面に出るペアリングコード" data-testid="bridge-code" />
           </label>
           <Button variant="primary" onClick={() => connect(code)} disabled={!code} data-testid="bridge-connect-btn">つなぐ</Button>
@@ -142,7 +141,7 @@ export default function ClaudePage() {
           </span>
         </div>
         {status && !f?.enabled ? (
-          <p className="mt-3 text-xs text-amber-800">中継役を <code className="fx-mono">--freee-company &lt;開発用テスト事業所の ID&gt;</code> 付きで1回起動してください（README の「Claude で記帳」）。</p>
+          <p className="mt-3 text-xs text-amber-800">中継役を <code className="font-mono">--freee-company &lt;開発用テスト事業所の ID&gt;</code> 付きで1回起動してください（README の「Claude で記帳」）。</p>
         ) : null}
       </section>
 
@@ -155,11 +154,11 @@ export default function ClaudePage() {
               options={(f.models?.length ? f.models : [{ id: "claude-opus-5-5", label: "Opus 5.5" }]).map((m) => ({ value: m.id, label: m.label.replace(/（.*$/, ""), hint: m.label.match(/（(.*)）/)?.[1] }))} />
             <Dropdown label="事業所（許可したものだけ）" value={company} onChange={setCompany} testid="company"
               options={f.companies.map((c) => ({ value: String(c), label: `事業所 ${c}` }))} />
-            <label className="text-sm"><span className="fx-eyebrow mb-1.5 block">FROM</span><TextInput type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-            <label className="text-sm"><span className="fx-eyebrow mb-1.5 block">TO</span><TextInput type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+            <label className="text-sm"><span className="fx-eyebrow mb-1.5 block">期間（から）</span><TextInput type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            <label className="text-sm"><span className="fx-eyebrow mb-1.5 block">期間（まで）</span><TextInput type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
           </div>
           <div>
-            <div className="fx-eyebrow mb-1.5">REQUEST</div>
+            <div className="fx-eyebrow mb-1.5">依頼</div>
             <div className="mb-2 flex flex-wrap gap-1.5">
               {TEMPLATES.map((t) => (
                 <button key={t.label} onClick={() => setQuestion(t.q)} className={cx("rounded-full border px-3 py-1 text-xs transition", question === t.q ? "border-cyan-200 bg-cyan-50 text-cyan-700" : "border-slate-300 text-slate-600 hover:border-cyan-200")}>
@@ -174,7 +173,7 @@ export default function ClaudePage() {
             <Button variant="primary" onClick={ask} disabled={busy || !question.trim() || !company} data-testid="ask">
               {busy ? `${label(model)} が freee を読んでいます…` : `${label(model)} に頼む（freee は読むだけ）`}
             </Button>
-            <span className="fx-mono text-[11px] text-slate-500">MODEL {model}</span>
+            <span className="fx-mono text-[11px] text-slate-500">モデル名 {model}</span>
           </div>
           {busy ? <div className="h-1 overflow-hidden rounded-full bg-slate-100"><div className="fx-btn-primary h-full w-1/3 animate-[fx-scan_1.6s_ease-in-out_infinite]" /></div> : null}
         </section>
@@ -183,18 +182,18 @@ export default function ClaudePage() {
       {answer ? (
         <div className="space-y-4" data-testid="answer">
           <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={answer.findings.length} label="FINDINGS" unit="気になる点" tone="pink" i={0} />
-            <Stat value={answer.findings.filter((x) => x.severity === "high").length} label="HIGH" unit="重要" tone="violet" i={1} />
-            <Stat value={answer.proposals.length} label="PROPOSALS" unit="登録案" tone="cyan" i={2} />
-            <Stat value={ready} label="READY" unit="承認できる案" tone="lime" i={3} />
+            <Stat value={answer.findings.length} label="気になる点" unit="件" tone="pink" i={0} />
+            <Stat value={answer.findings.filter((x) => x.severity === "high").length} label="うち重要" unit="件" tone="violet" i={1} />
+            <Stat value={answer.proposals.length} label="登録案" unit="件" tone="cyan" i={2} />
+            <Stat value={ready} label="承認できる案" unit="件" tone="lime" i={3} />
           </section>
           <section className="fx-rise fx-glass rounded-2xl p-4">
-            <div className="fx-eyebrow">ANSWER · {answer.model}</div>
+            <div className="fx-eyebrow">答え（{label(answer.model)}）</div>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{answer.answer}</p>
           </section>
           {answer.findings.length ? (
             <section className="fx-rise fx-glass rounded-2xl p-4">
-              <div className="fx-eyebrow mb-2">FINDINGS</div>
+              <div className="fx-eyebrow mb-2">気になる点</div>
               <Accordion testid="findings" items={answer.findings.map((x, i) => ({
                 id: `f${i}`, title: <span className="flex items-center gap-2"><Badge className={SEV[x.severity][1]}>{SEV[x.severity][0]}</Badge>{x.title}</span>,
                 meta: x.refs.join("・"), body: <p className="whitespace-pre-wrap">{x.detail}</p>,
@@ -208,7 +207,7 @@ export default function ClaudePage() {
                 <article key={i} className="fx-rise fx-glass fx-edge rounded-2xl p-4" style={{ ["--i" as string]: i }} data-testid={`proposal-${i}`}>
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="fx-eyebrow">PROPOSAL {String(i + 1).padStart(2, "0")} · {p.date || "日付なし"}</div>
+                      <div className="fx-eyebrow">登録案 {i + 1}・{p.date || "日付なし"}</div>
                       <h3 className="text-base font-semibold text-slate-900">{p.summary}</h3>
                     </div>
                     {r ? <Badge className={r.status === "registered" ? "bg-emerald-100 text-emerald-800 ring-emerald-600/20" : "bg-amber-100 text-amber-800 ring-amber-600/20"}>
@@ -244,7 +243,7 @@ export default function ClaudePage() {
         </div>
       ) : null}
 
-      <Modal open={!!approve} onClose={() => setApprove(null)} title="この振替伝票を freee に登録します" eyebrow="APPROVE · ONE ENTRY ONLY" wide
+      <Modal open={!!approve} onClose={() => setApprove(null)} title="この振替伝票を freee に登録します" eyebrow="承認（この1件だけ）" wide
         footer={<>
           <Button variant="ghost" onClick={() => setApprove(null)}>やめる</Button>
           <Button variant="primary" disabled={!checked || busy} onClick={() => approve && register(approve)} data-testid="register">
@@ -254,8 +253,8 @@ export default function ClaudePage() {
         {approve ? (
           <div className="space-y-3 text-sm">
             <p className="text-slate-700">下の JSON と1文字でも違う登録は、中継役が止めます。送るのは1回だけで、同じ案は2回送りません。</p>
-            <pre className="fx-mono max-h-72 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-800" data-testid="approve-json">{JSON.stringify(approve.body, null, 2)}</pre>
-            <p className="fx-mono break-all text-[10px] text-slate-500">sha256 {approve.hash}</p>
+            <pre className="font-mono max-h-72 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-800" data-testid="approve-json">{JSON.stringify(approve.body, null, 2)}</pre>
+            <p className="font-mono break-all text-[10px] text-slate-500">sha256 {approve.hash}</p>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} data-testid="approve-check" />
               日付・科目・税区分・金額・事業所を確かめました（承認者：{user.display_name}）

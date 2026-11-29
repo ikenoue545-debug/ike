@@ -54,8 +54,7 @@ export default function LoginPage() {
           <span className="fx-pulse flex h-10 w-10 items-center justify-center rounded-2xl font-bold text-[#04111f]"
             style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>
           <div>
-            <div className="fx-eyebrow">ACCOUNTING OS</div>
-            <h1 className="fx-title text-lg font-semibold">会計アプリ（統合）</h1>
+                        <h1 className="fx-title text-lg font-semibold">会計アプリ（統合）</h1>
             <p className="text-xs text-slate-500">ログインしてください</p>
           </div>
         </div>

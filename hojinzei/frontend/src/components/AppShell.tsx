@@ -93,8 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="fx-pulse relative flex h-8 w-8 items-center justify-center rounded-xl text-sm font-bold text-[#04111f]"
               style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>
             <span className="leading-tight">
-              <span className="fx-eyebrow block text-[9px]">ACCOUNTING OS</span>
-              <span className="fx-title block whitespace-nowrap text-sm font-semibold">会計アプリ（統合）</span>
+                            <span className="fx-title block whitespace-nowrap text-sm font-semibold">会計アプリ（統合）</span>
             </span>
           </Link>
           <nav className="ml-2 hidden gap-0.5 xl:flex">
@@ -110,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-cyan-200 hover:text-slate-800">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <span className="hidden 2xl:inline">画面・アプリを探す</span>
-            <kbd className="fx-mono rounded border border-slate-300 px-1 text-[10px]">Ctrl K</kbd>
+            <kbd className="font-mono rounded border border-slate-300 px-1 text-[10px]">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-3 text-sm">
             {ctx && (
@@ -133,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]", menu ? "translate-x-0" : "-translate-x-full")}
           data-testid="drawer" aria-label="メニュー">
           <div className="mb-4 flex items-center justify-between">
-            <span className="fx-eyebrow">NAVIGATION</span>
+            <span className="fx-eyebrow">メニュー</span>
             <Hamburger open={menu} onClick={() => setMenu(false)} />
           </div>
           <nav className="space-y-1">
@@ -142,8 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition", menu && "fx-rise",
                   n.active ? "border-cyan-200 bg-cyan-50" : "border-transparent hover:border-slate-200 hover:bg-slate-50")}
                 style={{ ["--i" as string]: k }}>
-                <span className={cx("fx-mono w-11 text-[10px]", n.active ? "text-cyan-700" : "text-slate-400")}>{n.code}</span>
-                <span className="flex-1">
+                                <span className="flex-1">
                   <span className="block text-sm font-medium text-slate-900">{n.label}</span>
                   <span className="block text-xs text-slate-500">{n.desc}</span>
                 </span>
@@ -157,7 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
       </div>
 
-      <Modal open={search} onClose={() => setSearch(false)} title="画面・アプリを探す" eyebrow="QUICK SEARCH">
+      <Modal open={search} onClose={() => setSearch(false)} title="画面・アプリを探す" eyebrow="すばやく探す">
         <Autocomplete items={suggestions} placeholder="例：きちょう、年調、ボード…" autoFocus testid="search"
           onPick={(s) => { setSearch(false); if (s.href) router.push(s.href); }} />
         <p className="mt-3 text-xs text-slate-500">↑↓ で選び Enter で開きます。ひらがな・カタカナどちらでも探せます。</p>

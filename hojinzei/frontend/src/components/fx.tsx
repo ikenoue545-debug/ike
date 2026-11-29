@@ -303,7 +303,7 @@ export function Autocomplete({ items, placeholder, onPick, value, onChange, test
             <li key={s.id} role="option" aria-selected={k === hi} onMouseEnter={() => setHi(k)} onMouseDown={(e) => { e.preventDefault(); pick(s); }}
               className={cx("cursor-pointer rounded-lg px-3 py-2 transition", k === hi ? "bg-cyan-100" : "")} data-testid={testid ? `${testid}-opt-${s.id}` : undefined}>
               <div className="flex items-center gap-2 text-sm text-slate-900">
-                {s.group ? <span className="fx-mono rounded border border-slate-300 px-1 text-[10px] text-slate-500">{s.group}</span> : null}
+                {s.group ? <span className="rounded border border-slate-300 px-1.5 text-[11px] text-slate-500">{s.group}</span> : null}
                 <span>{mark(s.label)}</span>
               </div>
               {s.sub ? <div className="truncate text-xs text-slate-500">{s.sub}</div> : null}
@@ -422,7 +422,7 @@ export function Stat({ value, label, unit, tone = "cyan", i = 0, testid }: { val
     <div className="fx-rise fx-glass fx-edge fx-scan rounded-2xl p-4" style={{ ["--i" as string]: i }} data-testid={testid}>
       <div className="fx-eyebrow" style={{ color }}>{label}</div>
       <div className="mt-1 flex items-baseline gap-1">
-        <span className="fx-mono text-3xl font-semibold text-slate-900" style={{ textShadow: `0 0 18px ${color}` }}>{v}</span>
+        <span className="fx-mono text-3xl font-bold text-slate-900">{v}</span>
         {unit ? <span className="text-xs text-slate-500">{unit}</span> : null}
       </div>
     </div>
@@ -506,7 +506,7 @@ export function FlowLine({ steps, active, onPick }: { steps: { key: string; labe
                 {String(k + 1).padStart(2, "0")}
               </button>
               <span className="mt-2 text-xs font-medium text-slate-800">{s.label}</span>
-              <span className="fx-mono text-[10px] text-slate-500">{s.count} apps</span>
+              <span className="fx-mono text-[11px] text-slate-500">{s.count}件</span>
             </li>
           );
         })}

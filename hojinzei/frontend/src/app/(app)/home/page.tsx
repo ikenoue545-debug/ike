@@ -79,13 +79,13 @@ export default function HomePage() {
   const suggest: Suggest[] = apps.map((a) => ({ id: a.id, label: a.title, sub: `${a.step}・${a.summary}`, group: KIND_LABEL[a.kind], keywords: a.id }));
 
   const slides = [
-    <Slide key="s1" eyebrow="ONE ENTRANCE" title="記帳から年末調整まで、ひとつの入口" tone="var(--neon-cyan)"
+    <Slide key="s1" eyebrow="ひとつの入口" title="記帳から年末調整まで、ひとつの入口" tone="var(--neon-cyan)"
       body="記帳 → 記帳のレビュー → 月次のレビュー → 決算・申告 → 年末調整。事務所の会計アプリを、月の流れの順に並べました。" />,
-    <Slide key="s2" eyebrow="FILE HANDOFF" title="アプリの間は、ファイルで受け渡し" tone="var(--neon-violet)"
+    <Slide key="s2" eyebrow="ファイルで受け渡し" title="アプリの間は、ファイルで受け渡し" tone="var(--neon-violet)"
       body={`受け渡しは ${data?.handoffs.length ?? 0} 本。外部のサーバーは通しません。外部への通信は、各アプリに書いた freee の公式 API などだけです。`} />,
-    <Slide key="s3" eyebrow="HUMAN IN THE LOOP" title="最後は、人が確かめてから" tone="var(--neon-pink)"
+    <Slide key="s3" eyebrow="人が確かめる" title="最後は、人が確かめてから" tone="var(--neon-pink)"
       body="申告の提出と、会計ソフトへの登録は、必ず人が確かめてから行います。アプリは下ごしらえと点検までを受け持ちます。" />,
-    <Slide key="s4" eyebrow="PENDING" title={`事務所で決めること：${data?.pending.length ?? 0} 件`} tone="var(--neon-lime)"
+    <Slide key="s4" eyebrow="未決定" title={`事務所で決めること：${data?.pending.length ?? 0} 件`} tone="var(--neon-lime)"
       body="決まるまでは、架空データと開発用テスト事業所だけで使ってください（本番の顧問先データでは使わない）。" />,
   ];
 
@@ -95,16 +95,15 @@ export default function HomePage() {
         {/* ヒーロー */}
         <section className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
           <div className="fx-rise flex flex-col justify-center" data-ptr-handle>
-            <div className="fx-eyebrow">ACCOUNTING OS · MONTHLY FLOW</div>
-            <h1 className="mt-2 text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
-              ホーム<span className="fx-title">（会計アプリ）</span>
+                        <h1 className="mt-2 text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
+              ホーム<span className="text-slate-600">（会計アプリ）</span>
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600">
               事務所の会計アプリを、月の流れの順に並べています。番号を押すとその段だけを表示します。下に引っ張る（マウスは上でホイールを上へ）と最新の状態に更新します。
             </p>
             <div className="fx-mono mt-3 flex items-center gap-2 text-[11px] text-slate-500">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--neon-lime)] shadow-[0_0_8px_var(--neon-lime)]" />
-              SYNCED {stamp || "--:--:--"}
+              最終更新 {stamp || "--:--:--"}
             </div>
           </div>
           <div className="fx-rise" style={{ ["--i" as string]: 2 }}>
@@ -128,17 +127,16 @@ export default function HomePage() {
           <>
             {/* インフォグラフィック */}
             <section className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="stats">
-              <Stat value={apps.length} label="APPS" unit="アプリ" tone="cyan" i={0} testid="stat-apps" />
-              <Stat value={ready} label="READY" unit="すぐ使える" tone="lime" i={1} testid="stat-ready" />
-              <Stat value={data.handoffs.length} label="HANDOFFS" unit="受け渡し" tone="violet" i={2} />
-              <Stat value={data.pending.length} label="PENDING" unit="未決定" tone="pink" i={3} />
+              <Stat value={apps.length} label="アプリ" unit="件" tone="cyan" i={0} testid="stat-apps" />
+              <Stat value={ready} label="すぐ使える" unit="件" tone="lime" i={1} testid="stat-ready" />
+              <Stat value={data.handoffs.length} label="受け渡し" unit="本" tone="violet" i={2} />
+              <Stat value={data.pending.length} label="未決定" unit="件" tone="pink" i={3} />
             </section>
 
             <section className="fx-rise fx-glass rounded-2xl p-5" style={{ ["--i" as string]: 4 }}>
               <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <div className="fx-eyebrow">MONTHLY FLOW</div>
-                  <h2 className="text-sm font-semibold text-slate-900">月の流れ</h2>
+                                    <h2 className="text-sm font-semibold text-slate-900">月の流れ</h2>
                 </div>
                 {step ? <button className="text-xs text-cyan-700 hover:underline" onClick={() => setStep(null)} data-testid="flow-clear">すべての段を表示</button> : null}
               </div>
@@ -147,7 +145,7 @@ export default function HomePage() {
               <div className="mt-6 grid gap-6 border-t border-slate-200 pt-5 md:grid-cols-2">
                 <Ring label="アプリの開き方" size={140}
                   parts={(["html", "download", "page"] as const).map((k) => ({ value: apps.filter((a) => a.kind === k).length, color: KIND_COLOR[k], label: KIND_LABEL[k] }))}
-                  center={<><span className="fx-mono text-2xl font-semibold text-slate-900">{apps.length}</span><span className="fx-eyebrow text-[8px]">APPS</span></>} />
+                  center={<><span className="fx-mono text-2xl font-semibold text-slate-900">{apps.length}</span><span className="text-[11px] text-slate-500">アプリ</span></>} />
                 <Bars rows={steps.map((s, k) => ({ label: s, value: apps.filter((a) => a.step === s).length, color: STEP_COLOR[k % STEP_COLOR.length] }))} />
               </div>
             </section>
@@ -155,7 +153,7 @@ export default function HomePage() {
             {/* 絞り込み */}
             <section className="fx-rise fx-glass relative z-20 grid gap-4 rounded-2xl p-4 lg:grid-cols-[1fr_auto_auto] lg:items-end" style={{ ["--i" as string]: 5 }}>
               <div>
-                <div className="fx-eyebrow mb-1.5">SEARCH</div>
+                <div className="fx-eyebrow mb-1.5">探す</div>
                 <Autocomplete items={suggest} placeholder="アプリを探す（例：きちょう、年調、freee）" value={q} onChange={setQ} testid="app-search"
                   onPick={(s) => { const a = apps.find((x) => x.id === s.id); if (a) setDetail(a); }} />
               </div>
@@ -178,8 +176,7 @@ export default function HomePage() {
             {/* 受け渡しと注意 */}
             <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
               <div className="fx-glass rounded-2xl p-4">
-                <div className="fx-eyebrow">DATA HANDOFF</div>
-                <h2 className="mb-3 text-sm font-semibold text-slate-900">アプリの間の受け渡し（ファイル。外部のサーバーは通しません）</h2>
+                                <h2 className="mb-3 text-sm font-semibold text-slate-900">アプリの間の受け渡し（ファイル。外部のサーバーは通しません）</h2>
                 <div data-testid="home-handoffs">
                   <Accordion testid="handoffs" multiple
                     items={data.handoffs.map((h, i) => ({
@@ -197,8 +194,7 @@ export default function HomePage() {
                 </div>
               </div>
               <div className="fx-glass rounded-2xl p-4">
-                <div className="fx-eyebrow">NOTES</div>
-                <h2 className="mb-3 text-sm font-semibold text-slate-900">使うときの注意</h2>
+                                <h2 className="mb-3 text-sm font-semibold text-slate-900">使うときの注意</h2>
                 <Accordion testid="notes" multiple={false} defaultOpen={["n0"]}
                   items={data.notes.map((n, i) => ({ id: `n${i}`, title: n.length > 28 ? `${n.slice(0, 28)}…` : n, body: n }))} />
               </div>
@@ -218,7 +214,7 @@ export default function HomePage() {
                   { id: "file", title: "ファイルと説明書", meta: detail.version ? `v${detail.version}` : undefined, body: (
                     <div className="space-y-1 text-xs">
                       {detail.file ? <p>ファイル：{detail.file}</p> : null}
-                      {detail.sha256 ? <p className="fx-mono break-all text-slate-500">sha256 {detail.sha256}</p> : null}
+                      {detail.sha256 ? <p className="font-mono break-all text-slate-500">sha256 {detail.sha256}</p> : null}
                       {detail.doc ? <p>説明書：{detail.doc}</p> : null}
                       {detail.missing?.length ? <p className="text-rose-700">ないファイル：{detail.missing.join("、")}</p> : null}
                       {!detail.file && !detail.doc ? <p>この画面の中の機能です。</p> : null}

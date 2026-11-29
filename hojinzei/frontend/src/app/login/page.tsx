@@ -21,7 +21,7 @@ function LoginForm() {
       const r = await api<{ token: string; user: SessionUser }>("/auth/login", { method: "POST", json: { email, password } });
       setSession(r.token, r.user);
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

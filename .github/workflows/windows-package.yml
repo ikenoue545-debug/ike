@@ -6,6 +6,12 @@ on:
   push:
     paths:
       - "hojinzei/**"
+      - "dist/自計化レビュー_v4.4b.html"
+      - "kicho-review/dist/**"
+      - "kicho/gas/**"
+      - "extension/**"
+      - "tools/freee_fetch/*.py"
+      - "tools/claude_bridge/**"
       - ".github/workflows/windows-package.yml"
   workflow_dispatch:
 
@@ -53,13 +59,20 @@ jobs:
           cp "$(which node)" $P/frontend/node.exe
           cp hojinzei/packaging/start.bat $P/start.bat
           cp "hojinzei/packaging/はじめに読む.txt" "$P/はじめに読む.txt"
+          # 会計アプリの統合（設計書 09）：ホームから開く HTML アプリと、ZIP で渡す道具（リポジトリと同じ並び）
+          A=$P/apps
+          for f in "dist/自計化レビュー_v4.4b.html" "kicho-review/dist/記帳レビュー_v0.2.0.html" extension/*.js extension/*.css extension/*.html \
+                   extension/manifest.json extension/README.md kicho/README.md kicho/gas/* tools/freee_fetch/*.py tools/claude_bridge/README.md \
+                   tools/claude_bridge/bridge.py "tools/claude_bridge/Claude照合を起動.bat"; do
+            mkdir -p "$A/$(dirname "$f")"; cp "$f" "$A/$f"
+          done
           ls $P $P/backend | head -30
 
       - name: 起動して動くことを確かめる
         run: |
           P="$PWD/package/hojinzei-windows"
           cd "$P/backend"
-          HOJINZEI_HOME="$P" HOJINZEI_SEED_DEMO=1 ./houjinzei-backend.exe > "$P/../backend.log" 2>&1 &
+          HOJINZEI_HOME="$P" HOJINZEI_APPS_DIR="$P/apps" HOJINZEI_SEED_DEMO=1 ./houjinzei-backend.exe > "$P/../backend.log" 2>&1 &
           cd "$P/frontend"
           PORT=3000 HOSTNAME=127.0.0.1 ./node.exe server.js > "$P/../frontend.log" 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:3000/api/health && break; sleep 1; done
@@ -71,6 +84,12 @@ jobs:
           CSS=$(ls "$P/frontend/.next/static/css" | head -1)
           curl -sf -o /dev/null -w "css %{http_code}\n" "http://127.0.0.1:3000/_next/static/css/$CSS"
           curl -sf -o /tmp/x.xlsx -w "xlsx %{http_code} %{size_download}\n" http://127.0.0.1:3000/api/fiscal-years/1/export.xlsx -H "Authorization: Bearer $TOKEN"
+          # 統合のホーム：全アプリのファイルがそろい、HTML アプリが別オリジン（8000）で開ける
+          curl -s http://127.0.0.1:3000/api/apps -H "Authorization: Bearer $TOKEN" | python -c "import json,sys;d=json.load(sys.stdin);bad=[a['id'] for a in d['apps'] if not a['available']];assert not bad, bad;print(len(d['apps']),'apps')"
+          curl -sf -o /dev/null -w "jikeika-review %{http_code} %{size_download}\n" http://127.0.0.1:8000/apps/jikeika-review
+          curl -sf -o /dev/null -w "kicho-review %{http_code} %{size_download}\n" http://127.0.0.1:8000/apps/kicho-review
+          curl -sf -o /tmp/ext.zip -w "extension zip %{http_code} %{size_download}\n" http://127.0.0.1:3000/api/apps/download/review-link -H "Authorization: Bearer $TOKEN"
+          curl -sf -o /dev/null -w "home page %{http_code}\n" http://127.0.0.1:3000/home
           test -f "$P/data/houjinzei.db"
           taskkill //F //IM houjinzei-backend.exe //T || true
           taskkill //F //IM node.exe //T || true

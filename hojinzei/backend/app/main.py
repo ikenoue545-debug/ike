@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, load_settings
 from .db import Database
-from .routers import adjustments, auth, autopilot, companies, imports, inputs, returns, rules, trial_balance
+from .routers import adjustments, apps, auth, autopilot, companies, imports, inputs, returns, rules, trial_balance
 
 log = logging.getLogger('hojinzei')
 
@@ -28,8 +28,9 @@ def create_app(settings: Optional[Settings] = None, seed: Optional[bool] = None)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
 
     for r in (auth.router, companies.router, imports.router, trial_balance.router, adjustments.router, inputs.router,
-              returns.router, rules.router, autopilot.router):
+              returns.router, rules.router, autopilot.router, apps.router):
         app.include_router(r, prefix='/api')
+    app.include_router(apps.pages)  # 1ファイルの HTML アプリ（/apps/{id}。画面とは別のオリジンで開く。設計書 09）
 
     @app.get('/api/health')
     def health():

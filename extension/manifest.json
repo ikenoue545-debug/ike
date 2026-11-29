@@ -9,6 +9,6 @@
   "action": { "default_popup": "popup.html", "default_title": "Review Link" },
   "content_scripts": [
     { "matches": ["https://*.freee.co.jp/*"], "js": ["content-freee.js"], "run_at": "document_idle" },
-    { "matches": ["file:///*"], "js": ["content-app.js"], "run_at": "document_idle" }
+    { "matches": ["file:///*", "http://127.0.0.1:8000/apps/jikeika-review"], "js": ["content-app.js"], "run_at": "document_idle" }
   ]
 }

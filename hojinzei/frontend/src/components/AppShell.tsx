@@ -48,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const nav = [
+    { href: "/home", label: "ホーム", active: pathname.startsWith("/home") },
     { href: "/", label: "顧問先一覧", active: pathname === "/" || pathname.startsWith("/companies") || pathname.startsWith("/years") },
     ...(ctx?.user.role !== "staff" ? [{ href: "/office", label: "事務所ボード", active: pathname.startsWith("/office") }] : []),
     { href: "/autopilot", label: "全自動（決算・年調）", active: pathname.startsWith("/autopilot") },
@@ -59,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] items-center gap-6 px-4 py-2.5">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/home" className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-indigo-600 text-sm font-bold text-white">法</span>
             <span className="text-sm font-semibold text-slate-800">法人税申告書AIアシスタント</span>
           </Link>

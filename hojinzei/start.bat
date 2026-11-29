@@ -73,11 +73,11 @@ if errorlevel 1 (
   goto wait
 )
 
-start "" http://127.0.0.1:3000
+start "" http://127.0.0.1:3000/home
 echo.
 echo ==============================================
 echo  ブラウザが開きました。
-echo  開かないときは http://127.0.0.1:3000 を開いてください。
+echo  開かないときは http://127.0.0.1:3000/home を開いてください。
 echo.
 echo  ログイン（練習用の利用者）
 echo    admin@example.com / demo-pass-2026

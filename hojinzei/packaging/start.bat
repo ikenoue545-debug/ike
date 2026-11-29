@@ -2,10 +2,10 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title 法人税申告書AIアシスタント
+title 会計アプリ（統合）
 
 echo ==============================================
-echo  法人税申告書AIアシスタント を起動します
+echo  会計アプリ（統合）を起動します
 echo ==============================================
 echo.
 
@@ -19,6 +19,7 @@ if errorlevel 2 (set "HOJINZEI_SEED_DEMO=0" & set "HOJINZEI_SEED_USERS_ONLY=1") 
 if not defined HOJINZEI_SEED_DEMO set "HOJINZEI_SEED_DEMO=0"
 
 set "HOJINZEI_HOME=%~dp0"
+set "HOJINZEI_APPS_DIR=%~dp0apps"
 echo アプリを起動しています...
 start "houjinzei-backend" /min /d "%~dp0backend" "%~dp0backend\houjinzei-backend.exe"
 set "PORT=3000"
@@ -35,11 +36,11 @@ if errorlevel 1 (
   goto wait
 )
 
-start "" http://127.0.0.1:3000
+start "" http://127.0.0.1:3000/home
 echo.
 echo ==============================================
 echo  ブラウザが開きました。
-echo  開かないときは http://127.0.0.1:3000 を開いてください。
+echo  開かないときは http://127.0.0.1:3000/home を開いてください。
 echo.
 echo  ログイン（練習用の利用者）
 echo    admin@example.com / demo-pass-2026

@@ -154,7 +154,8 @@ def approve(pid: str, body: ApproveIn, request: Request, user: User = Depends(cu
 
 
 _DL = {'xlsx': ('決算・申告パッケージ.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-       'csv': ('転記表.csv', 'text/csv; charset=utf-8'), 'html': ('確認用.html', 'text/html; charset=utf-8')}
+       'csv': ('転記表.csv', 'text/csv; charset=utf-8'), 'html': ('確認用.html', 'text/html; charset=utf-8'),
+       'posting_freee': ('登録案_freee振替伝票.json', 'application/json'), 'posting_tkc': ('登録案_TKC仕訳.csv', 'text/csv; charset=shift_jis')}
 
 
 @router.get('/kessan/{pid}/download/{kind}')
@@ -162,8 +163,13 @@ def download(pid: str, kind: str, request: Request, user: User = Depends(current
     if kind not in _DL:
         raise HTTPException(404, 'ありません')
     pkg = _load(request, pid, user)['package']
-    raw = {'xlsx': lambda: outputs.to_xlsx(pkg), 'csv': lambda: outputs.transcription_csv(pkg),
-           'html': lambda: outputs.to_html(pkg).encode('utf-8')}[kind]()
+    from autopilot import posting
+    try:
+        raw = {'xlsx': lambda: outputs.to_xlsx(pkg), 'csv': lambda: outputs.transcription_csv(pkg),
+               'html': lambda: outputs.to_html(pkg).encode('utf-8'), 'posting_freee': lambda: posting.freee_json(pkg),
+               'posting_tkc': lambda: posting.tkc_csv(pkg)}[kind]()
+    except posting.NotApproved as e:
+        raise HTTPException(409, str(e))
     name, ctype = _DL[kind]
     audit.log(db, user, 'autopilot.download', entity='autopilot_package', kind=kind)
     db.commit()
@@ -171,10 +177,81 @@ def download(pid: str, kind: str, request: Request, user: User = Depends(current
     return Response(raw, media_type=ctype, headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
+# ------------------------------------------------------------------ 事務所の自動運転（設計書 07 U1）
+def _office_dir(request: Request) -> Path:
+    st = request.app.state.settings
+    d = st.office_dir
+    if d is None and st.is_dev:
+        d = SAMPLES / 'office'  # 開発・テストの環境だけ、架空の事務所（samples/autopilot/office）を使う
+    if d is None or not (Path(d) / '登録簿.json').exists():
+        raise HTTPException(404, '登録簿がありません（環境変数 HOJINZEI_OFFICE_DIR のフォルダに 登録簿.json を置いてください）')
+    return Path(d)
+
+
+def _office_store(request: Request):
+    from autopilot import office
+    base = request.app.state.settings.data_dir
+    return office.FileStore(_store(request), base / 'office' / '_state')
+
+
+@router.get('/office')
+def office_board(request: Request, user: User = Depends(current_user)):
+    require_role(user, 'reviewer', 'admin')
+    p = request.app.state.settings.data_dir / 'office' / 'ボード.json'
+    if not p.exists():
+        return {'schema': 'hojinzei-office-board/1', 'clients': [], 'nencho': [], 'upcoming': [], 'counts': {}, 'empty': True}
+    return json.loads(p.read_text(encoding='utf-8'))
+
+
+class OfficeRunIn(BaseModel):
+    today: Optional[str] = None  # 開発・テストの環境だけ（デモで日付を固定する）
+    only: list[str] = Field(default_factory=list)
+
+
+@router.post('/office/run')
+def office_run(body: OfficeRunIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """登録簿の全顧問先を一括で作り直す（入力が同じ顧問先は作り直さない）。外部への送信はしない（freee API の顧問先は CLI で取得する）。"""
+    require_role(user, 'reviewer', 'admin')
+    from autopilot import office, office_outputs
+    st = request.app.state.settings
+    today = None
+    if body.today:
+        if not st.is_dev:
+            raise HTTPException(422, '日付の指定は開発・テストの環境だけです')
+        today = date.fromisoformat(body.today)
+    store = _office_store(request)
+    try:
+        board = office.run_office(_office_dir(request) / '登録簿.json', store, today, None, only=set(body.only) or None)
+    except (office.RegistryError, MyNumberRejected) as e:
+        raise HTTPException(422, str(e))
+    out = st.data_dir / 'office'
+    for r in board['nencho']:
+        office_outputs.write_nencho_files(out / 'out', r)
+    office_outputs.write_board(out, board)
+    audit.log(db, user, 'autopilot.office.run', entity='office', clients=len(board['clients']), counts=board['counts'])
+    db.commit()
+    return office_outputs.public(board)
+
+
+@router.get('/office/board.{kind}')
+def office_board_file(kind: str, request: Request, user: User = Depends(current_user)):
+    require_role(user, 'reviewer', 'admin')
+    names = {'xlsx': ('ボード.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'html': ('ボード.html', 'text/html; charset=utf-8')}
+    if kind not in names:
+        raise HTTPException(404, 'ありません')
+    p = request.app.state.settings.data_dir / 'office' / names[kind][0]
+    if not p.exists():
+        raise HTTPException(404, 'まだ一括実行していません')
+    from urllib.parse import quote
+    return Response(p.read_bytes(), media_type=names[kind][1], headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(names[kind][0])}"})
+
+
 @router.post('/nencho')
 def nencho(body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
     try:
         r = run_nencho(input_from_json(body))
+        from autopilot import nencho_after
+        r['after'] = nencho_after.run(body, json.loads(json.dumps({k: v for k, v in r.items() if k != 'files'}, ensure_ascii=False, default=str)))
     except MyNumberRejected as e:
         raise HTTPException(422, str(e))
     except (KeyError, ValueError, TypeError) as e:

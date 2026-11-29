@@ -17,6 +17,7 @@ class Settings:
     max_upload_mb: int
     seed_demo: bool
     seed_users_only: bool = False  # デモの会社は入れず、デモ用の利用者だけ作る（個人利用の初回起動）
+    office_dir: Path | None = None  # 事務所の自動運転の登録簿（登録簿.json）と置き場所のフォルダ（設計書 07 U1）
 
     @property
     def is_dev(self) -> bool:
@@ -36,6 +37,7 @@ def load_settings() -> Settings:
         max_upload_mb=int(os.environ.get('HOJINZEI_MAX_UPLOAD_MB', '20')),
         seed_demo=os.environ.get('HOJINZEI_SEED_DEMO', '1' if env == 'dev' else '0') == '1',
         seed_users_only=os.environ.get('HOJINZEI_SEED_USERS_ONLY', '0') == '1',
+        office_dir=Path(os.environ['HOJINZEI_OFFICE_DIR']) if os.environ.get('HOJINZEI_OFFICE_DIR') else None,
     )
 
 

@@ -201,10 +201,19 @@ def _b1_9(res) -> Optional[int]:
 
 
 # ------------------------------------------------------------------ 本体
-def run(snap: LedgerSnapshot, settings: dict[str, Any], adopted: Optional[set[str]] = None) -> Package:
-    """全自動で決算・申告パッケージ（ドラフト）を作る。adopted：採用する決算整理の候補ID（None＝すべて採用した前提で計算）。"""
+def run(snap: LedgerSnapshot, settings: dict[str, Any], adopted: Optional[set[str]] = None,
+        attachments: Optional[dict[str, tuple[str, bytes]]] = None) -> Package:
+    """全自動で決算・申告パッケージ（ドラフト）を作る。adopted：採用する決算整理の候補ID（None＝すべて採用した前提で計算）。
+    attachments：{'review_handoff': (名前, bytes), 'fixed_assets': (名前, bytes)}（設計書 07 U2・U4。照合だけで計算には使わない）。"""
+    from . import fixed_assets, handoff
     s = settings
+    att = attachments or {}
     validation, findings = validate(snap, s.get('consumption', {}).get('accounting', 'exclusive') == 'exclusive')
+    hf, hsum = handoff.check(snap, att.get('review_handoff'), bool(s.get('require_review_handoff', False)))
+    fa, fsum = fixed_assets.check(snap, att.get('fixed_assets'))
+    findings += _tag(hf, 'handoff') + _tag(fa, 'fixed_assets')
+    validation['review_handoff'] = hsum
+    validation['fixed_assets'] = fsum
     reg = default_registry()
 
     # 2 消費税
@@ -311,7 +320,8 @@ def run(snap: LedgerSnapshot, settings: dict[str, Any], adopted: Optional[set[st
     rules_used = {r['rule_id'] + '@' + r['version'] for r in corp.rules_used + sz.rules_used + local.rules_used}
     hashes = {'snapshot': snap.fingerprint(), 'settings': hashlib.sha256(json.dumps(s, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest(),
               'rules': sorted(rules_used), 'engine': ENGINE_VERSION, 'connector': CONNECTOR_VERSION, 'pipeline': PIPELINE_VERSION,
-              'adopted': sorted(adopted) if adopted is not None else 'all'}
+              'adopted': sorted(adopted) if adopted is not None else 'all',
+              'attachments': {k: hashlib.sha256(v[1]).hexdigest() for k, v in sorted(att.items())}}
     hashes['package'] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     return Package(snap.company_name, snap.period_start.isoformat(), snap.period_end.isoformat(),
                    {'source': snap.meta.source, 'profile': snap.meta.profile, 'profile_confirmed': snap.meta.profile_confirmed,

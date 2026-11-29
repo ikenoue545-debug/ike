@@ -1,0 +1,93 @@
+{
+ "schema": "hojinzei-office/1",
+ "clients": [
+  {
+   "code": "A001",
+   "name": "株式会社あおば商会（架空）",
+   "software": "freee",
+   "source": "freee_csv",
+   "fiscal_end": "09",
+   "current_period": {
+    "start": "2025-10-01",
+    "end": "2026-09-30"
+   },
+   "settings": "clients/A001/settings.json",
+   "inbox": "clients/A001",
+   "prior_year": {
+    "corporate_tax": 640000,
+    "months": 12,
+    "consumption_tax_national": 760000
+   },
+   "nencho": {
+    "input": "clients/A001/nencho_2026.json",
+    "withholding_special": true
+   },
+   "staff": "担当A（架空）"
+  },
+  {
+   "code": "B002",
+   "name": "有限会社みどり工房（架空）",
+   "software": "tkc",
+   "source": "tkc_csv",
+   "fiscal_end": "09",
+   "settings": "clients/B002/settings.json",
+   "inbox": "clients/B002",
+   "extensions": {
+    "corporate": {
+     "months": 1,
+     "approved_on": "2020-11-15",
+     "evidence": "申告期限の延長の特例の申請書の控え（架空）"
+    },
+    "prefectural": {
+     "months": 1,
+     "approved_on": "2020-11-15",
+     "evidence": "同（架空）"
+    },
+    "municipal": {
+     "months": 1,
+     "approved_on": "2020-11-15",
+     "evidence": "同（架空）"
+    },
+    "consumption": {
+     "filed_on": "2021-11-20",
+     "evidence": "消費税申告期限延長届出書の控え（架空）"
+    }
+   },
+   "prior_year": {
+    "corporate_tax": 4200000,
+    "months": 12,
+    "consumption_tax_national": 5200000
+   },
+   "staff": "担当B（架空）"
+  },
+  {
+   "code": "C003",
+   "name": "株式会社さくら食堂（架空）",
+   "software": "freee",
+   "source": "freee_csv",
+   "fiscal_end": "10",
+   "settings": "clients/C003/settings.json",
+   "inbox": "clients/C003",
+   "staff": "担当A（架空）"
+  },
+  {
+   "code": "D004",
+   "name": "株式会社ひかり設計（架空）",
+   "software": "freee",
+   "source": "freee_csv",
+   "fiscal_end": "09",
+   "current_period": {
+    "start": "2025-10-01",
+    "end": "2026-09-30"
+   },
+   "settings": "clients/D004/settings.json",
+   "inbox": "clients/D004",
+   "prior_year": {
+    "corporate_tax": 150000,
+    "months": 12,
+    "consumption_tax_national": 300000
+   },
+   "staff": "担当C（架空）"
+  }
+ ]
+}

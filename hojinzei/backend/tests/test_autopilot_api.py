@@ -92,3 +92,42 @@ def test_prod_requires_expert_review(client, app):
     assert ok.status_code == 200 and ok.json()['package']['approvals'][0]['unreviewed_rules']
     again = client.post(f'/api/autopilot/kessan/{pid}/approve', json={'confirmed': warn, 'reviewed_hash': pkg['hashes']['package']}, headers=rev)
     assert again.status_code == 409
+
+
+def test_office_api(client):
+    """事務所ボード（設計書 07 U1）：担当者は使えない。レビュー担当者が一括実行 → ボード → パッケージを開いて承認 → 登録案（承認前は出せない）。"""
+    staff, rev = login(client, 'staff@t.example'), login(client, 'rev@t.example')
+    assert client.post('/api/autopilot/office/run', json={}, headers=staff).status_code == 403
+    # 事務所の一括の閲覧・実行・書き出しは、管理者・レビュー担当者だけ（顧問先の一覧・期限・担当者がまとまって出るため。会議②#10）
+    assert client.get('/api/autopilot/office', headers=staff).status_code == 403
+    assert client.get('/api/autopilot/office/board.xlsx', headers=staff).status_code == 403
+    assert client.get('/api/autopilot/office/board.html', headers=staff).status_code == 403
+    assert client.get('/api/autopilot/office').status_code == 401
+    assert client.get('/api/autopilot/office', headers=rev).json().get('empty')
+    r = client.post('/api/autopilot/office/run', json={'today': '2026-11-29'}, headers=rev)
+    assert r.status_code == 200, r.text
+    b = r.json()
+    by = {x['code']: x for x in b['clients']}
+    assert by['C003']['status'] == 'waiting' and by['A001']['status'] == 'review'
+    assert b['nencho'][0]['after']['legal_records_salary']['total']['people'] == 4
+    assert client.get('/api/autopilot/office', headers=rev).json()['clients'][0]['code'] == b['clients'][0]['code']
+    assert client.get('/api/autopilot/office/board.xlsx', headers=rev).status_code == 200
+    pid = by['A001']['package_id']
+    pkg = client.get(f'/api/autopilot/kessan/{pid}', headers=rev).json()['package']
+    assert client.get(f'/api/autopilot/kessan/{pid}/download/posting_tkc', headers=rev).status_code == 409
+    warn = [f['fingerprint'] for f in pkg['findings'] if f['severity'] == 'warning']
+    r = client.post(f'/api/autopilot/kessan/{pid}/approve', json={'confirmed': warn, 'reviewed_hash': pkg['hashes']['package']}, headers=rev)
+    assert r.status_code == 200, r.text  # 作成者は「自動作成」なので、レビュー担当者が承認できる
+    x = client.get(f'/api/autopilot/kessan/{pid}/download/posting_freee', headers=rev)
+    assert x.status_code == 200 and json.loads(x.content)['send'] is False
+    r = client.post('/api/autopilot/office/run', json={'today': '2026-11-29', 'only': ['A001']}, headers=rev)
+    assert r.json()['clients'][0]['status'] == 'approved'
+    assert client.get('/api/autopilot/office', headers=staff).status_code == 403  # 作ったあとも担当者には見せない
+
+
+def test_nencho_api_has_after(client):
+    h = login(client, 'staff@t.example')
+    body = json.loads((AOBA / 'nencho_aoba_2026.json').read_text(encoding='utf-8'))
+    r = client.post('/api/autopilot/nencho', json=body, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()['after']['rule'] == 'withholding_slip_scope@2026'

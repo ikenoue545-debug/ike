@@ -1,0 +1,55 @@
+{
+ "id": "withholding_slip_scope",
+ "title": "給与所得の源泉徴収票の税務署への提出範囲・給与支払報告書の提出範囲",
+ "basis": "year_end",
+ "description": "年分（支払の年の12月31日）で版を選ぶ。令和9年1月1日以後に提出する分（令和8年分）から提出範囲が変わった。",
+ "versions": [
+  {
+   "version": "2016",
+   "valid_from": "2016-01-01",
+   "valid_to": "2025-12-31",
+   "applies_to": "令和8年12月31日以前に提出すべき分（令和7年分まで）",
+   "conditions": "",
+   "values": {
+    "mode": "threshold",
+    "adjusted_officer": 1500000,
+    "adjusted_professional": 2500000,
+    "adjusted_other": 5000000,
+    "not_adjusted_left_or_disaster": 2500000,
+    "not_adjusted_left_or_disaster_officer": 500000,
+    "not_adjusted_over_20m": 0,
+    "otsu_hei": 500000,
+    "salary_report_left_min": 300000
+   },
+   "sources": [
+    {"title": "No.7411 給与所得の源泉徴収票（給与支払報告書）の提出範囲と提出枚数等", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/hotei/7411.htm", "provisions": "所得税法第226条第1項、所得税法施行規則第93条", "checked": "2026-11-29"}
+   ],
+   "notes": ["金額は「超」で判定する（その金額ちょうどは提出しない）", "給与支払報告書は、年の中途で退職した者で支払金額30万円以下は提出を要しない（地方税法第317条の6第3項）"],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  },
+  {
+   "version": "2026",
+   "valid_from": "2026-01-01",
+   "valid_to": null,
+   "applies_to": "令和9年1月1日以後に提出すべき分（令和8年分から）",
+   "conditions": "",
+   "values": {
+    "mode": "all_except_small_leavers",
+    "left_max_excluded": 300000,
+    "deemed_by_salary_report": true,
+    "salary_report_left_min": 300000
+   },
+   "sources": [
+    {"title": "No.7411 給与所得の源泉徴収票（給与支払報告書）の提出範囲と提出枚数等（令和9年1月1日以後に提出すべき分）", "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/hotei/7411.htm", "provisions": "所得税法第226条第1項（令和7年度改正後）", "checked": "2026-11-29"}
+   ],
+   "notes": ["年の中途で退職した者で、その年の支払金額が30万円以下のものを除き、すべて提出する", "市区町村に給与支払報告書を提出した場合は、税務署に源泉徴収票を提出したものとみなされる（税務署用の源泉徴収票を別に作る必要はない）", "受給者への交付は提出範囲にかかわらず必要"],
+   "status": "source_checked",
+   "checked_by": "Claude（AI）による一次資料との照合",
+   "checked_at": "2026-11-29",
+   "expert_review": "未"
+  }
+ ]
+}

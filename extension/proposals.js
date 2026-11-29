@@ -338,7 +338,7 @@ function nextStep(job){
   return {i:1,title:`「${company.name}」の記帳を始めます`,lead:'ボタン1回で、freee から明細を読み（読み取りだけ）、案を作り、Google ドライブの証憑を読んで、人の確認が要る所で止まります。freee への登録は、最後に人が押すまで送りません。',
    label:'記帳を進める（確認待ちまで）',run:()=>autoRun()};
  }
- if(heroBusy)return {i:auto.i??2,title:heroBusy,lead:ev.busy||'',busy:true,log:auto.log};
+ if(heroBusy)return {i:/登録|取り消/.test(heroBusy)?4:auto.i??2,title:heroBusy,lead:ev.busy||'',busy:true,log:auto.log};
  if(drivePath!==null&&!ev.files.size&&!ev.skipDrive)return {i:2,title:'証憑を読みます',lead:`Google ドライブのフォルダ「${drivePath||'（いちばん上）'}」の領収書・請求書を、この PC の Claude が読み、合う明細に付けます。明細に合わないものは立替経費の行になります。`,
   label:'記帳を進める（確認待ちまで）',run:()=>autoRun(),alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
  const bulk=PM.bulkCheckable(rows,M).filter(r=>!reg.has(r.id));

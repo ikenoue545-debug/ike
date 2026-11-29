@@ -1,0 +1,113 @@
+/* Review Link デザインシステム（v4.6）
+   ねらい：会計事務所の人が「次にやること」を迷わず押せる。ボタン一つで記帳が進む画面の土台。
+   決まり
+   - 色は意味で使う：主（青）＝次にやること、成功（緑）＝できた・確認済み、注意（橙）＝人が見る、危険（赤）＝止まった・取り消し、立替（紫）
+   - 1画面に「主ボタン」は1つだけ（ヒーローの「記帳を進める」）。ほかは副ボタン・文字ボタン
+   - 文字は日本語の書体を先に（中国語の字形にならないように）。数字は等幅（桁がそろう）
+   - 余白は 4 の倍数。角は小さめ（8・12）、影は薄く */
+:root{
+ /* 色 */
+ --ds-bg:#f5f7fa;--ds-surface:#ffffff;--ds-surface-2:#f8fafc;--ds-border:#dde4ee;--ds-border-strong:#c3cfdf;
+ --ds-ink:#1b2533;--ds-ink-2:#465467;--ds-ink-3:#6b7889;
+ --ds-primary:#1463d6;--ds-primary-hover:#0f52b5;--ds-primary-soft:#e8f1fd;
+ --ds-success:#0f8a5f;--ds-success-soft:#e5f6ef;
+ --ds-warn:#a25a00;--ds-warn-soft:#fff4e2;
+ --ds-danger:#c2323f;--ds-danger-soft:#fdecee;
+ --ds-violet:#5b3fb0;--ds-violet-soft:#f0ebfb;
+ /* 文字 */
+ --ds-font:"Yu Gothic UI","Yu Gothic","游ゴシック","Meiryo","メイリオ","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+ --ds-mono:"BIZ UDGothic","MS Gothic",Consolas,monospace;
+ --ds-fs-xs:12px;--ds-fs-sm:13px;--ds-fs-md:14px;--ds-fs-lg:17px;--ds-fs-xl:22px;--ds-fs-2xl:28px;
+ /* 余白・角・影 */
+ --ds-1:4px;--ds-2:8px;--ds-3:12px;--ds-4:16px;--ds-5:20px;--ds-6:24px;--ds-8:32px;
+ --ds-r-sm:6px;--ds-r:8px;--ds-r-lg:12px;--ds-r-pill:999px;
+ --ds-shadow:0 1px 2px rgba(16,24,40,.05),0 2px 8px rgba(16,24,40,.04);--ds-shadow-lg:0 4px 24px rgba(16,24,40,.08);
+ --ds-focus:0 0 0 3px rgba(20,99,214,.25);
+}
+html{font-family:var(--ds-font);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ds-bg);color:var(--ds-ink);font-size:var(--ds-fs-md);line-height:1.65}
+*,*::before,*::after{box-sizing:border-box}
+:focus-visible{outline:none;box-shadow:var(--ds-focus)}
+
+/* ---- ボタン ---- */
+.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--ds-2);font:inherit;font-size:var(--ds-fs-sm);font-weight:600;line-height:1.2;
+ padding:8px 14px;border-radius:var(--ds-r);border:1px solid var(--ds-border-strong);background:var(--ds-surface);color:var(--ds-ink);cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.ds-btn:hover{background:var(--ds-surface-2);border-color:#a9b8cc}
+.ds-btn:disabled{opacity:.45;cursor:default}
+.ds-btn--primary{background:var(--ds-primary);border-color:var(--ds-primary);color:#fff}
+.ds-btn--primary:hover{background:var(--ds-primary-hover);border-color:var(--ds-primary-hover)}
+.ds-btn--success{background:var(--ds-success);border-color:var(--ds-success);color:#fff}
+.ds-btn--danger{background:#fff;border-color:#e7b3b9;color:var(--ds-danger)}
+.ds-btn--ghost{background:transparent;border-color:transparent;color:var(--ds-primary);padding-left:6px;padding-right:6px}
+.ds-btn--ghost:hover{background:var(--ds-primary-soft)}
+.ds-btn--lg{font-size:var(--ds-fs-lg);padding:14px 28px;border-radius:var(--ds-r-lg);min-width:280px}
+.ds-btn--sm{font-size:var(--ds-fs-xs);padding:4px 10px}
+
+/* ---- カード・まとまり ---- */
+.ds-card{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-r-lg);padding:var(--ds-5);box-shadow:var(--ds-shadow);margin-bottom:var(--ds-4)}
+.ds-card__title{font-size:var(--ds-fs-lg);font-weight:700;margin:0 0 var(--ds-2)}
+.ds-card__lead{color:var(--ds-ink-2);margin:0 0 var(--ds-3)}
+.ds-section-title{font-size:var(--ds-fs-sm);font-weight:700;color:var(--ds-ink-3);letter-spacing:.04em;margin:var(--ds-6) 0 var(--ds-2)}
+details.ds-fold{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-r-lg);margin-bottom:var(--ds-3);box-shadow:var(--ds-shadow)}
+details.ds-fold>summary{cursor:pointer;list-style:none;padding:var(--ds-3) var(--ds-5);font-weight:700;display:flex;gap:var(--ds-2);align-items:center}
+details.ds-fold>summary::before{content:"▸";color:var(--ds-ink-3);transition:transform .15s}
+details.ds-fold[open]>summary::before{transform:rotate(90deg)}
+details.ds-fold>summary small{font-weight:400;color:var(--ds-ink-3)}
+details.ds-fold>.ds-fold__body{padding:0 var(--ds-5) var(--ds-5)}
+
+/* ---- ヒーロー（次にやること1つ） ---- */
+.ds-hero{background:linear-gradient(180deg,#ffffff,#f3f7fd);border:1px solid var(--ds-border);border-radius:16px;padding:var(--ds-6) var(--ds-8);box-shadow:var(--ds-shadow-lg);margin-bottom:var(--ds-5);text-align:center}
+.ds-hero__company{font-size:var(--ds-fs-sm);color:var(--ds-ink-3)}
+.ds-hero__title{font-size:var(--ds-fs-2xl);font-weight:700;margin:var(--ds-2) 0}
+.ds-hero__lead{color:var(--ds-ink-2);margin:0 auto var(--ds-5);max-width:720px}
+.ds-hero__sub{margin-top:var(--ds-3);font-size:var(--ds-fs-sm);color:var(--ds-ink-3)}
+.ds-hero--done .ds-hero__title{color:var(--ds-success)}
+
+/* ---- 進み具合（ステップ） ---- */
+.ds-steps{display:flex;justify-content:center;gap:0;margin:0 auto var(--ds-5);padding:0;list-style:none;max-width:880px}
+.ds-steps li{flex:1;position:relative;text-align:center;font-size:var(--ds-fs-xs);color:var(--ds-ink-3)}
+.ds-steps li::before{content:attr(data-n);display:grid;place-items:center;width:28px;height:28px;margin:0 auto 6px;border-radius:50%;background:var(--ds-surface);border:2px solid var(--ds-border-strong);font-weight:700;position:relative;z-index:1}
+.ds-steps li::after{content:"";position:absolute;top:13px;left:calc(50% + 16px);right:calc(-50% + 16px);height:2px;background:var(--ds-border)}
+.ds-steps li:last-child::after{display:none}
+.ds-steps li.is-done{color:var(--ds-success)}.ds-steps li.is-done::before{content:"✓";background:var(--ds-success);border-color:var(--ds-success);color:#fff}.ds-steps li.is-done::after{background:var(--ds-success)}
+.ds-steps li.is-now{color:var(--ds-primary);font-weight:700}.ds-steps li.is-now::before{border-color:var(--ds-primary);color:var(--ds-primary);box-shadow:var(--ds-focus)}
+
+/* ---- 数字 ---- */
+.ds-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--ds-3);margin:var(--ds-3) 0}
+.ds-stat{background:var(--ds-surface-2);border:1px solid var(--ds-border);border-radius:var(--ds-r);padding:var(--ds-3)}
+.ds-stat b{display:block;font-size:var(--ds-fs-xl);font-variant-numeric:tabular-nums;line-height:1.2}
+.ds-stat span{font-size:var(--ds-fs-xs);color:var(--ds-ink-3)}
+
+/* ---- 札（バッジ） ---- */
+.ds-badge{display:inline-block;padding:2px 10px;border-radius:var(--ds-r-pill);font-size:var(--ds-fs-xs);font-weight:700;white-space:nowrap;background:var(--ds-surface-2);color:var(--ds-ink-2)}
+.ds-badge--success{background:var(--ds-success-soft);color:var(--ds-success)}
+.ds-badge--primary{background:var(--ds-primary-soft);color:var(--ds-primary)}
+.ds-badge--warn{background:var(--ds-warn-soft);color:var(--ds-warn)}
+.ds-badge--danger{background:var(--ds-danger-soft);color:var(--ds-danger)}
+.ds-badge--violet{background:var(--ds-violet-soft);color:var(--ds-violet)}
+
+/* ---- お知らせ ---- */
+.ds-alert{border-radius:var(--ds-r);padding:var(--ds-3) var(--ds-4);margin:var(--ds-3) 0;font-size:var(--ds-fs-sm);border:1px solid;white-space:pre-wrap}
+.ds-alert--info{background:var(--ds-primary-soft);border-color:#bcd5f6;color:#0e4594}
+.ds-alert--ok{background:var(--ds-success-soft);border-color:#b2e0cc;color:#0b6648}
+.ds-alert--warn{background:var(--ds-warn-soft);border-color:#f0d29f;color:#7a4400}
+.ds-alert--err{background:var(--ds-danger-soft);border-color:#f0bcc2;color:#a02633}
+
+/* ---- 入力 ---- */
+.ds-row{display:flex;gap:var(--ds-2);align-items:center;flex-wrap:wrap;margin:var(--ds-2) 0}
+.ds-input,.ds-select{font:inherit;font-size:var(--ds-fs-sm);background:#fff;color:var(--ds-ink);border:1px solid var(--ds-border-strong);border-radius:var(--ds-r-sm);padding:6px 8px}
+.ds-muted{color:var(--ds-ink-3)}
+
+/* ---- 表 ---- */
+.ds-table{width:100%;border-collapse:separate;border-spacing:0;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-r-lg);overflow:hidden;box-shadow:var(--ds-shadow)}
+.ds-table th,.ds-table td{padding:10px 12px;border-bottom:1px solid #edf1f6;vertical-align:top;text-align:left}
+.ds-table th{font-size:var(--ds-fs-xs);font-weight:600;color:var(--ds-ink-3);background:var(--ds-surface-2)}
+.ds-table tr:last-child td{border-bottom:0}
+.ds-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---- 進行中 ---- */
+.ds-progress{height:6px;background:var(--ds-border);border-radius:var(--ds-r-pill);overflow:hidden;margin:var(--ds-3) auto 0;max-width:480px}
+.ds-progress>i{display:block;height:100%;background:var(--ds-primary);width:40%;animation:ds-slide 1.2s ease-in-out infinite}
+@keyframes ds-slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.ds-progress>i{animation:none;width:100%}}
+.ds-steps li.is-skip{color:var(--ds-ink-3)}.ds-steps li.is-skip::before{content:"–";background:var(--ds-surface-2);border-style:dashed}

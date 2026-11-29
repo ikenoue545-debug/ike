@@ -110,6 +110,11 @@ def compute_shohizei(inp: ShohizeiInput, registry: Optional[RuleRegistry] = None
         find('SZ_FOOD_RATE_CHANGED', 'critical', '令和9年4月1日以後の軽減税率の取引があります',
              f'{len(food_new)} 件。飲食料品の税率が引き下げられる期間の税率は、このシステムにまだ登録していません。',
              '飲食料品でない8%の取引（新聞の定期購読など）は food=False と区分してください。飲食料品の取引は、税率のルールを追加するまで別の方法で計算してください。')
+    not_food = [ln for ln in inp.lines if ln.rate == '8' and ln.on >= FOOD_RATE_CHANGE and ln.food is False]
+    if not_food:
+        find('SZ_NOT_FOOD_CONFIRM', 'warning', '令和9年4月1日以後の8%の取引を「飲食料品ではない」として計算しました',
+             f'{len(not_food)} 件（合計 {sum(ln.amount for ln in not_food):,} 円）。' + '、'.join(sorted({ln.source_ref or ln.partner or '（番号なし）' for ln in not_food})[:10]),
+             '新聞の定期購読など、本当に飲食料品でないかを根拠資料で確認してください。')
     period_out = [ln for ln in inp.lines if not (inp.start <= ln.on <= inp.end)]
     if period_out:
         find('SZ_LINE_OUT_OF_PERIOD', 'critical', '課税期間の外の日付の明細があります', f'{len(period_out)} 件。', '取込の期間を確認してください。')

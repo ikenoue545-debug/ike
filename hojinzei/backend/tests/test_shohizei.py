@@ -226,4 +226,6 @@ def test_food_flag_false_is_not_stopped():
     inp = ShohizeiInput('架空', date(2027, 1, 1), date(2027, 12, 31),
                         lines=[L(date(2027, 5, 1), 'purchase_taxable', 108_000, '8', food=False),
                                L(date(2027, 5, 1), 'sales_taxable', 1_100_000, '10')])
-    assert 'SZ_FOOD_RATE_CHANGED' not in codes(compute_shohizei(inp))
+    r = compute_shohizei(inp)
+    assert 'SZ_FOOD_RATE_CHANGED' not in codes(r)
+    assert 'SZ_NOT_FOOD_CONFIRM' in codes(r, 'warning')  # 人が確認して承認するまで残る

@@ -74,7 +74,26 @@ class FreeeClient:
             raise FreeeAccessError('freee の API の呼び出し回数の上限に達しました。時間をおいてください')
         if r.status_code >= 400:
             raise FreeeAccessError(f'freee の API がエラーを返しました（{r.status_code}）：{url}')
-        return r.content if raw else drop_mynumber_keys(r.json())
+        if raw:
+            return r.content
+        body = r.json()
+        self._check_company(body)
+        return drop_mynumber_keys(body)
+
+    def _check_company(self, body: Any, depth: int = 0) -> None:
+        """応答に入っている事業所IDが、頼んだ事業所と同じか確かめる（違えば中身を使わずに止める）。"""
+        if depth > 2:
+            return
+        if isinstance(body, dict):
+            cid = body.get('company_id')
+            if cid is not None and int(cid) != self.company_id:
+                raise FreeeAccessError('freee の応答が別の事業所のものでした。使わずに止めました')
+            for v in body.values():
+                if isinstance(v, (dict, list)):
+                    self._check_company(v, depth + 1)
+        elif isinstance(body, list):
+            for v in body[:50]:
+                self._check_company(v, depth + 1)
 
     def close(self) -> None:
         self._http.close()

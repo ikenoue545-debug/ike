@@ -75,3 +75,20 @@ def test_nencho_api(client):
     bad = json.loads(json.dumps(sample['nencho']))
     bad['employees'][0]['my_number'] = '123456789012'
     assert client.post('/api/autopilot/nencho', json=bad, headers=h).status_code == 422
+
+
+def test_prod_requires_expert_review(client, app):
+    """本番（env=prod）では、専門家レビュー未了のルールを使ったパッケージは承認できない。承認済みは二度と承認・変更できない"""
+    from dataclasses import replace as dc_replace
+    staff, rev = login(client, 'staff@t.example'), login(client, 'rev@t.example')
+    body = _freee(client, staff).json()
+    pid, pkg = body['id'], body['package']
+    warn = [f['fingerprint'] for f in pkg['findings'] if f['severity'] == 'warning']
+    app.state.settings = dc_replace(app.state.settings, env='prod')
+    r = client.post(f'/api/autopilot/kessan/{pid}/approve', json={'confirmed': warn, 'reviewed_hash': pkg['hashes']['package']}, headers=rev)
+    assert r.status_code == 409 and '専門家' in r.json()['detail']
+    app.state.settings = dc_replace(app.state.settings, env='test')
+    ok = client.post(f'/api/autopilot/kessan/{pid}/approve', json={'confirmed': warn, 'reviewed_hash': pkg['hashes']['package']}, headers=rev)
+    assert ok.status_code == 200 and ok.json()['package']['approvals'][0]['unreviewed_rules']
+    again = client.post(f'/api/autopilot/kessan/{pid}/approve', json={'confirmed': warn, 'reviewed_hash': pkg['hashes']['package']}, headers=rev)
+    assert again.status_code == 409

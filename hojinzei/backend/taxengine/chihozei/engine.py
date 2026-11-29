@@ -60,6 +60,7 @@ class LocalTaxInput:
     interim_muni: int = 0
     interim_enterprise: int = 0  # 事業税（所得割）
     interim_special: int = 0
+    income_tax_credit_addback: int = 0  # 別表四で加算した「法人税額から控除される所得税額」等（事業税の所得には含めない。地方税法第72条の23）
 
 
 @dataclass
@@ -123,8 +124,9 @@ def compute_local_tax(inp: LocalTaxInput, registry: Optional[RuleRegistry] = Non
     ctx.put('lt:5:muni_kin', floor_unit(mk_year * om // 12, 100), label='市町村民税 均等割額',
             formula=f'年額 {mk_year:,}（従業者数{"50人超" if big else "50人以下"}）× {om}/12（100円未満切捨て）', basis=B['muni_kin'])
 
-    income = floor_unit(max(inp.income or 0, 0), 1000)
-    ctx.put('lt:6:income', income, label='事業税の課税標準（所得金額）', formula='所得金額の1,000円未満切捨て', basis=B['enterprise'])
+    income = floor_unit(max((inp.income or 0) - inp.income_tax_credit_addback, 0), 1000)
+    ctx.put('lt:6:income', income, label='事業税の課税標準（所得金額）',
+            formula=f'別表四の所得金額 − 法人税額から控除される所得税額等の加算 {inp.income_tax_credit_addback:,}（1,000円未満切捨て）', basis=B['enterprise'])
 
     def enterprise(brackets) -> tuple[int, list[str]]:
         rest, prev, tax, parts = income, 0, Decimal(0), []

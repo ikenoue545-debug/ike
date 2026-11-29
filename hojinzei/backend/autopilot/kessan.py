@@ -190,6 +190,11 @@ def _return_input(snap: LedgerSnapshot, s: dict, net_income: int, tax_total: int
                        financials=fin, taxes=taxes, opening=opening)
 
 
+def _cell(res, key: str) -> int:
+    c = res.cells.get(key)
+    return (c or {}).get('value') or 0
+
+
 def _b1_9(res) -> Optional[int]:
     c = res.cells.get('b1:9:value')
     return c['value'] if c else None
@@ -250,7 +255,8 @@ def run(snap: LedgerSnapshot, settings: dict[str, Any], adopted: Optional[set[st
         incomes.append(income)
         local = compute_local_tax(LocalTaxInput(snap.period_start, snap.period_end, _b1_9(corp), income, s.get('capital'), s.get('capital_amount', s.get('capital')),
                                                 s.get('employees'), rates=rates, interim_pref=it.get('pref', 0), interim_muni=it.get('muni', 0),
-                                                interim_enterprise=it.get('enterprise', 0), interim_special=it.get('special', 0)), reg)
+                                                interim_enterprise=it.get('enterprise', 0), interim_special=it.get('special', 0),
+                                                income_tax_credit_addback=_cell(corp, 'b4:29:total')), reg)
         ls = local.summary
         new_finals = {'pref': ls.get('pref_due'), 'muni': ls.get('muni_due'), 'enterprise': ls.get('enterprise_due')}
         national = (corp.summary['national_final_total'] or 0) + it.get('corporate', 0) + it.get('local_corporate', 0) + it.get('defense', 0)

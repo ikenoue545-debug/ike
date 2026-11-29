@@ -123,15 +123,28 @@ def test_niwari_boundary_and_unknown():
 
 def test_transitional_70_and_cap():
     """2026-10-01 以後の免税事業者等からの仕入れは70%：1,100,000×7.8/110×70%＝54,600。
-    2026-10-01 以後開始の課税期間は1者1億円を超えると重大エラー。"""
+    2026-10-01 以後開始の課税期間は1者1億円まで。B の 110,000,000 のうち上限超の 10,000,000 は控除しない。
+    （1,100,000＋100,000,000）×7.8/110×70%＝5,018,236.36 → 5,018,236（同じ税率・控除割合の区分でまとめて1円未満切捨て）"""
     inp = ShohizeiInput('架空', date(2026, 10, 1), date(2027, 9, 30), lines=[
         L(date(2026, 12, 1), 'sales_taxable', 220_000_000, '10'),
         L(date(2026, 10, 15), 'purchase_taxable', 1_100_000, '10', qualified=False, partner='架空個人A'),
         L(date(2026, 10, 15), 'purchase_taxable', 110_000_000, '10', qualified=False, partner='架空個人B'),
     ])
     r = compute_shohizei(inp)
-    assert v(r, 'f23:12:B') == 54_600 + 5_460_000
-    assert 'SZ_TRANSITIONAL_CAP' in codes(r, 'critical')
+    assert v(r, 'f23:12:B') == 5_018_236
+    assert 'SZ_TRANSITIONAL_CAP' in codes(r, 'warning')
+    # 上限の直前（ちょうど1億円）は全額が対象
+    at = ShohizeiInput('架空', date(2026, 10, 1), date(2027, 9, 30), lines=[
+        L(date(2026, 12, 1), 'sales_taxable', 220_000_000, '10'),
+        L(date(2026, 10, 15), 'purchase_taxable', 100_000_000, '10', qualified=False, partner='架空個人B')])
+    ra = compute_shohizei(at)
+    assert v(ra, 'f23:12:B') == 4_963_636 and 'SZ_TRANSITIONAL_CAP' not in codes(ra)
+    # 2回に分けて上限を超える：2回目の明細の超えた部分だけ外す
+    split = ShohizeiInput('架空', date(2026, 10, 1), date(2027, 9, 30), lines=[
+        L(date(2026, 12, 1), 'sales_taxable', 220_000_000, '10'),
+        L(date(2026, 10, 15), 'purchase_taxable', 60_000_000, '10', qualified=False, partner='架空個人B'),
+        L(date(2026, 11, 15), 'purchase_taxable', 60_000_000, '10', qualified=False, partner='架空個人B')])
+    assert v(compute_shohizei(split), 'f23:12:B') == 4_963_636
 
 
 def test_tsumiage_combination_and_ledger():

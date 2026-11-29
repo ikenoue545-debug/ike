@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import replace, asdict, dataclass, field
 from datetime import date
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from fractions import Fraction
@@ -280,10 +280,18 @@ def _general(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, ratio: Fractio
         find('SZ_QUALIFIED_UNKNOWN', 'critical', '仕入先が適格請求書発行事業者か分からない課税仕入れがあります',
              f'{len(unknown_q)} 件（合計 {sum(ln.amount for ln in unknown_q):,} 円）。適格として計算しています。',
              '登録番号を確認し、税区分（控80・控70 など）を付け直してください。')
+    # 経過措置の1者あたりの上限（平成28年改正法附則第52条・第53条の読替え。令和6年10月1日以後開始の課税期間から）：
+    # 同じ仕入先からの適格請求書以外の課税仕入れ（税込）が課税期間で上限を超えたら、超えた部分は経過措置の対象外（控除0）。
+    # 日付順に累計し、上限を超えた明細は超えた額だけ控除割合0の区分に移す。
+    cap_rule = reg.for_period('invoice_transitional_cap', inp.start, inp.end)
+    cap = cap_rule.values['cap'] if cap_rule else None
+    if cap_rule:
+        ctx.use_rule(cap_rule)
     per_partner = defaultdict(int)
+    over_by: dict[str, int] = defaultdict(int)
     nq_by_ratio: dict[tuple[str, str, Fraction], list[TaxLine]] = defaultdict(list)
     q_by: dict[tuple[str, str], list[TaxLine]] = defaultdict(list)
-    for ln in inp.lines:
+    for ln in sorted(inp.lines, key=lambda x: x.on):
         if ln.kind != 'purchase_taxable' or ln.rate not in RATES:
             continue
         if ln.qualified is False:
@@ -291,18 +299,26 @@ def _general(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, ratio: Fractio
             ratio_tr = Fraction(rv.values['ratio']) if rv else Fraction(0)
             if rv:
                 ctx.use_rule(rv)
-            nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(ln)
-            per_partner[ln.partner or '（取引先なし）'] += ln.amount
+            p = ln.partner or '（取引先なし）'
+            before = per_partner[p]
+            per_partner[p] += ln.amount
+            if cap is not None and ratio_tr > 0 and per_partner[p] > cap:
+                excess = min(ln.amount, per_partner[p] - max(before, cap))
+                over_by[p] += excess
+                if excess < ln.amount:
+                    nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(replace(ln, amount=ln.amount - excess))
+                nq_by_ratio[(ln.rate, ln.usage, Fraction(0))].append(replace(ln, amount=excess))
+            else:
+                nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(ln)
         else:
             q_by[(ln.rate, ln.usage)].append(ln)
-    cap_rule = reg.for_period('invoice_transitional_cap', inp.start, inp.end)
-    if cap_rule:
-        ctx.use_rule(cap_rule)
-        cap = cap_rule.values['cap']
-        over = {p: a for p, a in per_partner.items() if a > cap}
-        if over:
-            find('SZ_TRANSITIONAL_CAP', 'critical', '経過措置の1者あたりの上限を超える仕入先があります',
-                 '、'.join(f'{p}：{a:,} 円' for p, a in over.items()) + f'（上限 {cap:,} 円）', '超える部分は控除できません。金額を確認してください。')
+    if over_by:
+        find('SZ_TRANSITIONAL_CAP', 'warning', '経過措置の1者あたりの上限を超える仕入先があります',
+             '、'.join(f'{p}：{per_partner[p]:,} 円（うち上限超 {a:,} 円）' for p, a in over_by.items()) + f'（上限 {cap:,} 円）。超えた部分は控除しないで計算しました。',
+             '仕入先ごとの金額を確認してください。')
+    if '（取引先なし）' in per_partner and cap is not None:
+        find('SZ_TRANSITIONAL_PARTNER_MISSING', 'warning', '取引先のない適格請求書以外の仕入れがあります',
+             f'{per_partner["（取引先なし）"]:,} 円。1者あたりの上限の判定ができないため、まとめて1者として扱いました。', '取引先を付けてください。')
     if any(k[2] == 0 for k in nq_by_ratio):
         find('SZ_TRANSITIONAL_NONE', 'info', '経過措置の期間外の免税事業者等からの仕入れがあります', '控除できないものとして計算しました。', '')
 
@@ -369,6 +385,10 @@ def _general(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, ratio: Fractio
              '用途（課税売上のみ・非課税売上のみ・共通）を付けるか、一括比例配分方式を選んでください。')
         choice = 'proportional'
     if inp.confirmations.proportional_locked:
+        if choice == 'individual':
+            find('SZ_PROPORTIONAL_LOCKED', 'warning', '一括比例配分方式の2年継続中のため、個別対応方式は選べません',
+                 '一括比例配分方式を選んだ課税期間の初日から2年を経過する日までの間に開始する課税期間は、一括比例配分方式を続けます（消費税法第30条第5項）。',
+                 '一括比例配分方式で計算しました。継続期間を確認してください。')
         choice = 'proportional'
     if not choice:
         a, b = sum(indiv.values()), sum(prop.values())

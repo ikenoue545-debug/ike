@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import asdict
 from datetime import date
 from typing import Any
 
+from connectors.standard import MYNUMBER_HEADER, MyNumberRejected, _digits12
 from connectors.tkc_csv import TPS_PROFILE, tps9000_files
 from taxengine.nencho import (Dependent, Employee, Insurance, NenchoInput, Payment, PriorJob, SelfStatus, Spouse, compute_nencho)
 
@@ -16,10 +18,18 @@ def _d(s):
 
 def input_from_json(raw: dict) -> NenchoInput:
     """架空データ・手入力の JSON（samples/autopilot/nencho_*.json の形）から入力を作る。個人番号の項目は受け付けない。"""
-    text = json.dumps(raw, ensure_ascii=False)
-    for k in ('個人番号', 'マイナンバー', 'my_number', 'mynumber', 'individual_number'):
-        if k in text:
-            raise ValueError('個人番号の項目は受け付けません')
+    def walk(o, path='') -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if MYNUMBER_HEADER.search(unicodedata.normalize('NFKC', str(k))):
+                    raise MyNumberRejected(f'{path}{k}：個人番号の項目は受け付けません')
+                walk(v, f'{path}{k}.')
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, f'{path}{i}.')
+        elif _digits12(o):
+            raise MyNumberRejected(f'{path.rstrip(".")}：12桁の番号（個人番号の可能性）は受け付けません')
+    walk(raw)
     emps = []
     for e in raw['employees']:
         emps.append(Employee(

@@ -48,7 +48,7 @@ def read_tb(name: str, raw: bytes, aliases: Optional[dict[str, list[str]]] = Non
             importer.FIELDS['trial_balance'] = saved
     if det['missing_required']:
         raise importer.ImportErrorJa(f'{name}：必要な列がありません（{"・".join(det["missing_required"])}）')
-    reject_mynumber_columns(det['header'], rows[det['header_row'] + 1:det['header_row'] + 50], name)
+    reject_mynumber_columns(det['header'], rows[det['header_row'] + 1:], name)
     parsed = importer.parse_trial_balance(rows, det['header_row'], det['mapping'])
     out = []
     for a in parsed['accounts']:
@@ -71,7 +71,7 @@ def read_journal(name: str, raw: bytes, aliases: Optional[dict[str, list[str]]] 
                     break
     if [f for f, d in importer.FIELDS['journal'].items() if d['required'] and f not in det['mapping']]:
         raise importer.ImportErrorJa(f'{name}：仕訳帳の必要な列がありません')
-    reject_mynumber_columns(rows[det['header_row']], rows[det['header_row'] + 1:det['header_row'] + 50], name)
+    reject_mynumber_columns(rows[det['header_row']], rows[det['header_row'] + 1:], name)
     parsed = importer.parse_journal(rows, det['header_row'], det['mapping'])
     header = [importer._norm_header(c) for c in rows[det['header_row']]]
     tax_cols = {}

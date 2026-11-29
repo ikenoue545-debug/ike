@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Optional
@@ -74,8 +75,18 @@ class LedgerSnapshot:
 
 
 # ---------------------------------------------------------------- 個人番号（マイナンバー）を持ち込まない
-MYNUMBER_HEADER = re.compile(r'(個人番号|マイナンバー|my_?number|individual_?number|法人番号以外の番号)', re.I)
-TWELVE_DIGITS = re.compile(r'^\s*\d{4}[\s-]?\d{4}[\s-]?\d{4}\s*$')
+MYNUMBER_HEADER = re.compile(r'(個人番号|ﾏｲﾅﾝﾊﾞｰ|マイナンバー|まいなんばー|my[_\s-]?number|mynumber|individual[_\s-]?number|personal[_\s-]?number|法人番号以外の番号)', re.I)
+_SEP = re.compile(r'[\s\-‐－−―ー_.,，・/]')
+
+
+def _digits12(v: Any) -> bool:
+    """全角・区切り（空白・ハイフン・ピリオド等）を除いて12桁の数字だけになるか。数値（int/float）も見る。"""
+    if isinstance(v, bool) or v is None:
+        return False
+    if isinstance(v, (int, float)):
+        v = f'{int(v)}' if float(v).is_integer() else str(v)
+    t = _SEP.sub('', unicodedata.normalize('NFKC', str(v)))
+    return len(t) == 12 and t.isdigit()
 
 
 class MyNumberRejected(Exception):
@@ -85,21 +96,23 @@ class MyNumberRejected(Exception):
 def reject_mynumber_columns(header: list[str], rows: list[list[str]], where: str) -> None:
     """列名が個人番号らしい、または12桁の数字だけの値が並ぶ列があれば止める。値はどこにも残さない。"""
     for j, h in enumerate(header):
-        if MYNUMBER_HEADER.search(h or ''):
+        if MYNUMBER_HEADER.search(unicodedata.normalize('NFKC', h or '')):
             raise MyNumberRejected(f'{where}：{j + 1}列目の列名が個人番号の列のようです。個人番号を含まない出力にしてください')
     if not rows:
         return
     width = max(len(r) for r in rows)
     for j in range(width):
         vals = [r[j] for r in rows if j < len(r) and r[j]]
-        if len(vals) >= 1 and sum(1 for v in vals if TWELVE_DIGITS.match(v)) >= max(1, len(vals) // 2):
+        if len(vals) >= 1 and sum(1 for v in vals if _digits12(v)) >= max(1, len(vals) // 2):
             raise MyNumberRejected(f'{where}：{j + 1}列目に12桁の番号が並んでいます（個人番号の可能性）。この列を含まない出力にしてください')
 
 
 def drop_mynumber_keys(obj: Any) -> Any:
-    """API の応答から個人番号らしいキーを捨てる（読まない・保存しない）。"""
+    """API の応答から個人番号らしいキーを捨てる（読まない・保存しない）。キー名が別名でも、値が12桁の番号なら捨てる
+    （電話番号・口座番号など12桁でない値は残る。12桁の正当な値を誤って捨てる場合は、捨てたことが分かるよう None にする）。"""
     if isinstance(obj, dict):
-        return {k: drop_mynumber_keys(v) for k, v in obj.items() if not MYNUMBER_HEADER.search(k)}
+        return {k: (None if _digits12(v) else drop_mynumber_keys(v)) for k, v in obj.items()
+                if not MYNUMBER_HEADER.search(unicodedata.normalize('NFKC', str(k)))}
     if isinstance(obj, list):
         return [drop_mynumber_keys(v) for v in obj]
     return obj

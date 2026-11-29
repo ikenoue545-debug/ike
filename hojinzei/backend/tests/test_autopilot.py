@@ -106,6 +106,9 @@ def test_freee_client_refuses_other_company_and_redirect():
     with pytest.raises(freee_api.FreeeAccessError):
         c.get('/api/1/deals', {'company_id': 1})
     assert not [n for n in dir(freee_api.FreeeClient) if n in ('post', 'put', 'delete', 'patch')]
+    other = httpx.MockTransport(lambda r: httpx.Response(200, json={'trial_bs': {'company_id': 1, 'balances': []}}))
+    with pytest.raises(freee_api.FreeeAccessError, match='別の事業所'):
+        freee_api.FreeeClient('t', 999001, {999001}, transport=other).get('/api/1/reports/trial_bs')
 
 
 def test_mynumber_column_rejected():
@@ -131,3 +134,20 @@ def test_tb_journal_mismatch_blocks_and_hash_changes():
     p = run(snap, settings())
     assert 'TB_JOURNAL_MISMATCH' in {f['code'] for f in p.findings if f['severity'] == 'critical'}
     assert p.hashes['package'] != base.hashes['package']
+
+
+def test_mynumber_detection_variants():
+    """全角・区切り入り・数値・別名の列・JSON の値でも個人番号らしいものを止める"""
+    import pytest
+    from autopilot.nencho import input_from_json
+    from connectors.standard import MyNumberRejected, drop_mynumber_keys, reject_mynumber_columns
+    for vals in (['１２３４５６７８９０１２'], ['1234 5678 9012'], ['1234-5678-9012'], [123456789012]):
+        with pytest.raises(MyNumberRejected):
+            reject_mynumber_columns(['番号'], [[v] for v in vals], 'test')
+    with pytest.raises(MyNumberRejected):
+        reject_mynumber_columns(['ﾏｲﾅﾝﾊﾞｰ'], [['x']], 'test')
+    reject_mynumber_columns(['電話'], [['03-1234-5678']], 'test')  # 12桁でないものは通す
+    assert drop_mynumber_keys({'num': '1234-5678-9012', 'MyNumber': 'x', 'a': {'b': 123456789012}, 'name': '架空'}) == \
+        {'num': None, 'a': {'b': None}, 'name': '架空'}
+    with pytest.raises(MyNumberRejected):
+        input_from_json({'year': 2026, 'employees': [{'code': '1', 'name': '架空', 'birth': '1990-01-01', 'memo': '1234 5678 9012'}]})

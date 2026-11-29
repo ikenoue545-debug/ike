@@ -46,3 +46,13 @@ def test_excess_rate_table():
     r = compute_local_tax(LocalTaxInput(date(2025, 4, 1), date(2026, 3, 31), 888_000, 0, 10_000_000, 10_000_000, 1, rates=rt))
     assert v(r, 'lt:2:pref_corp') == 15_900 and v(r, 'lt:3:muni_corp') == 74_500
     assert v(r, 'lt:7:enterprise') == 0
+
+
+def test_enterprise_income_excludes_income_tax_credit_addback():
+    """事業税の所得は、別表四で加算した「法人税額から控除される所得税額」を含めない（地方税法第72条の23）。
+    5,920,000 − 20,420 ＝ 5,899,580 → 千円未満切捨て 5,899,000"""
+    from datetime import date
+    from taxengine.chihozei.engine import LocalTaxInput, compute_local_tax
+    r = compute_local_tax(LocalTaxInput(date(2025, 4, 1), date(2026, 3, 31), 888_000, 5_920_000, 10_000_000, 10_000_000, 5,
+                                        income_tax_credit_addback=20_420))
+    assert r.cells['lt:6:income']['value'] == 5_899_000

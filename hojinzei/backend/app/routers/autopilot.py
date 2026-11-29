@@ -129,7 +129,8 @@ def get_package(pid: str, request: Request, user: User = Depends(current_user)):
 @router.get('/kessan/{pid}/check')
 def check(pid: str, request: Request, user: User = Depends(current_user)):
     rec = _load(request, pid, user)
-    return approval.check(rec['package'], rec['meta']['preparer'], user.email, [], rec['package']['hashes']['package'])
+    return approval.check(rec['package'], rec['meta']['preparer'], user.email, [], rec['package']['hashes']['package'],
+                          require_expert_review=request.app.state.settings.env == 'prod')
 
 
 class ApproveIn(BaseModel):
@@ -142,7 +143,8 @@ def approve(pid: str, body: ApproveIn, request: Request, user: User = Depends(cu
     require_role(user, 'reviewer', 'admin')
     rec = _load(request, pid, user)
     try:
-        rec['package'] = approval.approve(rec['package'], rec['meta']['preparer'], user.email, body.confirmed, body.reviewed_hash)
+        rec['package'] = approval.approve(rec['package'], rec['meta']['preparer'], user.email, body.confirmed, body.reviewed_hash,
+                                          require_expert_review=request.app.state.settings.env == 'prod')
     except PermissionError as e:
         raise HTTPException(409, str(e))
     _save(request, pid, rec)

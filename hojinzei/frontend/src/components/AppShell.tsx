@@ -52,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/home", label: "ホーム", code: "HOME", desc: "アプリの一覧と月の流れ", active: pathname.startsWith("/home") },
     { href: "/", label: "顧問先一覧", code: "CLNT", desc: "法人税申告のドラフト", active: pathname === "/" || pathname.startsWith("/companies") || pathname.startsWith("/years") },
     ...(ctx?.user.role !== "staff" ? [{ href: "/office", label: "事務所ボード", code: "BORD", desc: "全顧問先の状況", active: pathname.startsWith("/office") }] : []),
+    { href: "/claude", label: "Claude で記帳", code: "OPUS", desc: "Opus 5.5 が freee を読み、承認した案だけ登録", active: pathname.startsWith("/claude") },
     { href: "/autopilot", label: "全自動（決算・年調）", code: "AUTO", desc: "決算・年末調整の下ごしらえ", active: pathname.startsWith("/autopilot") },
     { href: "/rules", label: "税率・法令", code: "RULE", desc: "税率表と法令の確認", active: pathname.startsWith("/rules") },
     ...(ctx?.user.role === "admin" ? [{ href: "/admin/users", label: "利用者", code: "USER", desc: "利用者と権限", active: pathname.startsWith("/admin") }] : []),
@@ -92,34 +93,33 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="fx-pulse relative flex h-8 w-8 items-center justify-center rounded-xl text-sm font-bold text-[#04111f]"
               style={{ background: "linear-gradient(135deg, var(--neon-cyan), var(--neon-violet))" }}>法</span>
             <span className="leading-tight">
-              <span className="fx-eyebrow block text-[9px]">ACCOUNTING OS</span>
-              <span className="fx-title block text-sm font-semibold">会計アプリ（統合）</span>
+                            <span className="fx-title block whitespace-nowrap text-sm font-semibold">会計アプリ（統合）</span>
             </span>
           </Link>
-          <nav className="ml-4 hidden gap-1 xl:flex">
-            {nav.map((n) => (
+          <nav className="ml-2 hidden gap-0.5 xl:flex">
+            {nav.filter((n) => !["RULE", "USER"].includes(n.code)).map((n) => (
               <Link key={n.href} href={n.href}
-                className={cx("relative rounded-lg px-3 py-1.5 text-sm transition", n.active ? "text-cyan-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
+                className={cx("relative whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] transition", n.active ? "text-cyan-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
                 {n.label}
                 {n.active ? <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[var(--neon-cyan)] shadow-[0_0_10px_var(--neon-cyan)]" /> : null}
               </Link>
             ))}
           </nav>
           <button onClick={() => setSearch(true)} data-testid="global-search"
-            className="ml-auto flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-cyan-200 hover:text-slate-800">
+            className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-cyan-200 hover:text-slate-800">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-            <span className="hidden sm:inline">画面・アプリを探す</span>
-            <kbd className="fx-mono rounded border border-slate-300 px-1 text-[10px]">Ctrl K</kbd>
+            <span className="hidden 2xl:inline">画面・アプリを探す</span>
+            <kbd className="font-mono rounded border border-slate-300 px-1 text-[10px]">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-3 text-sm">
             {ctx && (
-              <span className="hidden items-center gap-2 text-slate-700 md:flex">
+              <span className="hidden items-center gap-2 whitespace-nowrap text-slate-700 md:flex">
                 <span className="h-2 w-2 rounded-full bg-[var(--neon-lime)] shadow-[0_0_8px_var(--neon-lime)]" />
                 {ctx.user.display_name}
-                <span className="text-xs text-slate-500">（{ROLE_LABEL[ctx.user.role]}）</span>
+                <span className="hidden text-xs text-slate-500 2xl:inline">（{ROLE_LABEL[ctx.user.role]}）</span>
               </span>
             )}
-            <button onClick={logout} className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
+            <button onClick={logout} className="whitespace-nowrap rounded-lg px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
               ログアウト
             </button>
           </div>
@@ -128,11 +128,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* ハンバーガーメニュー：左から滑り出す */}
       <div className={cx("fixed inset-0 z-40 transition", menu ? "pointer-events-auto" : "pointer-events-none")} aria-hidden={!menu}>
-        <div className={cx("absolute inset-0 bg-[#020617]/60 backdrop-blur-sm transition-opacity duration-300", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
-        <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]", menu ? "translate-x-0" : "-translate-x-full")}
+        <div className={cx("absolute inset-0 bg-[#0a1228]/50 transition-opacity duration-150", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
+        <aside className={cx("fx-glass absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col p-4 transition-transform duration-200 ease-out", menu ? "translate-x-0" : "-translate-x-full")}
           data-testid="drawer" aria-label="メニュー">
           <div className="mb-4 flex items-center justify-between">
-            <span className="fx-eyebrow">NAVIGATION</span>
+            <span className="fx-eyebrow">メニュー</span>
             <Hamburger open={menu} onClick={() => setMenu(false)} />
           </div>
           <nav className="space-y-1">
@@ -141,8 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition", menu && "fx-rise",
                   n.active ? "border-cyan-200 bg-cyan-50" : "border-transparent hover:border-slate-200 hover:bg-slate-50")}
                 style={{ ["--i" as string]: k }}>
-                <span className={cx("fx-mono w-11 text-[10px]", n.active ? "text-cyan-700" : "text-slate-400")}>{n.code}</span>
-                <span className="flex-1">
+                                <span className="flex-1">
                   <span className="block text-sm font-medium text-slate-900">{n.label}</span>
                   <span className="block text-xs text-slate-500">{n.desc}</span>
                 </span>
@@ -156,7 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
       </div>
 
-      <Modal open={search} onClose={() => setSearch(false)} title="画面・アプリを探す" eyebrow="QUICK SEARCH">
+      <Modal open={search} onClose={() => setSearch(false)} title="画面・アプリを探す" eyebrow="すばやく探す">
         <Autocomplete items={suggestions} placeholder="例：きちょう、年調、ボード…" autoFocus testid="search"
           onPick={(s) => { setSearch(false); if (s.href) router.push(s.href); }} />
         <p className="mt-3 text-xs text-slate-500">↑↓ で選び Enter で開きます。ひらがな・カタカナどちらでも探せます。</p>

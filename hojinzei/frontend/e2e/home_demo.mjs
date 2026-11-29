@@ -36,12 +36,8 @@ try {
   for (const id of ["review-link", "kicho-gas", "freee-fetch", "kicho-review", "jikeika-review", "claude-bridge", "kessan", "nencho", "office"])
     must(await page.locator(`[data-testid="app-${id}"]`).count(), `ホームに ${id} がない`);
 
-  step("近未来の UI：カルーセル・数の増える表示・月の流れ・リングと棒");
+  step("ホーム：数字・月の流れ・絞り込み");
   must(await page.locator('[data-testid="stat-apps"]').count(), "数の表示がない");
-  await page.click('[data-testid="carousel-next"]');
-  await wait(1200);
-  await page.click('[data-testid="carousel-next"]');
-  await wait(1200);
 
   step("引っ張って更新（マウスは一番上でホイールを上へ）");
   await page.mouse.move(400, 300);

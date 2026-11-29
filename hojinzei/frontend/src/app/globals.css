@@ -3,21 +3,21 @@
 /* 近未来テーマ（ダーク・ネオン・ガラス）。画面全体の色は、Tailwind の色の変数を .fx の中で置き換えて変える。
    動きは prefers-reduced-motion（動きを減らす設定）のときは止める。 */
 :root {
-  --background: #050913;
+  --background: #18264a;
   --foreground: #e6eeff;
   --neon-cyan: #5ef2ff;
   --neon-violet: #a78bfa;
   --neon-pink: #f472b6;
   --neon-lime: #a3e635;
-  --glass: rgb(14 24 46 / 0.62);
-  --glass-strong: rgb(16 28 54 / 0.86);
-  --edge: rgb(94 242 255 / 0.18);
+  --glass: rgb(36 54 98 / 0.92);
+  --glass-strong: rgb(42 62 110);
+  --edge: rgb(140 220 255 / 0.30);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-sans: "Yu Gothic UI", "BIZ UDPGothic", "Meiryo UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
 }
 
@@ -25,13 +25,13 @@
   color-scheme: dark;
   --color-white: var(--glass);
   --color-black: #000;
-  --color-slate-50: rgb(148 170 220 / 0.06);
-  --color-slate-100: rgb(148 170 220 / 0.10);
-  --color-slate-200: rgb(148 170 220 / 0.16);
-  --color-slate-300: rgb(148 170 220 / 0.26);
-  --color-slate-400: #7d8db3;
-  --color-slate-500: #94a3c8;
-  --color-slate-600: #aebbdb;
+  --color-slate-50: rgb(170 190 235 / 0.09);
+  --color-slate-100: rgb(170 190 235 / 0.14);
+  --color-slate-200: rgb(170 190 235 / 0.22);
+  --color-slate-300: rgb(170 190 235 / 0.34);
+  --color-slate-400: #9aa9cc;
+  --color-slate-500: #b0bddb;
+  --color-slate-600: #c6d1ea;
   --color-slate-700: #c8d3ec;
   --color-slate-800: #dfe7f8;
   --color-slate-900: #eef3ff;
@@ -119,84 +119,54 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "palt" 0;
+  font-feature-settings: "palt" 1;
+  letter-spacing: 0.02em;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* 背景：ゆっくり動く光と、遠近のグリッド */
 .fx-bg {
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   background:
-    radial-gradient(60rem 40rem at 10% -10%, rgb(94 242 255 / 0.16), transparent 60%),
-    radial-gradient(50rem 36rem at 100% 0%, rgb(167 139 250 / 0.18), transparent 60%),
-    radial-gradient(40rem 30rem at 50% 120%, rgb(244 114 182 / 0.12), transparent 60%),
+    radial-gradient(60rem 40rem at 10% -10%, rgb(94 242 255 / 0.30), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(167 139 250 / 0.32), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 120%, rgb(244 114 182 / 0.20), transparent 60%),
+    linear-gradient(180deg, #1d2d55 0%, #18264a 55%, #1a2448 100%),
     var(--background);
 }
-.fx-bg::before {
-  content: ""; position: absolute; inset: -50% -50% 0 -50%;
-  background-image: linear-gradient(rgb(94 242 255 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(94 242 255 / 0.07) 1px, transparent 1px);
-  background-size: 56px 56px;
-  transform: perspective(700px) rotateX(62deg) translateY(30%);
-  transform-origin: bottom;
-  animation: fx-grid 18s linear infinite;
-  mask-image: linear-gradient(to top, black 10%, transparent 70%);
-}
-.fx-bg::after {
-  content: ""; position: absolute; width: 46rem; height: 46rem; left: 55%; top: 30%; border-radius: 50%;
-  background: conic-gradient(from 0deg, rgb(94 242 255 / 0.10), rgb(167 139 250 / 0.12), rgb(244 114 182 / 0.08), rgb(94 242 255 / 0.10));
-  filter: blur(80px);
-  animation: fx-orbit 26s ease-in-out infinite alternate;
-}
-@keyframes fx-grid { to { background-position: 0 56px, 0 0; } }
-@keyframes fx-orbit { 0% { transform: translate(-30%, -20%) scale(1); } 100% { transform: translate(-60%, 10%) scale(1.2); } }
+/* 軽さ優先：背景は動かさない（ぼかし・動き続ける光や格子は使わない） */
 
 /* ガラスのパネルと、光る縁 */
-.fx-glass { background: var(--glass); backdrop-filter: blur(14px) saturate(140%); border: 1px solid var(--edge); }
+.fx-glass { background: var(--glass); border: 1px solid var(--edge); }
 .fx-glow { box-shadow: 0 0 0 1px rgb(94 242 255 / 0.12), 0 10px 40px -12px rgb(94 242 255 / 0.35); }
 .fx-edge { position: relative; }
-.fx-edge::before {
-  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(120deg, var(--neon-cyan), var(--neon-violet), var(--neon-pink), var(--neon-cyan));
-  background-size: 300% 300%;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  opacity: 0; transition: opacity .35s;
-  animation: fx-flow 6s linear infinite;
-}
-.fx-edge:hover::before, .fx-edge:focus-within::before { opacity: 1; }
-@keyframes fx-flow { to { background-position: 300% 0; } }
+.fx-edge { transition: border-color .15s; }
+.fx-edge:hover, .fx-edge:focus-within { border-color: rgb(94 242 255 / 0.6); }
 
 .fx-title {
   background: linear-gradient(90deg, #fff, var(--neon-cyan) 40%, var(--neon-violet) 70%, #fff);
-  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: fx-shine 8s linear infinite;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 @keyframes fx-shine { to { background-position: 200% center; } }
 
-.fx-mono { font-family: var(--font-mono); letter-spacing: .04em; }
-.fx-eyebrow { font-family: var(--font-mono); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--neon-cyan); }
+.fx-mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; font-feature-settings: "palt" 0, "tnum" 1; }
+.fx-eyebrow { font-family: var(--font-sans); font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--neon-cyan); }
 
 /* 出てくるときの動き（順に少しずつ遅らせる） */
-.fx-rise { animation: fx-rise .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
-@keyframes fx-rise { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.fx-rise { animation: fx-rise .22s ease-out both; animation-delay: min(calc(var(--i, 0) * 25ms), 200ms); }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .fx-fade { animation: fx-fade .35s ease both; }
 @keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
-.fx-page { animation: fx-page .5s cubic-bezier(.2,.8,.2,1) both; }
+.fx-page { animation: fx-page .18s ease-out both; }
 @keyframes fx-page { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.fx-pop { animation: fx-pop .38s cubic-bezier(.2,1.2,.3,1) both; }
+.fx-pop { animation: fx-pop .18s ease-out both; }
 @keyframes fx-pop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
-.fx-scan { position: relative; overflow: hidden; }
-.fx-scan::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(100deg, transparent 30%, rgb(94 242 255 / 0.10) 50%, transparent 70%);
-  transform: translateX(-100%); animation: fx-scan 5s ease-in-out infinite;
-}
-@keyframes fx-scan { 60%, 100% { transform: translateX(100%); } }
-.fx-pulse { animation: fx-pulse 2.4s ease-in-out infinite; }
-@keyframes fx-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(94 242 255 / 0.45); } 50% { box-shadow: 0 0 0 8px rgb(94 242 255 / 0); } }
+.fx-scan { position: relative; }
+.fx-pulse { box-shadow: 0 0 6px currentColor; }
 .fx-spin { animation: fx-spin 1s linear infinite; }
 @keyframes fx-spin { to { transform: rotate(360deg); } }
-.fx-dash { stroke-dasharray: 6 10; animation: fx-dash 1.4s linear infinite; }
-@keyframes fx-dash { to { stroke-dashoffset: -32; } }
+.fx-dash { stroke-dasharray: 6 10; }
 .fx-ripple { position: absolute; border-radius: 9999px; transform: scale(0); background: rgb(255 255 255 / 0.35); animation: fx-ripple .6s ease-out forwards; pointer-events: none; }
 @keyframes fx-ripple { to { transform: scale(4); opacity: 0; } }
 
@@ -224,10 +194,8 @@ body {
 /* 主ボタン：流れるネオンのグラデーション */
 .fx-btn-primary {
   background: linear-gradient(110deg, var(--neon-cyan), var(--neon-violet), var(--neon-cyan));
-  background-size: 200% 100%;
-  box-shadow: 0 0 0 1px rgb(94 242 255 / .3), 0 6px 24px -8px rgb(94 242 255 / .7);
-  animation: fx-shine 6s linear infinite;
+  box-shadow: 0 0 0 1px rgb(94 242 255 / .3);
 }
-.fx-btn-primary:hover { box-shadow: 0 0 0 1px rgb(94 242 255 / .5), 0 8px 32px -6px rgb(94 242 255 / .9); }
-.fx-drawer { animation: fx-drawer .45s cubic-bezier(.2,.8,.2,1) both; }
+.fx-btn-primary:hover { filter: brightness(1.08); }
+.fx-drawer { animation: fx-drawer .2s ease-out both; }
 @keyframes fx-drawer { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }

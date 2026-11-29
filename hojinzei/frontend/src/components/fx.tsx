@@ -5,6 +5,7 @@
    外部のライブラリは使わない。キーボードと読み上げに対応し、動きを減らす設定では動きを止める（globals.css）。 */
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "./ui";
 
@@ -50,13 +51,14 @@ export function Modal({ open, onClose, title, eyebrow, children, footer, wide }:
     document.body.style.overflow = "hidden";
     return () => { window.clearTimeout(t); document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus?.(); };
   }, [open]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // 画面切り替えの動き（transform）の中に置くと重なり順が閉じ込められるため、body の直下に出す
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center" data-testid="modal">
-      <div className="fx-fade absolute inset-0 bg-[rgb(2_6_16/0.72)] backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div className="fx-fade absolute inset-0 bg-[rgb(10_18_40/0.55)]" onClick={onClose} aria-hidden="true" />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className={cx("fx-pop fx-glass fx-glow relative max-h-[88vh] w-full overflow-auto rounded-2xl", wide ? "max-w-3xl" : "max-w-xl")}>
-        <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-[var(--glass-strong)] px-5 py-4 backdrop-blur">
+        <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-[var(--glass-strong)] px-5 py-4">
           <div className="min-w-0 flex-1">
             {eyebrow ? <div className="fx-eyebrow mb-1">{eyebrow}</div> : null}
             <h2 id={titleId} className="text-base font-semibold text-slate-900">{title}</h2>
@@ -68,7 +70,8 @@ export function Modal({ open, onClose, title, eyebrow, children, footer, wide }:
         <div className="px-5 py-4">{children}</div>
         {footer ? <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -300,7 +303,7 @@ export function Autocomplete({ items, placeholder, onPick, value, onChange, test
             <li key={s.id} role="option" aria-selected={k === hi} onMouseEnter={() => setHi(k)} onMouseDown={(e) => { e.preventDefault(); pick(s); }}
               className={cx("cursor-pointer rounded-lg px-3 py-2 transition", k === hi ? "bg-cyan-100" : "")} data-testid={testid ? `${testid}-opt-${s.id}` : undefined}>
               <div className="flex items-center gap-2 text-sm text-slate-900">
-                {s.group ? <span className="fx-mono rounded border border-slate-300 px-1 text-[10px] text-slate-500">{s.group}</span> : null}
+                {s.group ? <span className="rounded border border-slate-300 px-1.5 text-[11px] text-slate-500">{s.group}</span> : null}
                 <span>{mark(s.label)}</span>
               </div>
               {s.sub ? <div className="truncate text-xs text-slate-500">{s.sub}</div> : null}
@@ -419,7 +422,7 @@ export function Stat({ value, label, unit, tone = "cyan", i = 0, testid }: { val
     <div className="fx-rise fx-glass fx-edge fx-scan rounded-2xl p-4" style={{ ["--i" as string]: i }} data-testid={testid}>
       <div className="fx-eyebrow" style={{ color }}>{label}</div>
       <div className="mt-1 flex items-baseline gap-1">
-        <span className="fx-mono text-3xl font-semibold text-slate-900" style={{ textShadow: `0 0 18px ${color}` }}>{v}</span>
+        <span className="fx-mono text-3xl font-bold text-slate-900">{v}</span>
         {unit ? <span className="text-xs text-slate-500">{unit}</span> : null}
       </div>
     </div>
@@ -503,7 +506,7 @@ export function FlowLine({ steps, active, onPick }: { steps: { key: string; labe
                 {String(k + 1).padStart(2, "0")}
               </button>
               <span className="mt-2 text-xs font-medium text-slate-800">{s.label}</span>
-              <span className="fx-mono text-[10px] text-slate-500">{s.count} apps</span>
+              <span className="fx-mono text-[11px] text-slate-500">{s.count}件</span>
             </li>
           );
         })}

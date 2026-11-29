@@ -155,7 +155,7 @@ def approve(pid: str, body: ApproveIn, request: Request, user: User = Depends(cu
 
 _DL = {'xlsx': ('決算・申告パッケージ.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
        'csv': ('転記表.csv', 'text/csv; charset=utf-8'), 'html': ('確認用.html', 'text/html; charset=utf-8'),
-       'posting_freee': ('登録案_freee振替伝票.json', 'application/json'), 'posting_tkc': ('登録案_TKC仕訳.csv', 'text/csv; charset=shift_jis')}
+       'posting_freee': ('登録案_freee振替伝票.json', 'application/octet-stream'), 'posting_tkc': ('登録案_TKC仕訳.csv', 'text/csv; charset=shift_jis')}
 
 
 @router.get('/kessan/{pid}/download/{kind}')

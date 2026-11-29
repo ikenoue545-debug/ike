@@ -73,7 +73,7 @@ export default function OfficePage() {
 
       {board && board.clients.length ? (
         <Card title="決算・申告">
-          <table className="w-full text-sm" data-testid="office-table">
+          <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-testid="office-table">
             <thead><tr className="border-b text-left text-slate-500">
               <th className="py-1.5">顧問先</th><th>状態</th><th>期末</th><th>申告期限</th><th className="text-right">残り</th>
               <th className="text-right">重大</th><th className="text-right">要確認</th><th>記帳レビュー</th><th>次にやること</th><th></th>
@@ -82,15 +82,15 @@ export default function OfficePage() {
               {board.clients.map((r) => (
                 <tr key={r.code} className="border-b align-top" data-testid={`office-row-${r.code}`}>
                   <td className="py-2"><div className="font-medium">{r.name}</div><div className="text-xs text-slate-500">{r.code}・{r.staff}</div></td>
-                  <td><Badge className={TONE[r.status]}>{r.status_label}</Badge></td>
-                  <td>{r.period_end}</td>
-                  <td>{r.due}{(r.deadlines || []).some((d) => d.uncertain.length) || (r.uncertain || []).length ? <div className="text-xs text-amber-700">要確認あり</div> : null}</td>
-                  <td className="text-right">{r.days_left !== undefined ? `${r.days_left}日` : ""}</td>
+                  <td className="whitespace-nowrap"><Badge className={TONE[r.status]}>{r.status_label}</Badge></td>
+                  <td className="whitespace-nowrap">{r.period_end}</td>
+                  <td className="whitespace-nowrap">{r.due}{(r.deadlines || []).some((d) => d.uncertain.length) || (r.uncertain || []).length ? <div className="text-xs text-amber-700">要確認あり</div> : null}</td>
+                  <td className="text-right whitespace-nowrap">{r.days_left !== undefined ? `${r.days_left}日` : ""}</td>
                   <td className="text-right">{r.critical ?? ""}</td>
                   <td className="text-right">{r.warning ?? ""}</td>
-                  <td className="text-xs">{r.review_handoff ? <span className={r.review_handoff.severity === "info" ? "text-emerald-700" : "text-amber-700"}>{r.review_handoff.title}</span> : ""}</td>
+                  <td className="text-xs min-w-[11rem]">{r.review_handoff ? <span className={r.review_handoff.severity === "info" ? "text-emerald-700" : "text-amber-700"}>{r.review_handoff.title}</span> : ""}</td>
                   <td className="text-xs">{r.next_action}{(r.uncertain || []).map((u) => <div key={u} className="text-amber-700">{u}</div>)}</td>
-                  <td>{r.package_id ? <a className="text-sky-700 underline" href={`/autopilot?id=${r.package_id}`} data-testid={`open-${r.code}`}>開く</a> : null}</td>
+                  <td className="whitespace-nowrap">{r.package_id ? <a className="text-sky-700 underline" href={`/autopilot?id=${r.package_id}`} data-testid={`open-${r.code}`}>開く</a> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -100,7 +100,7 @@ export default function OfficePage() {
 
       {board && board.nencho.length ? (
         <Card title="年末調整">
-          <table className="w-full text-sm" data-testid="office-nencho">
+          <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-testid="office-nencho">
             <thead><tr className="border-b text-left text-slate-500"><th className="py-1.5">顧問先</th><th>状態</th><th>年分</th><th className="text-right">人数</th>
               <th className="text-right">源泉徴収票の提出</th><th className="text-right">1月の納付（給与分）</th><th className="text-right">残る超過額</th><th>期限</th><th>次にやること</th></tr></thead>
             <tbody>
@@ -109,7 +109,7 @@ export default function OfficePage() {
                   <td className="py-2">{r.name}</td><td><Badge className={TONE[r.status] || ""}>{r.status_label}</Badge></td><td>{r.year}</td>
                   <td className="text-right">{r.totals?.employees}</td><td className="text-right">{r.after?.legal_records_salary.submit.people}人</td>
                   <td className="text-right"><Money v={r.after?.payment.due} /></td><td className="text-right"><Money v={r.after?.payment.refund_carry} /></td>
-                  <td>{r.due}</td><td className="text-xs">{r.next_action}</td>
+                  <td className="whitespace-nowrap">{r.due}</td><td className="text-xs">{r.next_action}</td>
                 </tr>
               ))}
             </tbody>

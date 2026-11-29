@@ -36,6 +36,70 @@ try {
   for (const id of ["review-link", "kicho-gas", "freee-fetch", "kicho-review", "jikeika-review", "claude-bridge", "kessan", "nencho", "office"])
     must(await page.locator(`[data-testid="app-${id}"]`).count(), `ホームに ${id} がない`);
 
+  step("近未来の UI：カルーセル・数の増える表示・月の流れ・リングと棒");
+  must(await page.locator('[data-testid="stat-apps"]').count(), "数の表示がない");
+  await page.click('[data-testid="carousel-next"]');
+  await wait(1200);
+  await page.click('[data-testid="carousel-next"]');
+  await wait(1200);
+
+  step("引っ張って更新（マウスは一番上でホイールを上へ）");
+  await page.mouse.move(400, 300);
+  for (let k = 0; k < 6; k++) { await page.mouse.wheel(0, -120); await wait(40); }
+  await page.locator('[data-testid="ptr"]:has-text("更新")').first().waitFor({ timeout: 3000 }).catch(() => undefined);
+  await wait(1500);
+
+  step("月の流れの番号で段を絞る");
+  await page.locator('[data-testid="flow"] button').nth(4).click();
+  await wait(1200);
+  must((await page.locator('[data-testid^="app-"]').count()) < 9, "段で絞れていない");
+  await page.screenshot({ path: `${OUT}/01b_flow.png` });
+  await page.click('[data-testid="flow-clear"]');
+  await wait(800);
+
+  step("ラジオボタン（開き方）とプルダウン（並べ方）");
+  await page.locator('[data-testid="radio-kind-download"]').scrollIntoViewIfNeeded();
+  await page.locator('label:has([data-testid="radio-kind-download"])').click();
+  await wait(1200);
+  must(await page.locator('[data-testid="app-kicho-review"]').count() === 0, "ラジオで絞れていない");
+  await page.locator('label:has([data-testid="radio-kind-all"])').click();
+  await page.click('[data-testid="sort"] button');
+  await wait(700);
+  await page.screenshot({ path: `${OUT}/01c_dropdown.png` });
+  await page.click('[data-testid="sort-opt-name"]');
+  await wait(1200);
+
+  step("オートコンプリート → モーダルとアコーディオン");
+  await page.fill('[data-testid="app-search-input"]', "きちょう");
+  await wait(900);
+  await page.screenshot({ path: `${OUT}/01d_autocomplete.png` });
+  await page.locator('[data-testid^="app-search-opt-"]').first().click();
+  await page.locator('[data-testid="app-detail"]').waitFor();
+  await wait(900);
+  await page.click('[data-testid="acc-net"]');
+  await wait(900);
+  await page.screenshot({ path: `${OUT}/01e_modal.png` });
+  await page.click('[data-testid="modal-close"]');
+  await page.fill('[data-testid="app-search-input"]', "");
+  await page.click('[data-testid="sort"] button');
+  await page.click('[data-testid="sort-opt-flow"]');
+  await wait(800);
+
+  step("受け渡しのアコーディオン");
+  await page.locator('[data-testid="acc-h0"]').scrollIntoViewIfNeeded();
+  await page.click('[data-testid="acc-h0"]');
+  await wait(1200);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+  await wait(900);
+
+  step("ハンバーガーメニュー");
+  await page.click('[data-testid="hamburger"]');
+  await wait(1200);
+  await page.screenshot({ path: `${OUT}/01f_menu.png` });
+  await page.keyboard.press("Escape").catch(() => undefined);
+  await page.locator('[data-testid="drawer"] [data-testid="hamburger"]').click();
+  await wait(700);
+
   step("記帳レビューを別のタブで開く（別のオリジン）");
   const [kr] = await Promise.all([ctx.waitForEvent("page"), page.click('[data-testid="open-kicho-review"]')]);
   kr.on("pageerror", (e) => errors.push("記帳レビュー：" + e.message));
@@ -79,8 +143,24 @@ try {
   await wait(1200);
   await page.click('[data-testid="open-office"]');
   await page.locator('h1:has-text("事務所ボード")').waitFor();
+  must(await page.locator('[data-testid="breadcrumbs"]').count(), "パンくずリストがない");
   await wait(2000);
   await page.screenshot({ path: `${OUT}/04_office.png` });
+
+  step("全体の検索（Ctrl+K）で、ハンバーガーメニューから行ける画面へ");
+  await page.keyboard.press("Control+k");
+  await page.locator('[data-testid="search-input"]').waitFor();
+  await page.keyboard.type("ねんちょう", { delay: 80 });
+  await wait(900);
+  await page.screenshot({ path: `${OUT}/05_search.png` });
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/autopilot/);
+  await wait(1500);
+  await page.click('[data-testid="hamburger"]');
+  await wait(900);
+  await page.click('[data-testid="drawer-HOME"]');
+  await page.locator('[data-testid="app-office"]').waitFor();
+  await wait(1500);
   must(!errors.length, "画面のエラー：" + errors.join(" / "));
   console.log("OK");
 } finally {

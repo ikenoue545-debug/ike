@@ -25,6 +25,9 @@ class Settings:
 
 def load_settings() -> Settings:
     env = os.environ.get('HOJINZEI_ENV', 'dev')
+    if env not in ('dev', 'test', 'prod'):
+        # 書き間違い（production など）で本番の安全策（専門家レビュー未了で承認不可など）が外れないよう、起動を止める
+        raise RuntimeError(f'HOJINZEI_ENV は dev・test・prod のどれかにしてください（いま：{env}）')
     return Settings(
         database_url=os.environ.get('DATABASE_URL', f'sqlite:///{BACKEND_DIR / "hojinzei-dev.db"}'),
         data_dir=Path(os.environ.get('HOJINZEI_DATA_DIR', BACKEND_DIR / 'data')),

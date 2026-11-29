@@ -204,3 +204,26 @@ def test_food_rate_after_2027_04_blocks():
     assert 'SZ_FOOD_RATE_CHANGED' in codes(r, 'critical')
     ok = ShohizeiInput('架空', date(2026, 4, 1), date(2027, 3, 31), lines=[L(date(2027, 3, 31), 'sales_taxable', 1_080_000, '8')])
     assert 'SZ_FOOD_RATE_CHANGED' not in codes(compute_shohizei(ok))
+
+
+def test_transitional_cap_with_invoice_calc_and_out_of_scope_purchases():
+    """請求書積上げでも、上限を超えた部分は控除しない（金額と税額を同じ割合で分ける）。
+    経過措置の対象外の仕入れ（2026-10-01 開始の期間に割合0の明細はないので、ここでは適格の仕入れ）は累計に入れない。
+    上限内 100,000,000×7.8/110×70%＝4,963,636。適格分 4,545,454×78/100＝3,545,454"""
+    inp = ShohizeiInput('架空', date(2026, 10, 1), date(2027, 9, 30), purchase_calc='invoice',
+                        confirmations=Confirmations(purchase_invoices_kept=True), lines=[
+        L(date(2026, 12, 1), 'sales_taxable', 220_000_000, '10'),
+        L(date(2026, 10, 15), 'purchase_taxable', 50_000_000, '10', tax=4_545_454, qualified=True, partner='架空個人B'),
+        L(date(2026, 10, 20), 'purchase_taxable', 110_000_000, '10', tax=10_000_000, qualified=False, partner='架空個人B')])
+    r = compute_shohizei(inp)
+    assert v(r, 'f23:10:B') == 3_545_454 and v(r, 'f23:12:B') == 4_963_636
+    assert v(r, 'f23:11:B') == 100_000_000  # ⑪は上限内の経過措置の対象だけ
+    assert 'SZ_TRANSITIONAL_CAP' in codes(r, 'warning')
+
+
+def test_food_flag_false_is_not_stopped():
+    """令和9年4月以後でも、飲食料品でない8%（新聞の定期購読）と区分した明細は止めない"""
+    inp = ShohizeiInput('架空', date(2027, 1, 1), date(2027, 12, 31),
+                        lines=[L(date(2027, 5, 1), 'purchase_taxable', 108_000, '8', food=False),
+                               L(date(2027, 5, 1), 'sales_taxable', 1_100_000, '10')])
+    assert 'SZ_FOOD_RATE_CHANGED' not in codes(compute_shohizei(inp))

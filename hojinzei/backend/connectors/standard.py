@@ -76,6 +76,7 @@ class LedgerSnapshot:
 
 # ---------------------------------------------------------------- 個人番号（マイナンバー）を持ち込まない
 MYNUMBER_HEADER = re.compile(r'(個人番号|ﾏｲﾅﾝﾊﾞｰ|マイナンバー|まいなんばー|my[_\s-]?number|mynumber|individual[_\s-]?number|personal[_\s-]?number|法人番号以外の番号)', re.I)
+AMOUNT_HEADER = re.compile(r'(金額|残高|税額|合計|単価|数量|amount|balance|total)', re.I)
 _SEP = re.compile(r'[\s\-‐－−―ー_.,，・/]')
 
 
@@ -102,6 +103,9 @@ def reject_mynumber_columns(header: list[str], rows: list[list[str]], where: str
         return
     width = max(len(r) for r in rows)
     for j in range(width):
+        h = unicodedata.normalize('NFKC', header[j] if j < len(header) else '')
+        if AMOUNT_HEADER.search(h):  # 金額・残高の列は12桁でも番号ではない
+            continue
         vals = [r[j] for r in rows if j < len(r) and r[j]]
         if len(vals) >= 1 and sum(1 for v in vals if _digits12(v)) >= max(1, len(vals) // 2):
             raise MyNumberRejected(f'{where}：{j + 1}列目に12桁の番号が並んでいます（個人番号の可能性）。この列を含まない出力にしてください')
@@ -114,5 +118,5 @@ def drop_mynumber_keys(obj: Any) -> Any:
         return {k: (None if _digits12(v) else drop_mynumber_keys(v)) for k, v in obj.items()
                 if not MYNUMBER_HEADER.search(unicodedata.normalize('NFKC', str(k)))}
     if isinstance(obj, list):
-        return [drop_mynumber_keys(v) for v in obj]
+        return [None if _digits12(v) else drop_mynumber_keys(v) for v in obj]
     return obj

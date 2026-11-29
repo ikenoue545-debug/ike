@@ -80,20 +80,18 @@ class FreeeClient:
         self._check_company(body)
         return drop_mynumber_keys(body)
 
-    def _check_company(self, body: Any, depth: int = 0) -> None:
-        """応答に入っている事業所IDが、頼んだ事業所と同じか確かめる（違えば中身を使わずに止める）。"""
-        if depth > 2:
-            return
+    def _check_company(self, body: Any) -> None:
+        """応答の中の事業所ID（company_id）をすべて、頼んだ事業所と同じか確かめる（違えば中身を使わずに止める）。"""
         if isinstance(body, dict):
             cid = body.get('company_id')
             if cid is not None and int(cid) != self.company_id:
                 raise FreeeAccessError('freee の応答が別の事業所のものでした。使わずに止めました')
             for v in body.values():
                 if isinstance(v, (dict, list)):
-                    self._check_company(v, depth + 1)
+                    self._check_company(v)
         elif isinstance(body, list):
-            for v in body[:50]:
-                self._check_company(v, depth + 1)
+            for v in body:
+                self._check_company(v)
 
     def close(self) -> None:
         self._http.close()

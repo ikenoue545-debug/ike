@@ -151,3 +151,20 @@ def test_mynumber_detection_variants():
         {'num': None, 'a': {'b': None}, 'name': '架空'}
     with pytest.raises(MyNumberRejected):
         input_from_json({'year': 2026, 'employees': [{'code': '1', 'name': '架空', 'birth': '1990-01-01', 'memo': '1234 5678 9012'}]})
+
+
+def test_mynumber_lists_amount_columns_and_company_check_all_items():
+    from connectors.standard import drop_mynumber_keys, reject_mynumber_columns
+    assert drop_mynumber_keys({'xs': ['1234 5678 9012', 'a', 5]}) == {'xs': [None, 'a', 5]}
+    reject_mynumber_columns(['借方金額'], [['123456789012']], 'test')  # 金額の列は止めない
+    items = [{'company_id': 999001}] * 80 + [{'company_id': 1}]
+    other = httpx.MockTransport(lambda r: httpx.Response(200, json={'deals': items}))
+    with pytest.raises(freee_api.FreeeAccessError):
+        freee_api.FreeeClient('t', 999001, {999001}, transport=other).get('/api/1/deals')
+
+
+def test_env_must_be_known(monkeypatch):
+    from app.config import load_settings
+    monkeypatch.setenv('HOJINZEI_ENV', 'production')
+    with pytest.raises(RuntimeError):
+        load_settings()

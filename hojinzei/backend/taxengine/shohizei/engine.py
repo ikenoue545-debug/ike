@@ -104,11 +104,12 @@ def compute_shohizei(inp: ShohizeiInput, registry: Optional[RuleRegistry] = None
         find('SZ_RATE_UNKNOWN', 'critical', '税率が分からない明細があります', f'{len(bad_rate)} 件（10% か 8% 以外）。', '税区分を確認してください。')
     # 飲食料品の税率は令和9年4月1日から2年間引き下げられる（国税庁「飲食料品に係る2年間の消費税率引下げに関するQ&A」令和8年9月）。
     # その期間の税率はまだルールに登録していないので、計算を止める。
-    food_new = [ln for ln in inp.lines if ln.rate == '8' and ln.on >= FOOD_RATE_CHANGE]
+    # 8%でも新聞（定期購読）などは引下げの対象外。food=False と区分された明細は止めない
+    food_new = [ln for ln in inp.lines if ln.rate == '8' and ln.on >= FOOD_RATE_CHANGE and ln.food is not False]
     if food_new:
         find('SZ_FOOD_RATE_CHANGED', 'critical', '令和9年4月1日以後の軽減税率の取引があります',
              f'{len(food_new)} 件。飲食料品の税率が引き下げられる期間の税率は、このシステムにまだ登録していません。',
-             '税率のルールを追加するまで、別の方法で計算してください。')
+             '飲食料品でない8%の取引（新聞の定期購読など）は food=False と区分してください。飲食料品の取引は、税率のルールを追加するまで別の方法で計算してください。')
     period_out = [ln for ln in inp.lines if not (inp.start <= ln.on <= inp.end)]
     if period_out:
         find('SZ_LINE_OUT_OF_PERIOD', 'critical', '課税期間の外の日付の明細があります', f'{len(period_out)} 件。', '取込の期間を確認してください。')
@@ -300,14 +301,20 @@ def _general(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, ratio: Fractio
             if rv:
                 ctx.use_rule(rv)
             p = ln.partner or '（取引先なし）'
+            if ratio_tr == 0:  # 経過措置の対象外の仕入れは上限の累計に入れない
+                nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(ln)
+                continue
             before = per_partner[p]
             per_partner[p] += ln.amount
-            if cap is not None and ratio_tr > 0 and per_partner[p] > cap:
+            if cap is not None and per_partner[p] > cap:
                 excess = min(ln.amount, per_partner[p] - max(before, cap))
                 over_by[p] += excess
+                # 金額と税額を同じ割合で分ける（税額は上限内の側を切捨て、残りを上限超の側へ）
+                tax_in = None if ln.tax is None else int(Fraction(ln.tax) * (ln.amount - excess) / ln.amount)
+                tax_ex = None if ln.tax is None else ln.tax - tax_in
                 if excess < ln.amount:
-                    nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(replace(ln, amount=ln.amount - excess))
-                nq_by_ratio[(ln.rate, ln.usage, Fraction(0))].append(replace(ln, amount=excess))
+                    nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(replace(ln, amount=ln.amount - excess, tax=tax_in))
+                nq_by_ratio[(ln.rate, ln.usage, Fraction(0))].append(replace(ln, amount=excess, tax=tax_ex))
             else:
                 nq_by_ratio[(ln.rate, ln.usage, ratio_tr)].append(ln)
         else:
@@ -330,7 +337,7 @@ def _general(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, ratio: Fractio
         for (rr, u, ratio_tr), ls in nq_by_ratio.items():
             if rr == r and usage_filter(u):
                 inc = sum(ln.amount for ln in ls)
-                nq_incl += inc
+                nq_incl += inc if ratio_tr > 0 else 0  # ⑪は経過措置の対象（割合>0）だけ
                 nt += fl(Fraction(inc) * NUM[r] / GROSS[r] * ratio_tr)
         ret = tax_of(sum(ln.amount for ln in inp.lines if ln.kind == 'purchase_return' and ln.rate == r and usage_filter(ln.usage)), r)
         return qt, nt, ret, sum(ln.amount for ln in q), nq_incl
@@ -472,7 +479,8 @@ def _simplified(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, by, find) -> di
 
 def _niwari(ctx: Ctx, inp: ShohizeiInput, reg: RuleRegistry, find) -> dict[str, int]:
     # 適用期間（令和5年10月1日〜令和8年9月30日）の日を1日でも含む課税期間が対象（平成28年改正法附則第51条の2第1項）
-    rule = reg.find('niwari_special', inp.start) or reg.find('niwari_special', inp.end)
+    rule = next((v for v in reg.versions('niwari_special')
+                 if v.valid_from <= inp.end and (v.valid_to is None or inp.start <= v.valid_to)), None)
     if rule is None:
         find('SZ_NIWARI_PERIOD', 'critical', '2割特例を適用できない課税期間です',
              f'法人の2割特例は 2026年9月30日の属する課税期間までです（課税期間 {inp.start}〜{inp.end}）。', '原則課税又は簡易課税で計算してください。')

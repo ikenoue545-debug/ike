@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from typing import Iterable
 
 
-def check(pkg: dict, preparer: str, approver: str, confirmed: Iterable[str], reviewed_hash: str, require_expert_review: bool = False) -> dict:
-    """require_expert_review=True（本番の設定）なら、専門家レビュー未了のルールを使ったパッケージは承認できない。"""
+def check(pkg: dict, preparer: str, approver: str, confirmed: Iterable[str], reviewed_hash: str, require_expert_review: bool = True) -> dict:
+    """既定は本番と同じく厳しい側（True）。開発・テストの環境だけが False を渡す。require_expert_review=True（本番の設定）なら、専門家レビュー未了のルールを使ったパッケージは承認できない。"""
     confirmed = set(confirmed)
     reasons = []
     if require_expert_review and any(f['code'] == 'EXPERT_REVIEW' for f in pkg['findings']):
@@ -31,7 +31,7 @@ def check(pkg: dict, preparer: str, approver: str, confirmed: Iterable[str], rev
     return {'ok': not reasons, 'reasons': reasons, 'unconfirmed': [f['fingerprint'] for f in left]}
 
 
-def approve(pkg: dict, preparer: str, approver: str, confirmed: Iterable[str], reviewed_hash: str, require_expert_review: bool = False) -> dict:
+def approve(pkg: dict, preparer: str, approver: str, confirmed: Iterable[str], reviewed_hash: str, require_expert_review: bool = True) -> dict:
     if pkg.get('status') == 'approved':
         raise PermissionError('承認済みです（パッケージは変更できません。作り直すと別のパッケージになります）')
     res = check(pkg, preparer, approver, confirmed, reviewed_hash, require_expert_review)

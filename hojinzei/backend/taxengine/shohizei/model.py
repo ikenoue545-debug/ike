@@ -38,6 +38,7 @@ class TaxLine:
     qualified: Optional[bool] = True  # 課税仕入れ：適格請求書発行事業者からか（False＝免税事業者等、None＝不明）
     partner: str = ''
     source_ref: str = ''  # 元の仕訳の番号など（根拠として表示）
+    food: Optional[bool] = None  # 軽減税率の明細：飲食料品か（False＝新聞の定期購読など。令和9年4月以後の税率の判定に使う）
 
 
 @dataclass

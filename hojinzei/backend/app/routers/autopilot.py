@@ -130,7 +130,7 @@ def get_package(pid: str, request: Request, user: User = Depends(current_user)):
 def check(pid: str, request: Request, user: User = Depends(current_user)):
     rec = _load(request, pid, user)
     return approval.check(rec['package'], rec['meta']['preparer'], user.email, [], rec['package']['hashes']['package'],
-                          require_expert_review=request.app.state.settings.env == 'prod')
+                          require_expert_review=not request.app.state.settings.is_dev)
 
 
 class ApproveIn(BaseModel):
@@ -144,7 +144,7 @@ def approve(pid: str, body: ApproveIn, request: Request, user: User = Depends(cu
     rec = _load(request, pid, user)
     try:
         rec['package'] = approval.approve(rec['package'], rec['meta']['preparer'], user.email, body.confirmed, body.reviewed_hash,
-                                          require_expert_review=request.app.state.settings.env == 'prod')
+                                          require_expert_review=not request.app.state.settings.is_dev)
     except PermissionError as e:
         raise HTTPException(409, str(e))
     _save(request, pid, rec)

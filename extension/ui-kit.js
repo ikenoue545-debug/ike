@@ -12,8 +12,9 @@ let uid=0;const id=p=>`${p}-${++uid}`;
 /* ---------- モーダル（確認）。window.confirm の代わり。Promise<boolean> ---------- */
 function modal({title,body,ok='OK',cancel='やめる',tone='primary',details=[]}){
  return new Promise(res=>{
-  const dlg=E('dialog',{className:'ui-modal','aria-labelledby':''});const tid=id('m');
-  const done=v=>{dlg.classList.add('is-leaving');setTimeout(()=>{dlg.close();dlg.remove();res(v);},reduce()?0:160);};
+  document.querySelectorAll('dialog.ui-modal').forEach(d=>{d.close();d.remove();});   // 重ねて出さない
+  const dlg=E('dialog',{className:'ui-modal','aria-labelledby':''});const tid=id('m');let settled=false;
+  const done=v=>{if(settled)return;settled=true;dlg.querySelectorAll('button').forEach(b=>b.disabled=true);dlg.classList.add('is-leaving');setTimeout(()=>{dlg.close();dlg.remove();res(v);},reduce()?0:160);};
   dlg.append(E('h2',{className:'ui-modal__title',id:tid,textContent:title}),
    body?E('p',{className:'ui-modal__body',textContent:body}):null,
    details.length?E('dl',{className:'ui-modal__dl'},...details.flatMap(([k,v])=>[E('dt',{textContent:k}),E('dd',{textContent:v})])):null,
@@ -37,8 +38,9 @@ function hamburger(items){
  const nav=E('nav',{className:'ui-drawer',id:pid,'aria-label':'メニュー'},E('div',{className:'ui-drawer__head',textContent:'メニュー'}),
   ...items.map(it=>E('button',{className:'ui-drawer__item',type:'button',onclick:()=>{close();it.run();}},E('span',{className:'ui-drawer__ic',textContent:it.icon||'•'}),E('span',{textContent:it.label}),it.badge?E('span',{className:'ds-badge ds-badge--primary',textContent:it.badge}):null)));
  const veil=E('div',{className:'ui-veil',onclick:()=>close()});
- const open=()=>{document.body.append(veil,nav);requestAnimationFrame(()=>{nav.classList.add('is-open');veil.classList.add('is-open');});btn.setAttribute('aria-expanded','true');btn.classList.add('is-open');nav.querySelector('button')?.focus();};
- const close=()=>{nav.classList.remove('is-open');veil.classList.remove('is-open');btn.setAttribute('aria-expanded','false');btn.classList.remove('is-open');setTimeout(()=>{nav.remove();veil.remove();},reduce()?0:250);};
+ let timer=null;
+ const open=()=>{clearTimeout(timer);document.body.append(veil,nav);requestAnimationFrame(()=>{nav.classList.add('is-open');veil.classList.add('is-open');});btn.setAttribute('aria-expanded','true');btn.classList.add('is-open');nav.querySelector('button')?.focus();};
+ const close=()=>{nav.classList.remove('is-open');veil.classList.remove('is-open');btn.setAttribute('aria-expanded','false');btn.classList.remove('is-open');timer=setTimeout(()=>{nav.remove();veil.remove();},reduce()?0:250);btn.focus();};
  nav.addEventListener('keydown',e=>{if(e.key==='Escape'){close();btn.focus();}});
  btn.onclick=()=>btn.classList.contains('is-open')?close():open();
  return btn;
@@ -49,6 +51,7 @@ function breadcrumbs(parts){
 }
 /* ---------- カルーセル（横に送る）。items:[{node, caption}] ---------- */
 function carousel(items,{label='一覧'}={}){
+ if(!items.length)return E('p',{className:'ds-muted',textContent:'表示するものがありません'});
  let i=0;const track=E('div',{className:'ui-carousel__track'}),dots=E('div',{className:'ui-carousel__dots',role:'tablist'});
  const slides=items.map((it,k)=>E('figure',{className:'ui-carousel__slide','aria-roledescription':'スライド','aria-label':`${k+1} / ${items.length}`},it.node,it.caption?E('figcaption',{textContent:it.caption}):null));
  track.append(...slides);
@@ -106,7 +109,7 @@ function autocomplete({placeholder,options,onPick,label}){
 function pullToRefresh(onRefresh){
  const ind=E('div',{className:'ui-ptr','aria-hidden':'true'},E('span',{className:'ui-ptr__spin'}),E('span',{className:'ui-ptr__text',textContent:'引いて freee から読み直す'}));
  document.body.prepend(ind);
- let y0=null,dy=0,busy=false,wheel=0,wt=null;const TH=90;
+ let y0=null,dy=0,busy=false,wheel=0,wt=null;const TH=90,WHEEL=4;   // ホイールは強めに回し続けたときだけ（誤って開かないように）
  const show=d=>{ind.style.transform=`translateY(${Math.min(d,120)-60}px)`;ind.classList.toggle('is-ready',d>=TH);ind.querySelector('.ui-ptr__text').textContent=d>=TH?'離すと読み直します':'引いて freee から読み直す';ind.style.opacity=String(Math.min(1,d/60));};
  const reset=()=>{ind.style.transform='';ind.style.opacity='0';ind.classList.remove('is-ready');};
  const fire=async()=>{if(busy)return;busy=true;ind.classList.add('is-busy');try{await onRefresh();}finally{busy=false;ind.classList.remove('is-busy');reset();}};
@@ -114,7 +117,7 @@ function pullToRefresh(onRefresh){
  document.addEventListener('pointermove',e=>{if(y0===null)return;dy=e.clientY-y0;if(dy>0)show(dy);});
  document.addEventListener('pointerup',()=>{if(y0===null)return;y0=null;if(dy>=TH)fire();else reset();});
  // マウスのときは、いちばん上でさらに上へ回し続けると引いたことにする
- window.addEventListener('wheel',e=>{if(window.scrollY>0||e.deltaY>=0||busy){wheel=0;return;}wheel+=-e.deltaY;show(wheel*.6);clearTimeout(wt);wt=setTimeout(()=>{if(wheel*.6>=TH)fire();else reset();wheel=0;},220);},{passive:true});
+ window.addEventListener('wheel',e=>{if(window.scrollY>0||e.deltaY>=0||busy){wheel=0;return;}wheel+=-e.deltaY;const d=wheel/WHEEL;show(d);clearTimeout(wt);wt=setTimeout(()=>{if(d>=TH)fire();else reset();wheel=0;},260);},{passive:true});
  reset();return ind;
 }
 /* ---------- 数字のカウントアップ ---------- */

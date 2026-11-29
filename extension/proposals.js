@@ -283,7 +283,8 @@ function nextStep(job){
   label:'ドライブの証憑を読む',run:async()=>{heroBusy='証憑を読んでいます';render();await driveOpen(drivePath);if(ev.drive)await readDriveFolder();if(ev.err)throw Error(ev.err);},alt:{label:'今回は証憑なしで進める',run:()=>{ev.skipDrive=true;render();}}};
  const bulk=PM.bulkCheckable(rows,M).filter(r=>!reg.has(r.id));
  if(bulk.length)return {i:3,title:`確度「高」の ${bulk.length}件をまとめて確認できます`,lead:'過去に同じ摘要で毎回同じ登録をしている明細です。まとめて確認済みにします（あとで1件ずつ戻せます）。',label:`「高」${bulk.length}件をまとめて確認`,
-  run:async()=>{for(const r of bulk)PM.setStatus(r,'checked',M,reviewer||null);await persist();UI.toast(`「高」${bulk.length}件を確認済みにしました`);}};
+  run:async()=>{if(!await UI.modal({title:`「高」の ${bulk.length}件を確認済みにしますか？`,body:'過去に同じ摘要で毎回同じ登録をしている明細です。freee にはまだ送りません（登録は最後にもう一度確かめます）。あとで1件ずつ「戻す」で戻せます。',ok:'確認済みにする',details:[['件数',`${bulk.length}件`],['合計',yen(bulk.reduce((s,r)=>s+r.amount,0))],['確認した人',reviewer||'（名前なし）']]}))return;
+  for(const r of bulk)PM.setStatus(r,'checked',M,reviewer||null);await persist();UI.toast(`「高」${bulk.length}件を確認済みにしました`);}};
  const open=rows.filter(r=>r.status==='open'&&!reg.has(r.id));
  if(open.length)return {i:3,title:`人が決める明細が ${open.length}件あります`,lead:'「中」「低」「人が決める」「立替」は1件ずつ見て、科目・税区分を選んで「確認」を押してください。',label:`${open.length}件を確認する`,
   run:()=>{filter={level:'all',status:'open'};render();setTimeout(()=>document.getElementById('list')?.scrollIntoView({behavior:'smooth'}),0);}};

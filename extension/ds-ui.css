@@ -7,7 +7,7 @@
 @keyframes ui-pulse{0%,100%{box-shadow:0 0 0 0 rgba(20,99,214,.35)}50%{box-shadow:0 0 0 10px rgba(20,99,214,0)}}
 @keyframes ui-shine{from{background-position:200% 0}to{background-position:-200% 0}}
 .ds-hero.is-new{animation:ui-pop .45s cubic-bezier(.22,1,.36,1) both}
-.ds-hero .ds-btn--primary{animation:ui-pulse 2.4s ease-in-out 1s infinite}
+.ds-hero.is-new .ds-btn--primary{animation:ui-pulse 2.4s ease-in-out .8s 2}   /* 新しい段階のときに2回だけ */
 .ds-btn{transition:transform .12s ease,background .15s,border-color .15s,box-shadow .15s}
 .ds-btn:active:not(:disabled){transform:scale(.97)}
 .ds-btn--primary{background-image:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.22) 50%,transparent 60%);background-size:200% 100%}

@@ -75,9 +75,10 @@ function carousel(items,{label='一覧'}={}){
  return root;
 }
 /* ---------- アコーディオン（開け閉めが動く details） ---------- */
-function accordion({title,sub,open=false,id:aid},...body){
+function accordion({title,sub,open=false,id:aid,onToggle},...body){
  const d=E('details',{className:'ui-acc',open},E('summary',{className:'ui-acc__sum'},E('span',{className:'ui-acc__title',textContent:title}),sub?E('small',{textContent:sub}):null,E('span',{className:'ui-acc__chev','aria-hidden':'true'})),E('div',{className:'ui-acc__body'},...body));
  if(aid)d.id=aid;
+ if(onToggle)d.addEventListener('toggle',()=>onToggle(d.open));
  return d;
 }
 /* ---------- ラジオボタン（区切りの見た目） ---------- */

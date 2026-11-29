@@ -90,6 +90,7 @@ test('UI 部品（ui-kit.js）：文字は HTML として入れない・通信�
  const ui=fs.readFileSync(path.join(ROOT,'extension/ui-kit.js'),'utf8'),pg=fs.readFileSync(path.join(ROOT,'extension/proposals.js'),'utf8');
  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest/.test(ui));
  assert.ok(!/[^.\w]confirm\(/.test(pg),'proposals.js は window.confirm を使わない');
+ assert.ok(!/\.click\(\)/.test(pg),'proposals.js はボタンを .click() で押さない（画面の自動操作をしない）');
  for(const k of ['modal','hamburger','breadcrumbs','carousel','accordion','radios','pulldown','autocomplete','pullToRefresh','countUp','donut','meter'])assert.match(ui,new RegExp(k+'[,}]'));
  const html=fs.readFileSync(path.join(ROOT,'extension/proposals.html'),'utf8');for(const f of ['ds.css','ds-ui.css','ui-kit.js'])assert.ok(html.includes(f),f);
 });

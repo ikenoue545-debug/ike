@@ -8,6 +8,7 @@ const $=s=>document.querySelector(s);
 const E=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return e;};
 const get=async(k,d)=>(await chrome.storage.local.get(k))[k]??d;
 const yen=v=>Number(v).toLocaleString('ja-JP')+'円';
+const accOpen={};   // アコーディオンの開け閉め（この画面の間だけ覚える）
 let heroRunning=false,lastStep='',listAnimated=false,animateNow=true;
 let set=null,rows=[],M=null,filter={level:'all',status:'all'},flash='',reviewer='',skipped=0,wst=null,wflash='',settle=null,company=null,drivePath=null,heroBusy='',heroMsg=null;
 // 証憑（v4.6 段階3・試作）：読み込んだファイルはこの画面のメモリにだけ置く（保存しない）。印（SHA-256）→ {name,mime,bytes,url,facts}
@@ -124,7 +125,7 @@ function viewEvidence(v){
  const code=E('input',{id:'bridgeCode',type:'password',placeholder:'ペアリングコード',size:18,autocomplete:'off'});
  const pick=E('input',{type:'file',id:'evFiles',multiple:true,accept:'.pdf,.png,.jpg,.jpeg,.webp,.gif,.zip',onchange:e=>readEvidence([...e.target.files])});
  const yenF=f=>Number.isFinite(f?.total)?yen(f.total):'金額不明';
- v.append(UI.accordion({title:'証憑（Google ドライブ・ファイル）',sub:ev.files.size?`${ev.files.size}件を読み込み済み`:'まだ読み込んでいません',open:!!ev.files.size||!!ev.drive,id:'evidence'},E('div',{},
+ v.append(UI.accordion({title:'証憑（Google ドライブ・ファイル）',sub:ev.files.size?`${ev.files.size}件を読み込み済み`:'まだ読み込んでいません',open:accOpen.evidence??(!!ev.files.size||!!ev.drive),id:'evidence',onToggle:o=>{accOpen.evidence=o;}},E('div',{},
   E('p',{},'領収書・請求書（PDF・画像・ZIP）を選ぶと、この PC の Claude が日付・金額・取引先を読み、合う明細に付けます。金額・日付は明細のものを使い、Claude の読み取りは照合と表示にだけ使います。ファイルはこの画面の中だけに置きます（保存しません）。'),
   E('div',{className:'row'},code,E('button',{id:'saveCode',textContent:'コードを保存',onclick:async()=>{await chrome.storage.local.set({bridgeCode:code.value.trim()});code.value='';ev.err='';render();}}),pick),
   E('div',{className:'row'},E('button',{id:'driveOpen',textContent:'Google ドライブのフォルダから読む',onclick:()=>driveOpen(ev.drive?.path||'')}),E('span',{className:'muted',textContent:'（中継役に登録した証憑のフォルダの中だけ）'})),
@@ -185,7 +186,7 @@ function viewList(v,job){
  v.append(E('div',{className:'ds-row'},
   UI.radios('status',[['all','すべて',rows.length],['open','未確認',rows.filter(r=>r.status==='open').length],['checked','確認済み',rows.filter(r=>r.status==='checked').length],['hold','保留',rows.filter(r=>r.status==='hold').length]],filter.status,v=>{filter.status=v;render();},{label:'状態で絞り込む'}),
   sel('level',[['all','確度：すべて'],['high','高'],['mid','中'],['low','低'],['human','人が決める'],['tatekae','立替']]),
-  UI.pulldown('道具',[{label:'CSV で保存',run:()=>document.getElementById('csv')?.click()},{label:'freee からもう一度読む',run:()=>refreshFromFreee()},{label:'この PC の明細の写しを消す',danger:true,run:()=>document.getElementById('drop')?.click()}]),
+  UI.pulldown('道具',[{label:'CSV で保存',run:()=>saveCSV()},{label:'freee からもう一度読む',run:()=>refreshFromFreee()},{label:'この PC の明細の写しを消す',danger:true,run:()=>dropCopy()}]),
   E('span',{className:'ds-muted',textContent:`${list.length}件を表示（全 ${rows.length}件）`}),
   E('span',{style:'flex:1'}),who,
   E('button',{className:'btn',id:'bulk',textContent:`「高」で修正していない ${bulk}件をまとめて確認`,disabled:!bulk,onclick:async()=>{PM.bulkCheck(rows,M,reviewer||null);await persist();render();}})));
@@ -194,14 +195,14 @@ function viewList(v,job){
  listAnimated=true;
  if(!list.length)v.append(E('p',{className:'muted',textContent:'条件に合う明細はありません'}));
  v.append(E('div',{className:'ds-section-title',textContent:'内訳と道具'}));
- v.append(UI.accordion({title:'内訳と道具',sub:`未処理 ${s.total}件・確認済み ${s.byStatus.checked}件・合計 ${yen(s.checkedAmount)}`},E('div',{},
+ v.append(UI.accordion({id:'tools',open:accOpen.tools??false,onToggle:o=>{accOpen.tools=o;},title:'内訳と道具',sub:`未処理 ${s.total}件・確認済み ${s.byStatus.checked}件・合計 ${yen(s.checkedAmount)}`},E('div',{},
   E('p',{},`明細 ${set.from} 〜 ${set.to}・作成 ${new Date(set.at).toLocaleString('ja-JP')}・API ${set.calls}回・過去の明細と取引の突き合わせ ${set.link.linked}/${set.link.txns}件（一意でない ${set.link.ambiguous}件は学習に使っていません）`),
   E('div',{className:'stats'},...[['未処理の明細',s.total],['高',s.byLevel.high],['中',s.byLevel.mid],['低',s.byLevel.low],['人が決める',s.byLevel.human],['立替',s.byLevel.tatekae||0],['修正した',s.edited],['確認済み',s.byStatus.checked]].map(([k,n])=>E('div',{},E('b',{textContent:String(n)}),E('span',{textContent:k})))),
   skipped?E('p',{className:'err',textContent:`前に保存した修正のうち ${skipped}件は、明細が変わったかマスタにないため当てませんでした`}):null,
   E('div',{className:'row'},
-   E('button',{id:'csv',textContent:'CSVで保存',onclick:async()=>{const url=URL.createObjectURL(new Blob([PM.toCSV(rows,M)],{type:'text/csv'}));try{await chrome.downloads.download({url,filename:`登録案_${set.company.id}_${set.to}.csv`,saveAs:true});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}}),
+   E('button',{id:'csv',textContent:'CSVで保存',onclick:()=>saveCSV()}),
    E('button',{id:'remake',textContent:'freee からもう一度読む',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
-   E('button',{id:'drop',textContent:'取得結果を消す',title:'この PC に置いた明細の写しを消します（修正と確認の記録は残ります）',onclick:async()=>{await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}}),
+   E('button',{id:'drop',textContent:'取得結果を消す',title:'この PC に置いた明細の写しを消します（修正と確認の記録は残ります）',onclick:()=>dropCopy()}),
   ),
   E('p',{className:'muted',textContent:'「低」「人が決める」「立替」はまとめて確認できません。1件ずつ見てください。'}),
   job?.state==='running'?E('p',{},`読み取り中：${job.step}`):null)));
@@ -325,6 +326,13 @@ function dashboard(){
   E('div',{},E('div',{className:'ui-kpis'},kpi('未処理の明細',rows.length),kpi('確認済みの合計',rows.filter(r=>r.status==='checked').reduce((s,r)=>s+(r.amount||0),0),v=>v.toLocaleString('ja-JP')+'円'),kpi('証憑の付いた明細',rows.filter(r=>r.evidence).length)),
    UI.meter([{label:'登録済み',value:done,color:'#0f8a5f'},{label:'確認済み',value:checked,color:'#1463d6'},{label:'保留',value:hold,color:'#c27a12'},{label:'未確認',value:Math.max(0,open),color:'#c3cfdf'}],{label:'記帳の進み具合',instant:inst})));
 }
+/** CSV で保存（ボタンとプルダウンの共通） */
+async function saveCSV(){
+ const url=URL.createObjectURL(new Blob([PM.toCSV(rows,M)],{type:'text/csv'}));
+ try{await chrome.downloads.download({url,filename:`登録案_${set.company.id}_${set.to}.csv`,saveAs:true});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}
+}
+/** この PC に置いた明細の写しを消す（修正と確認の記録は残る） */
+async function dropCopy(){await chrome.storage.local.remove(['proposalSet','proposalJob']);await load();render();}
 /* プルトゥリフレッシュ・ドロワーの「もう一度読む」：freee から読み直す（人が確かめてから） */
 async function refreshFromFreee(){
  const c=set?.company||company;if(!c)return UI.toast('先に freee につないでください','err');

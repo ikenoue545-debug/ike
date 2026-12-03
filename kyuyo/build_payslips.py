@@ -16,6 +16,9 @@ EMPLOYERS = {
     ],
 }
 
+MONTHS = [9, 10, 11]  # 直近3ヶ月
+EMPLOYERS = {e: [r for r in rows if int(r[0].split("-")[1]) in MONTHS] for e, rows in EMPLOYERS.items()}
+
 def jdate(s):
     y, m, d = s.split("-"); return f"{int(y)}年{int(m)}月{int(d)}日"
 def yen(n): return f"¥{n:,}"
@@ -38,10 +41,9 @@ td.n { text-align:right; }
 .sum h1 { letter-spacing:.2em; }
 """
 html = [f"<html lang='ja'><head><meta charset='utf-8'><style>{css}</style></head><body>"]
-for emp, rows in EMPLOYERS.items():
-    for i in range(0, len(rows), 2):
+for mo in MONTHS:
         html.append("<div class='page'>")
-        for date, amt in rows[i:i+2]:
+        for emp, date, amt in [(e, d, a) for e, rows in EMPLOYERS.items() for d, a in rows if int(d.split("-")[1]) == mo]:
             m = int(date.split("-")[1])
             html.append(f"""<div class='slip'>
 <h1>給与明細書</h1>
@@ -59,10 +61,10 @@ for emp, rows in EMPLOYERS.items():
         html.append("</div>")
 
 # 年間集計
-html.append("<div class='sum'><h1>{0}年 給与支給額 集計</h1>".format(YEAR))
+html.append("<div class='sum'><h1>{0}年9月〜11月 給与支給額 集計</h1>".format(YEAR))
 html.append("<table><tr><th>月</th>" + "".join(f"<th style='text-align:center'>{e}</th>" for e in EMPLOYERS) + "<th style='text-align:center'>合計</th></tr>")
 grand = {e: 0 for e in EMPLOYERS}
-for m in range(1, 12):
+for m in MONTHS:
     cells, tot = [], 0
     for e, rows in EMPLOYERS.items():
         v = sum(a for d, a in rows if int(d.split("-")[1]) == m)
@@ -70,21 +72,21 @@ for m in range(1, 12):
         cells.append(f"<td class='n'>{yen(v) if v else '－'}</td>")
     html.append(f"<tr><th>{m}月</th>{''.join(cells)}<td class='n'>{yen(tot)}</td></tr>")
 html.append("<tr class='total'><th>合計</th>" + "".join(f"<td class='n'>{yen(grand[e])}</td>" for e in EMPLOYERS) + f"<td class='n'>{yen(sum(grand.values()))}</td></tr></table>")
-html.append("<p style='font-size:9pt;color:#555'>※1〜11月分（12月分は未支給のため未計上）。社会保険・源泉所得税の控除なし。</p></div></body></html>")
+html.append("<p style='font-size:9pt;color:#555'>※2026年9月〜11月支給分。社会保険・源泉所得税の控除なし。</p></div></body></html>")
 
 open("payslips.html", "w").write("".join(html))
 import subprocess
-subprocess.run(["node","-e","const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.goto('file:///home/user/ike/kyuyo/payslips.html');await p.pdf({path:'給与明細_2026.pdf',format:'A4',printBackground:true});await b.close()})()"],check=True)
+subprocess.run(["node","-e","const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.goto('file:///home/user/ike/kyuyo/payslips.html');await p.pdf({path:'給与明細_2026年9-11月.pdf',format:'A4',printBackground:true});await b.close()})()"],check=True)
 
 # ---------- Excel ----------
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = "集計"
 thin = Side(style="thin"); bd = Border(left=thin, right=thin, top=thin, bottom=thin)
 hdr = PatternFill("solid", fgColor="DFEADB")
 ws.append(["月"] + list(EMPLOYERS) + ["合計"])
-for m in range(1, 12):
+for m in MONTHS:
     r = [f"{m}月"] + [sum(a for d, a in rows if int(d.split("-")[1]) == m) for rows in EMPLOYERS.values()]
     ws.append(r); ws.cell(ws.max_row, 4, f"=B{ws.max_row}+C{ws.max_row}")
-ws.append(["合計", "=SUM(B2:B12)", "=SUM(C2:C12)", "=SUM(D2:D12)"])
+ws.append(["合計", "=SUM(B2:B4)", "=SUM(C2:C4)", "=SUM(D2:D4)"])
 for e, rows in EMPLOYERS.items():
     s = wb.create_sheet(e[:20])
     s.append(["支給月", "支給日", "基本給（給与）", "総支給額", "健康保険", "厚生年金", "雇用保険", "所得税", "住民税", "控除合計", "差引支給額"])
@@ -100,5 +102,5 @@ for s in wb.worksheets:
             if c.row == 1 or c.row == s.max_row: c.fill = hdr
             if c.column > (2 if s.title != "集計" else 1): c.number_format = '#,##0'
     for col in "ABCDEFGHIJK": s.column_dimensions[col].width = 16
-wb.save("給与明細_2026.xlsx")
+wb.save("給与明細_2026年9-11月.xlsx")
 print(grand, sum(grand.values()))

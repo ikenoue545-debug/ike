@@ -23,7 +23,7 @@ def yen(n): return f"¥{n:,}"
 # ---------- PDF (HTML) ----------
 css = """
 @page { size: A4; margin: 12mm; }
-body { font-family: 'Noto Sans CJK JP','WenQuanYi Zen Hei',sans-serif; color:#222; font-size:11pt; }
+body { font-family: 'IPAexGothic','Noto Sans CJK JP',sans-serif; color:#222; font-size:11pt; }
 .page { page-break-after: always; }
 .slip { border:1.5px solid #333; padding:8mm 12mm; margin-bottom:8mm; height:122mm; box-sizing:border-box; position:relative; }
 h1 { text-align:center; font-size:18pt; letter-spacing:.4em; margin:0 0 4mm; }
@@ -37,7 +37,7 @@ td.n { text-align:right; }
 .note { font-size:8.5pt; color:#555; margin-top:2mm; }
 .sum h1 { letter-spacing:.2em; }
 """
-html = [f"<html><head><meta charset='utf-8'><style>{css}</style></head><body>"]
+html = [f"<html lang='ja'><head><meta charset='utf-8'><style>{css}</style></head><body>"]
 for emp, rows in EMPLOYERS.items():
     for i in range(0, len(rows), 2):
         html.append("<div class='page'>")
@@ -46,7 +46,7 @@ for emp, rows in EMPLOYERS.items():
             html.append(f"""<div class='slip'>
 <h1>給与明細書</h1>
 <div class='meta'><div>{YEAR}年{m}月支給分</div><div>支給日：{jdate(date)}</div></div>
-<div class='meta'><div><span class='name'>&nbsp;</span> 様</div><div>{emp}</div></div>
+<div class='meta'><div><span class='name'>池上　諒</span> 様</div><div>{emp}</div></div>
 <table><tr><th colspan=4 style='text-align:center'>支　給</th></tr>
 <tr><th>基本給（給与）</th><td class='n'>{yen(amt)}</td><th>総支給額</th><td class='n'>{yen(amt)}</td></tr></table>
 <table><tr><th colspan=4 style='text-align:center'>控　除</th></tr>
